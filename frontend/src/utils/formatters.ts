@@ -140,3 +140,24 @@ export function lastPathSegment(path: string): string {
 export function formatCheevoDate(dateStr: string): string {
   return dateStr.replace(/:\d{2}$/, "");
 }
+
+/**
+ * Format a RomM RetroAchievements unlock timestamp (`YYYY-MM-DD HH:MM:SS`,
+ * UTC) as a localized date and time, falling back to {@link formatCheevoDate}
+ * when parsing fails.
+ */
+export function formatModalUnlockDate(dateStr: string): string {
+  const normalized = dateStr.includes("T") ? dateStr : dateStr.replace(" ", "T");
+  const hasZone = normalized.endsWith("Z") || /[+-]\d{2}(?::?\d{2})?$/.test(normalized);
+  const d = new Date(hasZone ? normalized : `${normalized}Z`);
+  if (!Number.isNaN(d.getTime())) {
+    return d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+  return formatCheevoDate(dateStr);
+}

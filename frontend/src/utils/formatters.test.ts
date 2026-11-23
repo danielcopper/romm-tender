@@ -3,6 +3,7 @@ import {
   formatBytes,
   formatCheevoDate,
   formatLastPlayed,
+  formatModalUnlockDate,
   formatPlaytime,
   formatSteamPlaytime,
   formatReleaseDate,
@@ -327,5 +328,38 @@ describe("formatCheevoDate", () => {
 
   it("leaves a date with no time part as it is", () => {
     expect(formatCheevoDate("2025-02-14")).toBe("2025-02-14");
+  });
+});
+
+describe("formatModalUnlockDate", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("parses space-separated UTC timestamps and formats via the runtime locale", () => {
+    const spy = vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (
+      this: Date,
+      locales,
+      options,
+    ) {
+      expect(locales).toBeUndefined();
+      return Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(this);
+    });
+
+    expect(formatModalUnlockDate("2025-02-22 12:48:00")).toBe("Feb 22, 2025, 12:48 PM");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves explicit ISO T separator and timezone offsets without doubling Z", () => {
+    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, _locales, options) {
+      return Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(this);
+    });
+
+    expect(formatModalUnlockDate("2025-02-22T12:48:00Z")).toBe("Feb 22, 2025, 12:48 PM");
+    expect(formatModalUnlockDate("2025-02-22T14:48:00+02:00")).toBe("Feb 22, 2025, 12:48 PM");
+  });
+
+  it("falls back to stripping seconds when parsing fails", () => {
+    expect(formatModalUnlockDate("invalid-date 12:34:56")).toBe("invalid-date 12:34");
   });
 });

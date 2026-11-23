@@ -167,3 +167,53 @@ export function orderEarnedFirst(
     return (a.display_order || 0) - (b.display_order || 0);
   });
 }
+
+/**
+ * A copy of `achievements`, earned first ordered by unlock date descending
+ * (dated unlocks before undated, equal dates broken by `display_order`), then
+ * locked ordered by `display_order`.
+ */
+export function orderEarnedRecentFirst(
+  achievements: readonly Achievement[],
+  earnedMap: ReadonlyMap<string, EarnedAchievement>,
+): Achievement[] {
+  return [...achievements].sort((a, b) => {
+    const aData = earnedMap.get(a.badge_id);
+    const bData = earnedMap.get(b.badge_id);
+    const aEarned = aData ? 0 : 1;
+    const bEarned = bData ? 0 : 1;
+    if (aEarned !== bEarned) return aEarned - bEarned;
+    if (aData && bData) {
+      if (aData.date && bData.date) {
+        const byDate = bData.date.localeCompare(aData.date);
+        if (byDate !== 0) return byDate;
+      } else if (aData.date || bData.date) {
+        return aData.date ? -1 : 1;
+      }
+    }
+    return (a.display_order || 0) - (b.display_order || 0);
+  });
+}
+
+export interface AchievementProgressCounts {
+  earned: number;
+  total: number;
+  earnedHardcore: number;
+  pct: number;
+}
+
+/**
+ * Summary counts and clamped completion percentage (`0..100`) from an
+ * achievement list and its progress answer. Falls back to `achievements.length`
+ * when progress is absent or reports `total: 0`.
+ */
+export function achievementProgressCounts(
+  achievements: readonly Achievement[],
+  progress: AchievementProgress | null,
+): AchievementProgressCounts {
+  const earned = progress?.earned ?? 0;
+  const total = progress && progress.total > 0 ? progress.total : achievements.length;
+  const earnedHardcore = progress?.earned_hardcore ?? 0;
+  const pct = total > 0 ? Math.min(100, (earned / total) * 100) : 0;
+  return { earned, total, earnedHardcore, pct };
+}
