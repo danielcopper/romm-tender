@@ -175,9 +175,7 @@ function sortAchievements(
 }
 
 function compareUnlockDateDesc(a: EarnedAchievement, b: EarnedAchievement): number {
-  if (a.date && b.date) return b.date.localeCompare(a.date);
-  if (a.date || b.date) return a.date ? -1 : 1;
-  return 0;
+  return b.date.localeCompare(a.date);
 }
 
 /** A copy of `achievements`, earned first, then by `display_order`. */
@@ -192,7 +190,7 @@ export const orderEarnedFirst = (achievements: readonly Achievement[], earnedMap
 export const orderEarnedRecentFirst = (achievements: readonly Achievement[], earnedMap: EarnedMap): Achievement[] =>
   sortAchievements(achievements, earnedMap, compareUnlockDateDesc);
 
-export interface AchievementProgressCounts {
+interface AchievementProgressCounts {
   earned: number;
   total: number;
   earnedHardcore: number;

@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import { AchievementsCard, requestOpenAchievementsModal } from "./AchievementsCard";
 import * as backend from "../../api/backend";
-import { setRommConnectionState, setServerRetryProgress } from "../../utils/connectionState";
+import { reportServerReachable, setRommConnectionState, setServerRetryProgress } from "../../utils/connectionState";
 import { setStrandedAnswer } from "../../test-utils/stranded-panel";
 import type { Achievement, AchievementProgress } from "../../types";
 
@@ -135,6 +135,7 @@ describe("AchievementsCard", () => {
       expect(rows[0]!.style.backgroundColor).toBe("rgba(255, 255, 255, 0.08)");
       fireEvent.mouseLeave(rows[0]!);
       expect(rows[0]!.style.backgroundColor).toBe("rgba(255, 255, 255, 0.03)");
+      expect(rows[2]!.style.backgroundColor).toBe("transparent");
 
       expect(screen.getAllByText("2025-02-22 13:15")).toHaveLength(2);
       expect(screen.getAllByText("HC")).toHaveLength(2);
@@ -247,6 +248,96 @@ describe("AchievementsCard", () => {
     render(<AchievementsCard romId={77} raId={999} title="Mario Golf" covers={[]} />);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Achievements")).toBeInTheDocument());
+  });
+
+  it("removes its modal-open listener on unmount and broadcasts updates across partial and reconnected loads", async () => {
+    const addSpy = vi.spyOn(globalThis, "addEventListener");
+    const removeSpy = vi.spyOn(globalThis, "removeEventListener");
+    const updates: WindowEventMap["romm_achievements_updated"]["detail"][] = [];
+    const onUpdate = ({ detail }: WindowEventMap["romm_achievements_updated"]) => updates.push(detail);
+    globalThis.addEventListener("romm_achievements_updated", onUpdate);
+
+    try {
+      // First load: list succeeds, progress unreachable (progress stays null, total=5, earned=0)
+      vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce({
+        success: false,
+        reason: "server_unreachable",
+        message: "down",
+      });
+
+      const { unmount } = render(<AchievementsCard romId={42} raId={999} title="Mario Golf" covers={[]} />);
+      await waitFor(() => expect(updates).toEqual([{ romId: 42, earned: 0, total: 5 }]));
+
+      // Reconnect 1: earned increases (0 -> 2) while total stays 5
+      vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce({
+        ...SAMPLE_PROGRESS,
+        earned: 2,
+        total: 5,
+      });
+      vi.mocked(backend.getAchievements).mockResolvedValueOnce({
+        success: false,
+        reason: "server_unreachable",
+        message: "down",
+      });
+      await act(async () => {
+        reportServerReachable(true);
+      });
+      await waitFor(() =>
+        expect(updates).toEqual([
+          { romId: 42, earned: 0, total: 5 },
+          { romId: 42, earned: 2, total: 5 },
+        ]),
+      );
+
+      // Reconnect 2: total changes (5 -> 6) while earned stays 2
+      vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce({
+        ...SAMPLE_PROGRESS,
+        earned: 2,
+        total: 6,
+      });
+      vi.mocked(backend.getAchievements).mockResolvedValueOnce({
+        success: true,
+        achievements: SAMPLE_ACHIEVEMENTS,
+        total: 6,
+      });
+      await act(async () => {
+        reportServerReachable(true);
+      });
+      await waitFor(() =>
+        expect(updates).toEqual([
+          { romId: 42, earned: 0, total: 5 },
+          { romId: 42, earned: 2, total: 5 },
+          { romId: 42, earned: 2, total: 6 },
+        ]),
+      );
+
+      const registeredOpen = addSpy.mock.calls.find(([type]) => type === "romm_open_achievements_modal")?.[1];
+      expect(registeredOpen).toBeDefined();
+      unmount();
+      expect(removeSpy).toHaveBeenCalledWith("romm_open_achievements_modal", registeredOpen);
+    } finally {
+      globalThis.removeEventListener("romm_achievements_updated", onUpdate);
+    }
+  });
+
+  it("broadcasts zero counts once an empty progress answer settles", async () => {
+    const updates: WindowEventMap["romm_achievements_updated"]["detail"][] = [];
+    const onUpdate = ({ detail }: WindowEventMap["romm_achievements_updated"]) => updates.push(detail);
+    globalThis.addEventListener("romm_achievements_updated", onUpdate);
+    try {
+      vi.mocked(backend.getAchievements).mockResolvedValue({ success: true, achievements: [], total: 0 });
+      vi.mocked(backend.getAchievementProgress).mockResolvedValue({
+        success: true,
+        earned: 0,
+        total: 0,
+        earned_achievements: [],
+      });
+
+      render(<AchievementsCard romId={42} raId={999} title="Mario Golf" covers={[]} />);
+      await waitFor(() => expect(updates).toEqual([{ romId: 42, earned: 0, total: 0 }]));
+    } finally {
+      globalThis.removeEventListener("romm_achievements_updated", onUpdate);
+    }
   });
 
   it("remounts, closes an open modal, and reloads on a version switch (romId 42 -> 99)", async () => {

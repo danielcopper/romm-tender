@@ -80,7 +80,8 @@ describe("AchievementsModal", () => {
   });
 
   it("portals the native dialog into ownerDocument.body, focuses it, and renders header, progress, and rows", () => {
-    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, _locales, options) {
+    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, locales, options) {
+      expect(locales).toBeUndefined();
       return Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(this);
     });
 
@@ -98,6 +99,16 @@ describe("AchievementsModal", () => {
     expect(screen.getByText("(67%)")).toBeInTheDocument();
     expect(screen.getByText("3 total")).toBeInTheDocument();
 
+    const imgs = dialog.querySelectorAll("img");
+    // imgs[0] is the header cover, imgs[1..3] are hardcore earned (102), normal earned (101), and locked (103)
+    expect(imgs).toHaveLength(4);
+    expect(imgs[1]).toHaveAttribute("src", "https://retroachievements.org/Badge/102.png");
+    expect(imgs[1]).toHaveStyle({ width: "52px", height: "52px", border: "1px solid rgba(255, 215, 0, 0.4)" });
+    expect(imgs[2]).toHaveAttribute("src", "https://retroachievements.org/Badge/101.png");
+    expect(imgs[2]).toHaveStyle({ width: "52px", height: "52px", filter: "none", border: "none" });
+    expect(imgs[3]).toHaveAttribute("src", "https://retroachievements.org/Badge/103_lock.png");
+    expect(imgs[3]).toHaveStyle({ width: "52px", height: "52px", filter: "grayscale(0.85) opacity(0.4)" });
+
     expect(screen.getByText("Smoking Joe")).toBeInTheDocument();
     expect(screen.getByText("You Will Get The Power!")).toBeInTheDocument();
     expect(screen.getByText("Club Slots Champion")).toBeInTheDocument();
@@ -109,6 +120,44 @@ describe("AchievementsModal", () => {
     expect(screen.getByText("5 pts")).toBeInTheDocument();
     expect(screen.getByText("10 pts")).toBeInTheDocument();
     expect(screen.getByText("25 pts")).toBeInTheDocument();
+  });
+
+  it("rounds fractional percentages to the nearest whole percent and updates when props change", () => {
+    const initialProgress: AchievementProgress = {
+      success: true,
+      earned: 1,
+      earned_hardcore: 0,
+      total: 3,
+      earned_achievements: [{ id: "badge_101", date: "2025-02-22 12:48:00", date_hardcore: null }],
+    };
+    const firstClose = vi.fn();
+    const secondClose = vi.fn();
+
+    const { rerender } = renderModal({ onClose: firstClose, progress: initialProgress });
+    expect(screen.getByText("(33%)")).toBeInTheDocument();
+    expect(screen.getByText("1 OF 3 ACHIEVEMENTS EARNED")).toBeInTheDocument();
+
+    const extra = makeCheevo(104, "Bonus Star", "Find the star", 15, 4, 12);
+    rerender(
+      <AchievementsModal
+        isOpen={true}
+        onClose={secondClose}
+        title="Mario Golf"
+        covers={[]}
+        achievements={[...SAMPLE_ACHIEVEMENTS, extra]}
+        progress={SAMPLE_PROGRESS}
+        loading={false}
+        isOffline={false}
+      />,
+    );
+
+    expect(screen.getByText("Bonus Star")).toBeInTheDocument();
+    expect(screen.getByText("HC")).toBeInTheDocument();
+
+    const ownView = screen.getByRole("dialog").ownerDocument.defaultView!;
+    ownView.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
+    expect(firstClose).not.toHaveBeenCalled();
+    expect(secondClose).toHaveBeenCalledTimes(1);
   });
 
   it("orders recent earned achievements first, then locked by display_order", () => {
@@ -164,7 +213,7 @@ describe("AchievementsModal", () => {
 
   it("filters achievements by title or description and resets search when closed", () => {
     const handleClose = vi.fn();
-    renderModal({ onClose: handleClose });
+    const { rerender } = renderModal({ onClose: handleClose });
 
     const searchInput = screen.getByPlaceholderText("Search") as HTMLInputElement;
     fireEvent.focus(searchInput);
@@ -189,7 +238,32 @@ describe("AchievementsModal", () => {
 
     fireEvent.click(closeBtn);
     expect(handleClose).toHaveBeenCalledTimes(1);
-    expect(searchInput.value).toBe("");
+
+    rerender(
+      <AchievementsModal
+        isOpen={false}
+        onClose={handleClose}
+        title="Mario Golf"
+        covers={[]}
+        achievements={SAMPLE_ACHIEVEMENTS}
+        progress={SAMPLE_PROGRESS}
+        loading={false}
+        isOffline={false}
+      />,
+    );
+    rerender(
+      <AchievementsModal
+        isOpen={true}
+        onClose={handleClose}
+        title="Mario Golf"
+        covers={[]}
+        achievements={SAMPLE_ACHIEVEMENTS}
+        progress={SAMPLE_PROGRESS}
+        loading={false}
+        isOffline={false}
+      />,
+    );
+    expect((screen.getByPlaceholderText("Search") as HTMLInputElement).value).toBe("");
   });
 
   it("closes when the backdrop button is clicked", () => {

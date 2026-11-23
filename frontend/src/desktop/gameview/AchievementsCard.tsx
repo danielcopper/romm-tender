@@ -259,15 +259,16 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
   }, [romId]);
 
   const { earned, total, earnedHardcore, pct } = achievementProgressCounts(achievements, progress);
+  const hasAchievementData = progress !== null || achievements.length > 0;
 
   useEffect(() => {
-    if (progress === null && achievements.length === 0) return;
+    if (!hasAchievementData) return;
     globalThis.dispatchEvent(
       new CustomEvent("romm_achievements_updated", {
         detail: { romId, earned, total },
       }),
     );
-  }, [romId, progress, achievements.length, earned, total]);
+  }, [romId, hasAchievementData, earned, total]);
 
   const earnedMap = useMemo(() => earnedByBadgeId(progress), [progress]);
   const previewItems = useMemo(

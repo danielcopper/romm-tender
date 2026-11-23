@@ -833,6 +833,43 @@ describe("PlayButtonBadges", () => {
 
       rerender(draw(detail({ romId: ROM_ID + 1, raId: 1234, achievementEarned: 2, achievementTotal: 8 })));
       expect(screen.getByText("2/8")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID + 1, earned: 5, total: 8 } }),
+        );
+      });
+      expect(screen.getByText("5/8")).toBeInTheDocument();
+    });
+
+    it("subscribes to romm_achievements_updated only when romId and raId are present and unsubscribes on unmount", () => {
+      const addSpy = vi.spyOn(globalThis, "addEventListener");
+      const removeSpy = vi.spyOn(globalThis, "removeEventListener");
+      try {
+        const { rerender, unmount } = render(draw(detail({ romId: null, raId: 1234 })));
+        expect(addSpy.mock.calls.filter(([t]) => t === "romm_achievements_updated")).toHaveLength(0);
+
+        rerender(draw(detail({ romId: ROM_ID, raId: null })));
+        expect(addSpy.mock.calls.filter(([t]) => t === "romm_achievements_updated")).toHaveLength(0);
+
+        rerender(draw(detail({ romId: ROM_ID, raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
+        const added = addSpy.mock.calls.filter(([t]) => t === "romm_achievements_updated");
+        expect(added).toHaveLength(1);
+        const listener = added[0]![1];
+
+        act(() => {
+          globalThis.dispatchEvent(
+            new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: 6, total: 10 } }),
+          );
+        });
+        expect(screen.getByText("6/10")).toBeInTheDocument();
+
+        unmount();
+        expect(removeSpy).toHaveBeenCalledWith("romm_achievements_updated", listener);
+      } finally {
+        addSpy.mockRestore();
+        removeSpy.mockRestore();
+      }
     });
 
     it("falls back to detail.achievementTotal when override reports total 0, and clears override when raId becomes null", () => {

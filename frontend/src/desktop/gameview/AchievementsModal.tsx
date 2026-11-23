@@ -4,7 +4,7 @@
  * ordering.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from "react";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../../types";
 import { achievementProgressCounts, earnedByBadgeId, orderEarnedRecentFirst } from "../../utils/achievements";
 import { formatModalUnlockDate } from "../../utils/formatters";
@@ -406,11 +406,6 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
   const [searchFocused, setSearchFocused] = useState(false);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
-  const handleClose = useCallback(() => {
-    setSearchQuery("");
-    onClose();
-  }, [onClose]);
-
   useEffect(() => {
     dialogRef.current?.focus();
   }, []);
@@ -423,11 +418,11 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
-      handleClose();
+      onClose();
     };
     view.addEventListener("keydown", handleKeyDown);
     return () => view.removeEventListener("keydown", handleKeyDown);
-  }, [handleClose]);
+  }, [onClose]);
 
   const { earned, total, pct } = achievementProgressCounts(achievements, progress);
   const earnedMap = useMemo(() => earnedByBadgeId(progress), [progress]);
@@ -447,12 +442,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
 
   return (
     <div className="tender-desktop-achievements-modal" style={MODAL_CONTAINER_STYLE}>
-      <button
-        type="button"
-        aria-label="Close achievements dialog"
-        style={BACKDROP_BUTTON_STYLE}
-        onClick={handleClose}
-      />
+      <button type="button" aria-label="Close achievements dialog" style={BACKDROP_BUTTON_STYLE} onClick={onClose} />
       <dialog
         ref={dialogRef}
         open
@@ -472,7 +462,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
             <button
               type="button"
               aria-label="Close"
-              onClick={handleClose}
+              onClick={onClose}
               style={closeHovered ? CLOSE_BUTTON_HOVER_STYLE : CLOSE_BUTTON_STYLE}
               onMouseEnter={() => setCloseHovered(true)}
               onMouseLeave={() => setCloseHovered(false)}
