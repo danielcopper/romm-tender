@@ -29,8 +29,7 @@ whose confirmation copy (`frontend/src/utils/biosConfirmWording.ts`) opens in th
 `appId` through `frontend/src/api/sharedReads.ts`, calls `getBiosStatus` (`frontend/src/api/backend.ts`) directly on
 later reads (version switches, newly recorded `platformFolder`, core picks, action re-reads, and matching external
 `romm_data_changed` events), tags its held answer by `romId` and orders reads for the same ROM by sequence, and draws
-nothing before the ROM identity is known or on a stranded panel ([invariant register](invariants/panel.md)). The right
-column holds Saves (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, with
+nothing before the ROM identity is known or on a stranded panel ([invariant register](invariants/panel.md)). The right column holds Saves (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, with
 `frontend/src/desktop/gameview/DesktopSlotPanel.tsx` and `frontend/src/desktop/gameview/DesktopVersionHistory.tsx`,
 backed by the shared hooks `frontend/src/utils/useSlotPanelState.ts` and `frontend/src/utils/useFileVersionHistory.ts`),
 which draws what Big Picture's **SAVES** tab (`frontend/src/bigpicture/SavesTab.tsx`,
@@ -57,9 +56,18 @@ statements (`getSaveSyncAvailability`, `frontend/src/utils/saveSyncStatement.ts`
 `frontend/src/desktop/gameview/useRomAnswer.ts`, the read the play bar's badges share), slot-list (`slotLoadSeqRef`),
 inactive-slot (`slotSavesSeqRef`), and version-history (`readSeqRef`) reads by sequence while cancelling stale effects
 on unmount or input changes, and draws nothing before the ROM identity is known or on a stranded panel
-([invariant register](invariants/panel.md)). While `GameView` is drawn it holds two things `RomMPlaySection` holds on
-Big Picture's game page: the connection heartbeat, and the automatic artwork, whose apply in flight it cancels on
-leaving.
+([invariant register](invariants/panel.md)). Below Saves, the right column holds Achievements
+(`frontend/src/desktop/gameview/AchievementsCard.tsx`) for games with a RetroAchievements ID, drawing nothing and
+issuing no reads before `detail.romId` is known, without `detail.raId`, or on a stranded panel
+([invariant register](invariants/panel.md)), and keying its content by `romId` so a version switch remounts it cleanly.
+It loads through `useAchievements` (`frontend/src/utils/achievements.ts`), previews up to four achievements ordered with
+the most recently earned first (`orderEarnedRecentFirst`, `frontend/src/utils/achievements.ts`), broadcasts its loaded
+counts over `romm_achievements_updated`, and opens the searchable full list in `AchievementsModal`
+(`frontend/src/desktop/gameview/AchievementsModal.tsx`), portalled via `DialogPortal`
+(`frontend/src/desktop/gameview/dialogs/useDialogHost.tsx`) into the desktop window's body with Steam's cover
+(`steamsCover`), localized unlock timestamps (`formatModalUnlockDate`, `frontend/src/utils/formatters.ts`), and Escape
+bound on the dialog's own window. While `GameView` is drawn it holds two things `RomMPlaySection` holds on Big Picture's
+game page: the connection heartbeat, and the automatic artwork, whose apply in flight it cancels on leaving.
 
 While a RetroDECK migration is pending it draws the migration card
 (`frontend/src/desktop/gameview/MigrationBlockedCard.tsx`) in place of the columns, as the game page's section does on
@@ -145,7 +153,11 @@ sources change, and a read that fails holds no answer rather than the one from b
 badge makes no claim either: it reads **Not checked**, in grey. A time since the last sync moves on while the page stays
 open. SAVE SYNC and BIOS are buttons: pressing SAVE SYNC dispatches `romm_tab_switch` (`{ tab: "saves" }`), which
 scrolls the Saves card into view, and pressing BIOS dispatches `romm_tab_switch` (`{ tab: "bios" }`), which scrolls the
-Emulation card into view. None of the other badges takes a press.
+Emulation card into view. For a game with a RetroAchievements ID, ACHIEVEMENTS stands last in the row (after BIOS),
+reading `gameDetailStore`'s `achievementEarned` and `achievementTotal` overlaid by `romm_achievements_updated` for the
+shown `romId` with no duplicate backend read of its own; pressing it calls `requestOpenAchievementsModal`
+(`frontend/src/desktop/gameview/AchievementsCard.tsx`), opening `AchievementsModal` even while the card is still loading
+or empty. None of the other badges takes a press.
 
 The row takes its type and spacing from Steam's own play bar, as measured on a Linux desktop running Steam client build
 1792618285: Save Sync and BIOS keep their own colours, every other value is Steam's. It also behaves as Steam's does
