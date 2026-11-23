@@ -2,11 +2,16 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { PlayButtonBadges } from "./PlayButtonBadges";
+import * as achievementsCard from "./AchievementsCard";
 import * as backend from "../../api/backend";
 import { BIOS_MISSING_RED } from "../../utils/biosColor";
 import * as playtimeReconcile from "../../utils/playtimeReconcile";
 import type { GameDetailState } from "../../utils/gameDetailStore";
 import type { SaveSetupInfo, SaveStatus, SaveSyncAvailability } from "../../types";
+
+vi.mock("./AchievementsCard", () => ({
+  requestOpenAchievementsModal: vi.fn(),
+}));
 
 vi.mock("../../api/backend", () => ({
   getSaveSetupInfo: vi.fn(),
@@ -29,6 +34,9 @@ function detail(overrides: Partial<DetailWithoutSaveStatus> = {}): DetailWithout
     romId: ROM_ID,
     installed: true,
     downloadSizeBytes: null,
+    raId: null,
+    achievementEarned: 0,
+    achievementTotal: 0,
     saveSyncEnabled: false,
     saveSyncStatus: null,
     saveSyncLabel: "",
@@ -786,6 +794,75 @@ describe("PlayButtonBadges", () => {
     });
   });
 
+  describe("achievements", () => {
+    it("draws ACHIEVEMENTS with trophy and gameDetailStore counts when raId is set, and hides when null", () => {
+      const { rerender } = render(draw(detail({ raId: 1234, achievementEarned: 5, achievementTotal: 10 })));
+
+      expect(screen.getByText("ACHIEVEMENTS")).toBeInTheDocument();
+      expect(screen.getByText("\uD83C\uDFC6")).toBeInTheDocument();
+      expect(screen.getByText("5/10")).toBeInTheDocument();
+
+      rerender(draw(detail({ raId: null, achievementEarned: 5, achievementTotal: 10 })));
+      expect(screen.queryByText("ACHIEVEMENTS")).not.toBeInTheDocument();
+    });
+
+    it("draws only the earned count when total is 0", () => {
+      render(draw(detail({ raId: 1234, achievementEarned: 3, achievementTotal: 0 })));
+
+      expect(screen.getByText("3")).toBeInTheDocument();
+      expect(screen.queryByText("3/0")).not.toBeInTheDocument();
+    });
+
+    it("updates counts on romm_achievements_updated for this ROM, ignores other ROMs, and resets on version switch", () => {
+      const { rerender } = render(draw(detail({ raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
+      expect(screen.getByText("1/10")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID + 1, earned: 9, total: 9 } }),
+        );
+      });
+      expect(screen.getByText("1/10")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: 7, total: 24 } }),
+        );
+      });
+      expect(screen.getByText("7/24")).toBeInTheDocument();
+
+      rerender(draw(detail({ romId: ROM_ID + 1, raId: 1234, achievementEarned: 2, achievementTotal: 8 })));
+      expect(screen.getByText("2/8")).toBeInTheDocument();
+    });
+
+    it("falls back to detail.achievementTotal when override reports total 0, and clears override when raId becomes null", () => {
+      const { rerender } = render(draw(detail({ raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: 4, total: 0 } }),
+        );
+      });
+      expect(screen.getByText("4/10")).toBeInTheDocument();
+
+      rerender(draw(detail({ raId: null, achievementEarned: 1, achievementTotal: 10 })));
+      rerender(draw(detail({ raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
+      expect(screen.getByText("1/10")).toBeInTheDocument();
+    });
+
+    it("calls requestOpenAchievementsModal with romId when pressed, and does nothing when romId is null", () => {
+      const { rerender } = render(draw(detail({ raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
+
+      screen.getByRole("button", { name: /ACHIEVEMENTS/ }).click();
+      expect(achievementsCard.requestOpenAchievementsModal).toHaveBeenCalledExactlyOnceWith(ROM_ID);
+
+      vi.mocked(achievementsCard.requestOpenAchievementsModal).mockClear();
+      rerender(draw(detail({ romId: null, raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
+      screen.getByRole("button", { name: /ACHIEVEMENTS/ }).click();
+      expect(achievementsCard.requestOpenAchievementsModal).not.toHaveBeenCalled();
+    });
+  });
+
   describe("the row", () => {
     function row(container: HTMLElement): HTMLElement {
       return container.querySelector<HTMLElement>(".tender-desktop-badges")!;
@@ -793,7 +870,15 @@ describe("PlayButtonBadges", () => {
 
     it("stands in one order, whichever badges are drawn", async () => {
       const { container } = render(
-        draw(detail({ installed: false, downloadSizeBytes: 1024, biosRequiredMissing: true, biosLabel: "Missing" })),
+        draw(
+          detail({
+            installed: false,
+            downloadSizeBytes: 1024,
+            biosRequiredMissing: true,
+            biosLabel: "Missing",
+            raId: 1234,
+          }),
+        ),
       );
       await act(async () => {});
 
@@ -803,6 +888,7 @@ describe("PlayButtonBadges", () => {
         "tender-desktop-playtime",
         "tender-desktop-save-sync",
         "tender-desktop-bios",
+        "tender-desktop-achievements",
       ]);
     });
 
@@ -830,7 +916,7 @@ describe("PlayButtonBadges", () => {
     });
   });
 
-  it("offers a press on SAVE SYNC and BIOS alone: plain badges have no button, tab stop, or React handler", async () => {
+  it("offers a press on SAVE SYNC and BIOS alone when achievements are absent: plain badges have no button, tab stop, or React handler", async () => {
     const { container } = render(
       draw(
         detail({
@@ -857,6 +943,42 @@ describe("PlayButtonBadges", () => {
       expect(propsKey).toBeDefined();
       const props = (element as unknown as Record<string, object>)[propsKey!]!;
       expect(Object.keys(props).filter((name) => /^on[A-Z]/.test(name))).toEqual([]);
+    }
+  });
+
+  it("offers a press on SAVE SYNC, BIOS, and ACHIEVEMENTS alone when raId is set: no other badge has a button, tab stop, or React handler", async () => {
+    const { container } = render(
+      draw(
+        detail({
+          installed: false,
+          downloadSizeBytes: 1024,
+          saveSyncEnabled: true,
+          biosRequiredMissing: true,
+          biosLabel: "Missing",
+          raId: 1234,
+        }),
+      ),
+    );
+    await act(async () => {});
+
+    expect(container.querySelectorAll(".tender-desktop-badge-item")).toHaveLength(6);
+    const controls = container.querySelectorAll(
+      "[tabindex],[role='button'],button,a[href],input,select,textarea,summary",
+    );
+    expect(Array.from(controls)).toEqual([
+      container.querySelector(".tender-desktop-save-sync"),
+      container.querySelector(".tender-desktop-bios"),
+      container.querySelector(".tender-desktop-achievements"),
+    ]);
+    for (const badge of container.querySelectorAll(
+      ".tender-desktop-badge-item:not(.tender-desktop-save-sync):not(.tender-desktop-bios):not(.tender-desktop-achievements)",
+    )) {
+      for (const element of [badge, ...badge.querySelectorAll("*")]) {
+        const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps"));
+        expect(propsKey).toBeDefined();
+        const props = (element as unknown as Record<string, object>)[propsKey!]!;
+        expect(Object.keys(props).filter((name) => /^on[A-Z]/.test(name))).toEqual([]);
+      }
     }
   });
 });

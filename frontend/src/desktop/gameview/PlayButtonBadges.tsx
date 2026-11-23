@@ -3,7 +3,7 @@
  * client. What each reads is docs/architecture/desktop-dom-architecture.md's.
  */
 
-import { useEffect, useReducer, type CSSProperties, type FC, type ReactNode } from "react";
+import { useEffect, useReducer, useState, type CSSProperties, type FC, type ReactNode } from "react";
 import { getSaveSetupInfo, getSaveSyncAvailability, isSaveTrackingConfigured } from "../../api/backend";
 import type { SaveSetupInfo, SaveStatus } from "../../types";
 import { BIOS_MISSING_RED } from "../../utils/biosColor";
@@ -11,6 +11,7 @@ import { formatBytes } from "../../utils/formatters";
 import type { GameDetailState } from "../../utils/gameDetailStore";
 import { useGamePlaytime } from "../../utils/playtimeReconcile";
 import { saveSyncBadge, type SaveSyncBadgeTone } from "../../utils/saveSyncBadge";
+import { requestOpenAchievementsModal } from "./AchievementsCard";
 import { ATTENTION_AMBER, DOT_STYLE, PLAY_BAR_ROW_HEIGHT, SYNCED_GREEN } from "./styles";
 import { useRomAnswer } from "./useRomAnswer";
 
@@ -134,9 +135,48 @@ function useMinuteTick(active: boolean): void {
   }, [active]);
 }
 
+interface AchievementCountsOverride {
+  romId: number;
+  earned: number;
+  total: number;
+}
+
+/**
+ * Live achievement counts broadcast by `AchievementsCard` for `romId`, overlaid
+ * onto `gameDetailStore`'s cached counts and tagged by `romId` so a version
+ * switch never carries the previous ROM's counts.
+ */
+function useAchievementCountsOverride(romId: number | null, wanted: boolean): { earned: number; total: number } | null {
+  const [override, setOverride] = useState<AchievementCountsOverride | null>(null);
+  if (!wanted && override !== null) setOverride(null);
+
+  useEffect(() => {
+    if (romId === null || !wanted) return;
+    const onUpdated = ({ detail }: WindowEventMap["romm_achievements_updated"]) => {
+      if (detail.romId === romId) {
+        setOverride({ romId, earned: detail.earned, total: detail.total });
+      }
+    };
+    globalThis.addEventListener("romm_achievements_updated", onUpdated);
+    return () => globalThis.removeEventListener("romm_achievements_updated", onUpdated);
+  }, [romId, wanted]);
+
+  return override !== null && override.romId === romId ? override : null;
+}
+
 export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, saveStatus, isOffline }) => {
-  const { romId, installed, downloadSizeBytes, saveSyncEnabled, saveSyncStatus, saveSyncLabel, saveSyncCheckedAt } =
-    detail;
+  const {
+    romId,
+    installed,
+    downloadSizeBytes,
+    raId,
+    achievementEarned,
+    achievementTotal,
+    saveSyncEnabled,
+    saveSyncStatus,
+    saveSyncLabel,
+    saveSyncCheckedAt,
+  } = detail;
   const playtime = useGamePlaytime(appId, romId, "DesktopPlayButtonBadges");
   const readsSaves = saveSyncEnabled && installed && !isOffline;
   const setupInfo = useRomAnswer(romId, readsSaves, readSlotSetup, { owner: BADGES_LOG_OWNER, what: "save setup" });
@@ -144,6 +184,8 @@ export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, sav
     owner: BADGES_LOG_OWNER,
     what: "save sync availability",
   });
+  const hasAchievements = Boolean(raId);
+  const achievementOverride = useAchievementCountsOverride(romId, hasAchievements);
   useMinuteTick(saveSyncEnabled);
   const saveSync = saveSyncBadge({
     enabled: saveSyncEnabled,
@@ -157,6 +199,9 @@ export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, sav
     saveSyncAnswer,
   });
   const saveSyncColor = TONE_COLOR[saveSync.tone];
+  const earned = achievementOverride ? achievementOverride.earned : achievementEarned;
+  const total = achievementOverride && achievementOverride.total > 0 ? achievementOverride.total : achievementTotal;
+  const countLabel = total > 0 ? `${earned}/${total}` : `${earned}`;
 
   return (
     <div className="tender-desktop-badges" style={ROW_STYLE}>
@@ -197,6 +242,18 @@ export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, sav
         >
           <Dot color={BIOS_MISSING_RED} />
           <span>{detail.biosLabel}</span>
+        </Badge>
+      )}
+      {hasAchievements && (
+        <Badge
+          name="achievements"
+          header="ACHIEVEMENTS"
+          onClick={() => {
+            if (romId !== null) requestOpenAchievementsModal(romId);
+          }}
+        >
+          <span style={{ fontSize: "13px" }}>{"\uD83C\uDFC6"}</span>
+          <span>{countLabel}</span>
         </Badge>
       )}
     </div>

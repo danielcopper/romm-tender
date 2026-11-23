@@ -78,10 +78,12 @@ describe("GameView", () => {
     });
   });
 
-  it("draws the About, Emulation, and Saves cards for the page's game", async () => {
+  it("draws the About, Emulation, and Saves cards for the page's game, and Achievements in the right column when raId is set", async () => {
     vi.mocked(sharedReads.getRomMetadataShared).mockResolvedValue(METADATA);
+    vi.mocked(backend.getAchievements).mockReturnValue(new Promise(() => {}));
+    vi.mocked(backend.getAchievementProgress).mockReturnValue(new Promise(() => {}));
 
-    render(<GameView appId={APP_ID} />);
+    const { rerender } = render(<GameView appId={APP_ID} />);
 
     const heading = screen.getByRole("heading", { name: "Mario Golf: Advance Tour" });
     const emulationCard = screen.getByTestId("desktop-emulation-card");
@@ -105,6 +107,14 @@ describe("GameView", () => {
     await waitFor(() => expect(screen.getByText("A golf game.")).toBeInTheDocument());
     expect(sharedReads.getRomMetadataShared).toHaveBeenCalledWith(42);
     expect(sharedReads.getBiosStatusShared).toHaveBeenCalledWith(42);
+    expect(backend.getAchievements).not.toHaveBeenCalled();
+
+    vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detail({ raId: 999 }));
+    rerender(<GameView appId={APP_ID} />);
+
+    const achievementsCard = screen.getByTestId("desktop-achievements-card");
+    expect(columnsGrid.children[1]).toContainElement(achievementsCard);
+    expect(backend.getAchievements).toHaveBeenCalledWith(42);
   });
 
   it("signs the cover by the ARTWORK read held for the page's ROM", async () => {
