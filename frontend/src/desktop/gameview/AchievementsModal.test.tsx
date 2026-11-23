@@ -5,46 +5,33 @@ import { Window as HappyWindow } from "happy-dom";
 import { AchievementsModal } from "./AchievementsModal";
 import type { Achievement, AchievementProgress } from "../../types";
 
+function makeCheevo(
+  raId: number,
+  title: string,
+  description: string,
+  points: number,
+  displayOrder: number,
+  numAwarded: number,
+): Achievement {
+  return {
+    ra_id: raId,
+    badge_id: `badge_${raId}`,
+    title,
+    description,
+    points,
+    badge_url: `https://retroachievements.org/Badge/${raId}.png`,
+    badge_url_lock: `https://retroachievements.org/Badge/${raId}_lock.png`,
+    display_order: displayOrder,
+    type: "",
+    num_awarded: numAwarded,
+    num_awarded_hardcore: Math.floor(numAwarded / 2),
+  };
+}
+
 const SAMPLE_ACHIEVEMENTS: Achievement[] = [
-  {
-    ra_id: 101,
-    badge_id: "badge_101",
-    title: "You Will Get The Power!",
-    description: "Hit Klepto",
-    points: 5,
-    badge_url: "https://retroachievements.org/Badge/101.png",
-    badge_url_lock: "https://retroachievements.org/Badge/101_lock.png",
-    display_order: 1,
-    type: "",
-    num_awarded: 575,
-    num_awarded_hardcore: 300,
-  },
-  {
-    ra_id: 102,
-    badge_id: "badge_102",
-    title: "Smoking Joe",
-    description: "Beat Joe in singles and unlock him as a playable character",
-    points: 10,
-    badge_url: "https://retroachievements.org/Badge/102.png",
-    badge_url_lock: "https://retroachievements.org/Badge/102_lock.png",
-    display_order: 2,
-    type: "",
-    num_awarded: 900,
-    num_awarded_hardcore: 450,
-  },
-  {
-    ra_id: 103,
-    badge_id: "badge_103",
-    title: "Club Slots Champion",
-    description: "Win every Club Slots challenge",
-    points: 25,
-    badge_url: "https://retroachievements.org/Badge/103.png",
-    badge_url_lock: "https://retroachievements.org/Badge/103_lock.png",
-    display_order: 3,
-    type: "",
-    num_awarded: 0,
-    num_awarded_hardcore: 0,
-  },
+  makeCheevo(101, "You Will Get The Power!", "Hit Klepto", 5, 1, 575),
+  makeCheevo(102, "Smoking Joe", "Beat Joe in singles and unlock him as a playable character", 10, 2, 900),
+  makeCheevo(103, "Club Slots Champion", "Win every Club Slots challenge", 25, 3, 0),
 ];
 
 const SAMPLE_PROGRESS: AchievementProgress = {
@@ -271,36 +258,12 @@ describe("AchievementsModal", () => {
     }
   });
 
-  it("renders loading, offline, and empty states when opened with no achievements", () => {
-    const { rerender } = renderModal({ achievements: [], progress: null, loading: true, isOffline: false });
-    expect(screen.getByText("Loading achievements…")).toBeInTheDocument();
-
-    rerender(
-      <AchievementsModal
-        isOpen={true}
-        onClose={vi.fn()}
-        title="Mario Golf"
-        covers={[]}
-        achievements={[]}
-        progress={null}
-        loading={false}
-        isOffline={true}
-      />,
-    );
-    expect(screen.getByText("RomM offline — achievements unavailable.")).toBeInTheDocument();
-
-    rerender(
-      <AchievementsModal
-        isOpen={true}
-        onClose={vi.fn()}
-        title="Mario Golf"
-        covers={[]}
-        achievements={[]}
-        progress={null}
-        loading={false}
-        isOffline={false}
-      />,
-    );
-    expect(screen.getByText("No achievements found for this game.")).toBeInTheDocument();
+  it.each([
+    ["loading", true, false, "Loading achievements…"],
+    ["offline", false, true, "RomM offline — achievements unavailable."],
+    ["empty", false, false, "No achievements found for this game."],
+  ])("renders %s state when opened with no achievements", (_label, loading, isOffline, expectedText) => {
+    renderModal({ achievements: [], progress: null, loading, isOffline });
+    expect(screen.getByText(expectedText)).toBeInTheDocument();
   });
 });

@@ -13,7 +13,14 @@ import {
 } from "../../utils/achievements";
 import { formatCheevoDate } from "../../utils/formatters";
 import { useStrandedAnswer } from "../../utils/strandedPanelStore";
-import { AchievementsModal, HARDCORE_TAG_STYLE, achievementStatusSentence } from "./AchievementsModal";
+import {
+  AchievementRowBody,
+  AchievementsModal,
+  HardcoreDateTag,
+  POINTS_EARNED_STYLE,
+  POINTS_LOCKED_STYLE,
+  achievementStatusSentence,
+} from "./AchievementsModal";
 import { CARD_STYLE } from "./styles";
 
 interface AchievementsCardProps {
@@ -153,41 +160,6 @@ const ROW_DEFAULT_STYLE: CSSProperties = {
   backgroundColor: "transparent",
 };
 
-const BADGE_IMG_BASE_STYLE: CSSProperties = {
-  width: "44px",
-  height: "44px",
-  borderRadius: "4px",
-  objectFit: "cover",
-  backgroundColor: "rgba(0, 0, 0, 0.4)",
-  flexShrink: 0,
-};
-
-const BADGE_IMG_EARNED_STYLE: CSSProperties = {
-  ...BADGE_IMG_BASE_STYLE,
-  filter: "none",
-  boxShadow: "none",
-  border: "none",
-};
-
-const BADGE_IMG_HARDCORE_STYLE: CSSProperties = {
-  ...BADGE_IMG_BASE_STYLE,
-  filter: "none",
-  boxShadow: "0 0 6px rgba(255, 215, 0, 0.3), 0 0 10px rgba(255, 215, 0, 0.15)",
-  border: "1px solid rgba(255, 215, 0, 0.4)",
-};
-
-const BADGE_IMG_LOCKED_STYLE: CSSProperties = {
-  ...BADGE_IMG_BASE_STYLE,
-  filter: "grayscale(0.85) opacity(0.4)",
-  boxShadow: "none",
-  border: "none",
-};
-
-const DETAILS_COL_STYLE: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-};
-
 const ACHIEVEMENT_TITLE_STYLE: CSSProperties = {
   fontSize: "13px",
   fontWeight: 600,
@@ -207,11 +179,6 @@ const ACHIEVEMENT_DESC_STYLE: CSSProperties = {
   marginBottom: "2px",
 };
 
-const NUM_AWARDED_STYLE: CSSProperties = {
-  fontSize: "11px",
-  color: "#677584",
-};
-
 const RIGHT_COL_STYLE: CSSProperties = {
   display: "flex",
   flexDirection: "column",
@@ -225,23 +192,10 @@ const DATE_STYLE: CSSProperties = {
   color: "#8f98a0",
 };
 
-const HARDCORE_CONTAINER_STYLE: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: "4px",
-};
-
-const POINTS_EARNED_STYLE: CSSProperties = {
-  fontSize: "12px",
-  fontWeight: 600,
-  color: "#e5a93c",
-};
-
-const POINTS_LOCKED_STYLE: CSSProperties = {
-  fontSize: "12px",
-  fontWeight: 500,
-  color: "#677584",
-};
+function previewRowStyle(isHovered: boolean, isEarned: boolean): CSSProperties {
+  if (isHovered) return ROW_HOVERED_STYLE;
+  return isEarned ? ROW_EARNED_STYLE : ROW_DEFAULT_STYLE;
+}
 
 const PreviewRow: FC<{
   achievement: Achievement;
@@ -252,12 +206,6 @@ const PreviewRow: FC<{
 }> = ({ achievement: a, earnedData, isHovered, onHoverChange, onOpen }) => {
   const isEarned = earnedData !== undefined;
   const isHardcore = Boolean(earnedData?.date_hardcore);
-  const rowStyle = isHovered ? ROW_HOVERED_STYLE : isEarned ? ROW_EARNED_STYLE : ROW_DEFAULT_STYLE;
-  const badgeImgStyle = isHardcore
-    ? BADGE_IMG_HARDCORE_STYLE
-    : isEarned
-      ? BADGE_IMG_EARNED_STYLE
-      : BADGE_IMG_LOCKED_STYLE;
 
   return (
     <button
@@ -265,25 +213,23 @@ const PreviewRow: FC<{
       onClick={onOpen}
       onMouseEnter={() => onHoverChange(a.ra_id)}
       onMouseLeave={() => onHoverChange(null)}
-      style={rowStyle}
+      style={previewRowStyle(isHovered, isEarned)}
     >
-      <img src={isEarned ? a.badge_url : a.badge_url_lock || a.badge_url} alt="" style={badgeImgStyle} />
-      <div style={DETAILS_COL_STYLE}>
-        <div style={ACHIEVEMENT_TITLE_STYLE}>{a.title}</div>
-        <div style={ACHIEVEMENT_DESC_STYLE}>{a.description}</div>
-        {a.num_awarded > 0 && (
-          <div style={NUM_AWARDED_STYLE}>{`${a.num_awarded.toLocaleString()} players earned this`}</div>
-        )}
-      </div>
+      <AchievementRowBody
+        achievement={a}
+        isEarned={isEarned}
+        isHardcore={isHardcore}
+        badgeSize={44}
+        titleStyle={ACHIEVEMENT_TITLE_STYLE}
+        descStyle={ACHIEVEMENT_DESC_STYLE}
+        raritySuffix="players earned this"
+      />
       <div style={RIGHT_COL_STYLE}>
         {isEarned ? (
           <>
             {earnedData.date && <span style={DATE_STYLE}>{formatCheevoDate(earnedData.date)}</span>}
             {isHardcore && earnedData.date_hardcore && (
-              <div style={HARDCORE_CONTAINER_STYLE}>
-                <span style={HARDCORE_TAG_STYLE}>HC</span>
-                <span style={DATE_STYLE}>{formatCheevoDate(earnedData.date_hardcore)}</span>
-              </div>
+              <HardcoreDateTag date={formatCheevoDate(earnedData.date_hardcore)} fontSize="11px" />
             )}
             <span style={POINTS_EARNED_STYLE}>{`${a.points} pts`}</span>
           </>

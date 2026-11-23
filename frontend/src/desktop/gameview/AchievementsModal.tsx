@@ -198,34 +198,38 @@ const ROW_LOCKED_STYLE: CSSProperties = {
 };
 
 const BADGE_BASE_STYLE: CSSProperties = {
-  width: "52px",
-  height: "52px",
   borderRadius: "4px",
   objectFit: "cover",
   backgroundColor: "rgba(0, 0, 0, 0.4)",
   flexShrink: 0,
 };
 
-const BADGE_EARNED_STYLE: CSSProperties = {
-  ...BADGE_BASE_STYLE,
-  filter: "none",
-  boxShadow: "none",
-  border: "none",
-};
+/** Style for an achievement badge icon at `size` px across earned, hardcore, and locked states. */
+function achievementBadgeStyle(size: number, isEarned: boolean, isHardcore: boolean): CSSProperties {
+  const dim = `${size}px`;
+  if (isHardcore) {
+    return {
+      ...BADGE_BASE_STYLE,
+      width: dim,
+      height: dim,
+      filter: "none",
+      boxShadow: "0 0 6px rgba(255, 215, 0, 0.4), 0 0 12px rgba(255, 215, 0, 0.2)",
+      border: "1px solid rgba(255, 215, 0, 0.4)",
+    };
+  }
+  return {
+    ...BADGE_BASE_STYLE,
+    width: dim,
+    height: dim,
+    filter: isEarned ? "none" : "grayscale(0.85) opacity(0.4)",
+    boxShadow: "none",
+    border: "none",
+  };
+}
 
-const BADGE_HARDCORE_STYLE: CSSProperties = {
-  ...BADGE_BASE_STYLE,
-  filter: "none",
-  boxShadow: "0 0 6px rgba(255, 215, 0, 0.4), 0 0 12px rgba(255, 215, 0, 0.2)",
-  border: "1px solid rgba(255, 215, 0, 0.4)",
-};
-
-const BADGE_LOCKED_STYLE: CSSProperties = {
-  ...BADGE_BASE_STYLE,
-  filter: "grayscale(0.85) opacity(0.4)",
-  boxShadow: "none",
-  border: "none",
-};
+function achievementBadgeSrc(a: Achievement, isEarned: boolean): string {
+  return isEarned ? a.badge_url : a.badge_url_lock || a.badge_url;
+}
 
 const MIDDLE_COL_STYLE: CSSProperties = {
   flex: 1,
@@ -274,7 +278,7 @@ const HC_ROW_STYLE: CSSProperties = {
   marginBottom: "2px",
 };
 
-export const HARDCORE_TAG_STYLE: CSSProperties = {
+const HARDCORE_TAG_STYLE: CSSProperties = {
   fontSize: "9px",
   fontWeight: 700,
   color: "#ffd700",
@@ -283,22 +287,21 @@ export const HARDCORE_TAG_STYLE: CSSProperties = {
   borderRadius: "2px",
 };
 
-const HC_DATE_STYLE: CSSProperties = {
-  fontSize: "10px",
-  color: "#8f98a0",
-};
-
-const POINTS_EARNED_STYLE: CSSProperties = {
+export const POINTS_EARNED_STYLE: CSSProperties = {
   fontSize: "12px",
   fontWeight: 600,
   color: "#e5a93c",
-  marginBottom: "4px",
 };
 
-const POINTS_LOCKED_STYLE: CSSProperties = {
+export const POINTS_LOCKED_STYLE: CSSProperties = {
   fontSize: "12px",
   fontWeight: 500,
   color: "#677584",
+};
+
+const MODAL_POINTS_EARNED_STYLE: CSSProperties = {
+  ...POINTS_EARNED_STYLE,
+  marginBottom: "4px",
 };
 
 const EARNED_BAR_STYLE: CSSProperties = {
@@ -323,24 +326,50 @@ const ModalCover: FC<{ sources: readonly string[] }> = ({ sources }) => {
   return <img src={src} alt="" onError={() => setFailed((n) => n + 1)} style={COVER_THUMB_STYLE} />;
 };
 
+export const HardcoreDateTag: FC<{ date: string; fontSize: string }> = ({ date, fontSize }) => (
+  <div style={HC_ROW_STYLE}>
+    <span style={HARDCORE_TAG_STYLE}>HC</span>
+    <span style={{ fontSize, color: "#8f98a0" }}>{date}</span>
+  </div>
+);
+
+export const AchievementRowBody: FC<{
+  achievement: Achievement;
+  isEarned: boolean;
+  isHardcore: boolean;
+  badgeSize: number;
+  titleStyle: CSSProperties;
+  descStyle: CSSProperties;
+  raritySuffix: string;
+}> = ({ achievement: a, isEarned, isHardcore, badgeSize, titleStyle, descStyle, raritySuffix }) => (
+  <>
+    <img src={achievementBadgeSrc(a, isEarned)} alt="" style={achievementBadgeStyle(badgeSize, isEarned, isHardcore)} />
+    <div style={MIDDLE_COL_STYLE}>
+      <div style={titleStyle}>{a.title}</div>
+      <div style={descStyle}>{a.description}</div>
+      {a.num_awarded > 0 && <div style={ROW_RARITY_STYLE}>{`${a.num_awarded.toLocaleString()} ${raritySuffix}`}</div>}
+    </div>
+  </>
+);
+
 const ModalAchievementRow: FC<{
   achievement: Achievement;
   earnedData: EarnedAchievement | undefined;
 }> = ({ achievement: a, earnedData }) => {
   const isEarned = earnedData !== undefined;
   const isHardcore = Boolean(earnedData?.date_hardcore);
-  const badgeStyle = isHardcore ? BADGE_HARDCORE_STYLE : isEarned ? BADGE_EARNED_STYLE : BADGE_LOCKED_STYLE;
 
   return (
     <div style={isEarned ? ROW_EARNED_STYLE : ROW_LOCKED_STYLE}>
-      <img src={isEarned ? a.badge_url : a.badge_url_lock || a.badge_url} alt="" style={badgeStyle} />
-      <div style={MIDDLE_COL_STYLE}>
-        <div style={ROW_TITLE_STYLE}>{a.title}</div>
-        <div style={ROW_DESC_STYLE}>{a.description}</div>
-        {a.num_awarded > 0 && (
-          <div style={ROW_RARITY_STYLE}>{`${a.num_awarded.toLocaleString()} players have this achievement`}</div>
-        )}
-      </div>
+      <AchievementRowBody
+        achievement={a}
+        isEarned={isEarned}
+        isHardcore={isHardcore}
+        badgeSize={52}
+        titleStyle={ROW_TITLE_STYLE}
+        descStyle={ROW_DESC_STYLE}
+        raritySuffix="players have this achievement"
+      />
       <div style={RIGHT_COL_STYLE}>
         {isEarned ? (
           <>
@@ -348,12 +377,9 @@ const ModalAchievementRow: FC<{
               {earnedData.date ? `Unlocked ${formatModalUnlockDate(earnedData.date)}` : "Unlocked"}
             </div>
             {isHardcore && earnedData.date_hardcore && (
-              <div style={HC_ROW_STYLE}>
-                <span style={HARDCORE_TAG_STYLE}>HC</span>
-                <span style={HC_DATE_STYLE}>{formatModalUnlockDate(earnedData.date_hardcore)}</span>
-              </div>
+              <HardcoreDateTag date={formatModalUnlockDate(earnedData.date_hardcore)} fontSize="10px" />
             )}
-            <div style={POINTS_EARNED_STYLE}>{`${a.points} pts`}</div>
+            <div style={MODAL_POINTS_EARNED_STYLE}>{`${a.points} pts`}</div>
             <div style={EARNED_BAR_STYLE} />
           </>
         ) : (

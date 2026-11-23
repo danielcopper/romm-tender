@@ -7,72 +7,35 @@ import { setRommConnectionState, setServerRetryProgress } from "../../utils/conn
 import { setStrandedAnswer } from "../../test-utils/stranded-panel";
 import type { Achievement, AchievementProgress } from "../../types";
 
+function makeCardAchievement(
+  raId: number,
+  title: string,
+  description: string,
+  points: number,
+  displayOrder: number,
+  numAwarded: number,
+): Achievement {
+  return {
+    ra_id: raId,
+    badge_id: `badge_${raId}`,
+    title,
+    description,
+    points,
+    badge_url: `https://retroachievements.org/Badge/${raId}.png`,
+    badge_url_lock: `https://retroachievements.org/Badge/${raId}_lock.png`,
+    display_order: displayOrder,
+    type: "",
+    num_awarded: numAwarded,
+    num_awarded_hardcore: Math.floor(numAwarded / 2),
+  };
+}
+
 const SAMPLE_ACHIEVEMENTS: Achievement[] = [
-  {
-    ra_id: 101,
-    badge_id: "badge_101",
-    title: "You Will Get The Power!",
-    description: "Hit Klepto",
-    points: 5,
-    badge_url: "https://retroachievements.org/Badge/101.png",
-    badge_url_lock: "https://retroachievements.org/Badge/101_lock.png",
-    display_order: 1,
-    type: "",
-    num_awarded: 575,
-    num_awarded_hardcore: 300,
-  },
-  {
-    ra_id: 102,
-    badge_id: "badge_102",
-    title: "Smoking Joe",
-    description: "Beat Joe in singles and unlock him as a playable character",
-    points: 10,
-    badge_url: "https://retroachievements.org/Badge/102.png",
-    badge_url_lock: "https://retroachievements.org/Badge/102_lock.png",
-    display_order: 2,
-    type: "",
-    num_awarded: 900,
-    num_awarded_hardcore: 450,
-  },
-  {
-    ra_id: 103,
-    badge_id: "badge_103",
-    title: "Club Slots Champion",
-    description: "Win every Club Slots challenge",
-    points: 25,
-    badge_url: "https://retroachievements.org/Badge/103.png",
-    badge_url_lock: "https://retroachievements.org/Badge/103_lock.png",
-    display_order: 3,
-    type: "",
-    num_awarded: 112,
-    num_awarded_hardcore: 50,
-  },
-  {
-    ra_id: 104,
-    badge_id: "badge_104",
-    title: "Go-Go Gates Master",
-    description: "Clear Go-Go Gates without a miss",
-    points: 25,
-    badge_url: "https://retroachievements.org/Badge/104.png",
-    badge_url_lock: "https://retroachievements.org/Badge/104_lock.png",
-    display_order: 4,
-    type: "",
-    num_awarded: 88,
-    num_awarded_hardcore: 20,
-  },
-  {
-    ra_id: 105,
-    badge_id: "badge_105",
-    title: "Bonus Challenger",
-    description: "Complete all bonus challenges",
-    points: 50,
-    badge_url: "https://retroachievements.org/Badge/105.png",
-    badge_url_lock: "https://retroachievements.org/Badge/105_lock.png",
-    display_order: 5,
-    type: "",
-    num_awarded: 25,
-    num_awarded_hardcore: 10,
-  },
+  makeCardAchievement(101, "You Will Get The Power!", "Hit Klepto", 5, 1, 575),
+  makeCardAchievement(102, "Smoking Joe", "Beat Joe in singles and unlock him as a playable character", 10, 2, 900),
+  makeCardAchievement(103, "Club Slots Champion", "Win every Club Slots challenge", 25, 3, 112),
+  makeCardAchievement(104, "Go-Go Gates Master", "Clear Go-Go Gates without a miss", 25, 4, 88),
+  makeCardAchievement(105, "Bonus Challenger", "Complete all bonus challenges", 50, 5, 25),
 ];
 
 const SAMPLE_PROGRESS: AchievementProgress = {
@@ -111,13 +74,11 @@ describe("AchievementsCard", () => {
     vi.restoreAllMocks();
   });
 
-  it("renders nothing and issues no backend reads before romId or raId is known", () => {
-    const { container, rerender } = render(<AchievementsCard romId={null} raId={999} title="Mario Golf" covers={[]} />);
-    expect(container).toBeEmptyDOMElement();
-    expect(backend.getAchievements).not.toHaveBeenCalled();
-    expect(backend.getAchievementProgress).not.toHaveBeenCalled();
-
-    rerender(<AchievementsCard romId={42} raId={null} title="Mario Golf" covers={[]} />);
+  it.each([
+    ["romId is null", null, 999],
+    ["raId is null", 42, null],
+  ])("renders nothing and issues no backend reads when %s", (_label, romId, raId) => {
+    const { container } = render(<AchievementsCard romId={romId} raId={raId} title="Mario Golf" covers={[]} />);
     expect(container).toBeEmptyDOMElement();
     expect(backend.getAchievements).not.toHaveBeenCalled();
     expect(backend.getAchievementProgress).not.toHaveBeenCalled();

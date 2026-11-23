@@ -155,45 +155,42 @@ export function earnedByBadgeId(progress: AchievementProgress | null): Map<strin
   return earnedMap;
 }
 
-/** A copy of `achievements`, earned first, then by `display_order`. */
-export function orderEarnedFirst(
+type EarnedMap = ReadonlyMap<string, EarnedAchievement>;
+
+function sortAchievements(
   achievements: readonly Achievement[],
-  earnedMap: ReadonlyMap<string, EarnedAchievement>,
+  earnedMap: EarnedMap,
+  compareEarned?: (a: EarnedAchievement, b: EarnedAchievement) => number,
 ): Achievement[] {
   return [...achievements].sort((a, b) => {
-    const aEarned = earnedMap.has(a.badge_id) ? 0 : 1;
-    const bEarned = earnedMap.has(b.badge_id) ? 0 : 1;
-    if (aEarned !== bEarned) return aEarned - bEarned;
+    const aData = earnedMap.get(a.badge_id);
+    const bData = earnedMap.get(b.badge_id);
+    if (Boolean(aData) !== Boolean(bData)) return aData ? -1 : 1;
+    if (compareEarned && aData && bData) {
+      const byEarned = compareEarned(aData, bData);
+      if (byEarned !== 0) return byEarned;
+    }
     return (a.display_order || 0) - (b.display_order || 0);
   });
 }
+
+function compareUnlockDateDesc(a: EarnedAchievement, b: EarnedAchievement): number {
+  if (a.date && b.date) return b.date.localeCompare(a.date);
+  if (a.date || b.date) return a.date ? -1 : 1;
+  return 0;
+}
+
+/** A copy of `achievements`, earned first, then by `display_order`. */
+export const orderEarnedFirst = (achievements: readonly Achievement[], earnedMap: EarnedMap): Achievement[] =>
+  sortAchievements(achievements, earnedMap);
 
 /**
  * A copy of `achievements`, earned first ordered by unlock date descending
  * (dated unlocks before undated, equal dates broken by `display_order`), then
  * locked ordered by `display_order`.
  */
-export function orderEarnedRecentFirst(
-  achievements: readonly Achievement[],
-  earnedMap: ReadonlyMap<string, EarnedAchievement>,
-): Achievement[] {
-  return [...achievements].sort((a, b) => {
-    const aData = earnedMap.get(a.badge_id);
-    const bData = earnedMap.get(b.badge_id);
-    const aEarned = aData ? 0 : 1;
-    const bEarned = bData ? 0 : 1;
-    if (aEarned !== bEarned) return aEarned - bEarned;
-    if (aData && bData) {
-      if (aData.date && bData.date) {
-        const byDate = bData.date.localeCompare(aData.date);
-        if (byDate !== 0) return byDate;
-      } else if (aData.date || bData.date) {
-        return aData.date ? -1 : 1;
-      }
-    }
-    return (a.display_order || 0) - (b.display_order || 0);
-  });
-}
+export const orderEarnedRecentFirst = (achievements: readonly Achievement[], earnedMap: EarnedMap): Achievement[] =>
+  sortAchievements(achievements, earnedMap, compareUnlockDateDesc);
 
 export interface AchievementProgressCounts {
   earned: number;

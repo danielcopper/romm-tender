@@ -916,63 +916,15 @@ describe("PlayButtonBadges", () => {
     });
   });
 
-  it("offers a press on SAVE SYNC and BIOS alone when achievements are absent: plain badges have no button, tab stop, or React handler", async () => {
-    const { container } = render(
-      draw(
-        detail({
-          installed: false,
-          downloadSizeBytes: 1024,
-          saveSyncEnabled: true,
-          biosRequiredMissing: true,
-          biosLabel: "Missing",
-        }),
-      ),
-    );
-    await act(async () => {});
-
-    expect(container.querySelectorAll(".tender-desktop-badge-item")).toHaveLength(5);
+  function assertOnlyInteractiveBadges(container: HTMLElement, expectedCount: number, interactiveClasses: string[]) {
+    expect(container.querySelectorAll(".tender-desktop-badge-item")).toHaveLength(expectedCount);
     const controls = container.querySelectorAll(
       "[tabindex],[role='button'],button,a[href],input,select,textarea,summary",
     );
-    const saveSyncButton = container.querySelector(".tender-desktop-save-sync");
-    const biosButton = container.querySelector(".tender-desktop-bios");
-    expect(Array.from(controls)).toEqual([saveSyncButton, biosButton]);
-    for (const element of container.querySelectorAll("*")) {
-      if (element === saveSyncButton || element === biosButton) continue;
-      const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps"));
-      expect(propsKey).toBeDefined();
-      const props = (element as unknown as Record<string, object>)[propsKey!]!;
-      expect(Object.keys(props).filter((name) => /^on[A-Z]/.test(name))).toEqual([]);
-    }
-  });
-
-  it("offers a press on SAVE SYNC, BIOS, and ACHIEVEMENTS alone when raId is set: no other badge has a button, tab stop, or React handler", async () => {
-    const { container } = render(
-      draw(
-        detail({
-          installed: false,
-          downloadSizeBytes: 1024,
-          saveSyncEnabled: true,
-          biosRequiredMissing: true,
-          biosLabel: "Missing",
-          raId: 1234,
-        }),
-      ),
-    );
-    await act(async () => {});
-
-    expect(container.querySelectorAll(".tender-desktop-badge-item")).toHaveLength(6);
-    const controls = container.querySelectorAll(
-      "[tabindex],[role='button'],button,a[href],input,select,textarea,summary",
-    );
-    expect(Array.from(controls)).toEqual([
-      container.querySelector(".tender-desktop-save-sync"),
-      container.querySelector(".tender-desktop-bios"),
-      container.querySelector(".tender-desktop-achievements"),
-    ]);
-    for (const badge of container.querySelectorAll(
-      ".tender-desktop-badge-item:not(.tender-desktop-save-sync):not(.tender-desktop-bios):not(.tender-desktop-achievements)",
-    )) {
+    const expectedButtons = interactiveClasses.map((cls) => container.querySelector(`.${cls}`));
+    expect(Array.from(controls)).toEqual(expectedButtons);
+    const nonInteractiveSelector = interactiveClasses.map((cls) => `:not(.${cls})`).join("");
+    for (const badge of container.querySelectorAll(`.tender-desktop-badge-item${nonInteractiveSelector}`)) {
       for (const element of [badge, ...badge.querySelectorAll("*")]) {
         const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps"));
         expect(propsKey).toBeDefined();
@@ -980,5 +932,33 @@ describe("PlayButtonBadges", () => {
         expect(Object.keys(props).filter((name) => /^on[A-Z]/.test(name))).toEqual([]);
       }
     }
-  });
+  }
+
+  it.each([
+    ["SAVE SYNC and BIOS alone when achievements are absent", null, 5, ["tender-desktop-save-sync", "tender-desktop-bios"]],
+    [
+      "SAVE SYNC, BIOS, and ACHIEVEMENTS alone when raId is set",
+      1234,
+      6,
+      ["tender-desktop-save-sync", "tender-desktop-bios", "tender-desktop-achievements"],
+    ],
+  ])(
+    "offers a press on %s: no other badge has a button, tab stop, or React handler",
+    async (_label, raId, count, interactive) => {
+      const { container } = render(
+        draw(
+          detail({
+            installed: false,
+            downloadSizeBytes: 1024,
+            saveSyncEnabled: true,
+            biosRequiredMissing: true,
+            biosLabel: "Missing",
+            raId,
+          }),
+        ),
+      );
+      await act(async () => {});
+      assertOnlyInteractiveBadges(container, count, interactive);
+    },
+  );
 });
