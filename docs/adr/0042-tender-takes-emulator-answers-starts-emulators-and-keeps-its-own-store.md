@@ -1,8 +1,9 @@
 ---
 status: accepted
 decided: 2026-10-05
-updated: 2026-11-25
+updated: 2026-11-30
 amends: [0011, 0028, 0030, 0041]
+amended-by: [0044]
 ---
 
 # Tender takes emulator answers from emu-atlas, starts emulators itself, and keeps games and BIOS in its own store
@@ -134,5 +135,5 @@ game with" changed with [#2221](https://github.com/danielcopper/romm-tender/issu
 [#2217](https://github.com/danielcopper/romm-tender/issues/2217) D9, both changed 2026-11-25: Tender asks the resolver
 with exactly the path it records for the game, unresolved, and starts the emulator with that path; where the resolver's
 answer names a folder the emulator mounts as the disc (`boots.disc_root`, a PS3 game kept as a folder), the emulator
-gets that folder ([ADR-0044](0044-every-start-asks-the-resolver.md), its amendment of the same day). A save lives where
-the emulator writes it for the path the resolver is asked about.
+gets that folder ([ADR-0044](0044-every-start-asks-the-resolver.md), its amendment "a PS3 game kept as a folder is asked
+about its launch file"). A save lives where the emulator writes it for the path the resolver is asked about.

@@ -1,9 +1,9 @@
 ---
 status: accepted
 decided: 2026-11-03
-updated: 2026-11-26
+updated: 2026-11-30
 supersedes: [0009]
-amends: [0012, 0014, 0015, 0019, 0020, 0025]
+amends: [0012, 0014, 0015, 0019, 0020, 0025, 0041, 0042]
 ---
 
 # Every start asks the resolver for its command, and a shortcut carries only its appId

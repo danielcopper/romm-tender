@@ -1,8 +1,8 @@
 ---
 status: accepted
 decided: 2026-09-25
-updated: 2026-11-25
-amended-by: [0042]
+updated: 2026-11-30
+amended-by: [0042, 0044]
 ---
 
 # The save directory is the resolver's answer, and a moved one is followed per game
