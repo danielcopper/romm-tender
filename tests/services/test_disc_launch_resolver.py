@@ -198,7 +198,7 @@ class TestResolveForInstall:
         assert resolver.resolve_for_install(install, None) == "/roms/snes/game.sfc"
 
 
-class TestEveryInstallHasAPathToStartWith:
+class TestEveryInstallHasAPathALaunchVerdictIsAskedWith:
     """Every installed game gets a path a launch verdict is asked with, whether or not its file starts (#2195 D28).
 
     Whether it starts is asked when the game's page reads it, never by this seam.

@@ -1,7 +1,7 @@
 """DiscLaunchResolver — the single read-path disc-resolution seam per ROM.
 
-The one place that answers "which file will this multi-disc ROM actually launch
-with?", folding the user's persisted ``roms.selected_disc`` pick over the live
+The one place that answers "which path is this multi-disc ROM's launch verdict
+asked with?", folding the user's persisted ``roms.selected_disc`` pick over the live
 enumeration of disc images in the ROM's install directory. The launch verdict
 of a start, the game page and the emulator menu draws its path from this seam,
 so what starts never diverges from the picker's current selection, and the
