@@ -98,6 +98,16 @@ class TestTheShortcutsTree:
 
         assert _find_pids() == [1004, 1003]
 
+    def test_the_sandboxs_d_bus_proxy_beside_the_game_is_never_returned(self, proc_root: Path) -> None:
+        _make_reaper(proc_root, 1000, APP_ID, [1001, 1010])
+        _make_process(proc_root, 1001, "bwrap", [1002])
+        _make_process(proc_root, 1002, "bwrap", [1003])
+        _make_process(proc_root, 1003, "retroarch", [], ["/app/bin/retroarch", "-L", "/cores/core.so", "/roms/game"])
+        _make_process(proc_root, 1010, "bwrap", [1011])
+        _make_process(proc_root, 1011, "xdg-dbus-proxy", [], ["xdg-dbus-proxy", "--args=27"])
+
+        assert _find_pids() == [1003]
+
     def test_sibling_children_share_a_level_and_precede_their_parent(self, proc_root: Path) -> None:
         _make_reaper(proc_root, 1000, APP_ID, [1001])
         _make_process(proc_root, 1001, "launcher", [1002, 1003])
