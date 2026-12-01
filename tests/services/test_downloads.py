@@ -14,6 +14,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from _factories import (
     _make_conflict_rules,
+    _make_install_bounds,
     _make_prune_conflicts,
     _refused_by_conflict_rule,
 )
@@ -370,9 +371,12 @@ async def make_downloads(emit, logger) -> MakeDownloads:
                 clock=FakeClock(now=datetime(2026, 1, 1, tzinfo=UTC)),
                 emit=fixture_emit,
                 rom_file_store=RomFileAdapter(),
-                retrodeck_folders=FakeRetroDeckFolders(roms=os.path.join(os.path.expanduser("~"), "retrodeck", "roms"))
-                if removal_folders is None
-                else removal_folders,
+                install_bounds=_make_install_bounds(
+                    FakeRetroDeckFolders(roms=os.path.join(os.path.expanduser("~"), "retrodeck", "roms"))
+                    if removal_folders is None
+                    else removal_folders,
+                    FakeUnitOfWorkFactory(uow),
+                ),
                 download_queue_cleanup=service,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),

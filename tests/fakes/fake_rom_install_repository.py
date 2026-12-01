@@ -31,6 +31,9 @@ class FakeRomInstallRepository:
     def iter_all(self) -> Iterator[RomInstall]:
         return iter([copy.deepcopy(install) for install in self._installs.values()])
 
+    def get_folders(self) -> frozenset[str]:
+        return frozenset(install.folder for install in self._installs.values() if install.folder is not None)
+
     def _snapshot(self) -> dict[int, RomInstall]:
         return copy.deepcopy(self._installs)
 

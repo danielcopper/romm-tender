@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
 from domain.prune import recovery_bundle_id
-from domain.retrodeck_folders import EveryFolderRefused, FolderRefused, folder_of
+from domain.retrodeck_folders import EveryFolderRefused, FolderRefused
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -16,10 +16,10 @@ if TYPE_CHECKING:
     from models.prune import RecoveryArtifact, SteamRecoverySnapshot
     from services.protocols import (
         Clock,
+        InstallBoundReader,
         PrepareTenderFolderFn,
         PruneArtifactStore,
         RecoveryBundleStore,
-        RetroDeckFolders,
         SteamRecoveryStore,
         UnitOfWorkFactory,
         UuidGen,
@@ -35,7 +35,7 @@ class RecoveryCoordinatorConfig:
     prepare_folder: PrepareTenderFolderFn
     prune_artifacts: PruneArtifactStore
     steam_recovery: SteamRecoveryStore
-    retrodeck_folders: RetroDeckFolders
+    install_bounds: InstallBoundReader
     clock: Clock
     uuid_gen: UuidGen
 
@@ -49,7 +49,7 @@ class RecoveryCoordinator:
         self._prepare_folder = config.prepare_folder
         self._prune_artifacts = config.prune_artifacts
         self._steam_recovery = config.steam_recovery
-        self._retrodeck_folders = config.retrodeck_folders
+        self._install_bounds = config.install_bounds
         self._clock = config.clock
         self._uuid_gen = config.uuid_gen
 
@@ -216,16 +216,20 @@ class RecoveryCoordinator:
             int(item["rom_id"]): item for item in installs if isinstance(item, dict) and type(item.get("rom_id")) is int
         }
         wanted = [installs_by_id[rom_id] for rom_id in sorted(rom_ids) if rom_id in installs_by_id]
-        folders = self._retrodeck_folders.rom_folders(str(install.get("system", "")) for install in wanted)
-        if isinstance(folders, EveryFolderRefused):
-            raise folders
+        with self._uow_factory() as uow:
+            recorded = [
+                install for item in wanted if (install := uow.rom_installs.get(int(item["rom_id"]))) is not None
+            ]
+        bounds = self._install_bounds.bounds(recorded)
+        if isinstance(bounds, EveryFolderRefused):
+            raise bounds
         artifacts: list[RecoveryArtifact] = []
         for install in wanted:
             source = install.get("rom_dir") or install.get("file_path")
-            folder = folder_of(folders, str(install.get("system", "")))
-            # Without its system's folder to bound it, the removal of this
-            # content is refused too, so the bundle has nothing of it to hold.
-            if isinstance(source, str) and source and not isinstance(folder, FolderRefused):
+            folder = bounds if isinstance(bounds, FolderRefused) else bounds.get(int(install["rom_id"]))
+            # Without its bound, the removal of this content is refused too, so
+            # the bundle has nothing of it to hold.
+            if isinstance(source, str) and source and isinstance(folder, str):
                 artifacts.append(
                     {"source_path": source, "safe_root": folder, "kind": "installed_rom", "rom_id": install["rom_id"]}
                 )

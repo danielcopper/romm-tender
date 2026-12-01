@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from typing import Any, cast
 
+from _factories import _make_install_bounds
+from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.system_time import FakeClock, FakeUuidGen
 
@@ -10,10 +12,11 @@ from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_metadata import RomMetadata
 from domain.rom_save_sync_state import RomSaveSyncState
+from lib.errors import Refused
 from services.prune.recovery import RecoveryCoordinator, RecoveryCoordinatorConfig
 
 
-def _coordinator(uow: FakeUnitOfWork) -> RecoveryCoordinator:
+def _coordinator(uow: FakeUnitOfWork, install_bounds: Any = None) -> RecoveryCoordinator:
     unused = cast("Any", object())
     return RecoveryCoordinator(
         config=RecoveryCoordinatorConfig(
@@ -22,7 +25,7 @@ def _coordinator(uow: FakeUnitOfWork) -> RecoveryCoordinator:
             prepare_folder=unused,
             prune_artifacts=unused,
             steam_recovery=unused,
-            retrodeck_folders=unused,
+            install_bounds=unused if install_bounds is None else install_bounds,
             clock=FakeClock(),
             uuid_gen=FakeUuidGen(),
         )
@@ -137,3 +140,51 @@ def test_playtime_text_includes_open_and_pending_session_details() -> None:
     assert "duration_ms: 3600000" in text
     assert "attempts: 1" in text
     assert "Steam appId: 9001" in text
+
+
+def test_a_bundle_holds_a_game_in_the_library_bounded_by_its_platforms_folder_and_none_that_waits(tmp_path) -> None:
+    tender = tmp_path / "Tender"
+    away = tmp_path / "SD" / "Tender"
+    uow = FakeUnitOfWork()
+    with uow:
+        for rom_id, folder in ((1, tender), (2, away)):
+            uow.roms.save(
+                Rom.synced(
+                    rom_id=rom_id,
+                    platform_slug="gba",
+                    platform_fs_slug="gba",
+                    name=f"Game {rom_id}",
+                    fs_name=f"Game {rom_id}.gba",
+                    shortcut_app_id=None,
+                    synced_at="2026-01-01T00:00:00Z",
+                )
+            )
+            uow.rom_installs.save(
+                RomInstall.mark_installed(
+                    rom_id=rom_id,
+                    file_path=str(folder / "roms" / "gba" / f"Game {rom_id}.gba"),
+                    rom_dir=None,
+                    platform_slug="gba",
+                    system="gba",
+                    installed_at="2026-01-01T00:00:00Z",
+                    origin=InstallOrigin.DOWNLOADED,
+                    folder=str(folder),
+                )
+            )
+    waiting = Refused("folder_unreachable", "Tender's folder cannot be reached.")
+    coordinator = _coordinator(
+        uow,
+        _make_install_bounds(FakeRetroDeckFolders(), FakeUnitOfWorkFactory(uow), unreachable={str(away): waiting}),
+    )
+    snapshot = coordinator.snapshot_state([1, 2], None)
+
+    artifacts = coordinator._installed_rom_artifacts(snapshot, {1, 2})
+
+    assert artifacts == [
+        {
+            "source_path": str(tender / "roms" / "gba" / "Game 1.gba"),
+            "safe_root": str(tender / "roms" / "gba"),
+            "kind": "installed_rom",
+            "rom_id": 1,
+        }
+    ]

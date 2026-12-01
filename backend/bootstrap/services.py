@@ -47,6 +47,8 @@ from services.firmware.store import FirmwareStore, FirmwareStoreConfig
 from services.game_detail import GameDetailService, GameDetailServiceConfig
 from services.game_process import GameProcessService, GameProcessServiceConfig
 from services.game_start import START_FOLDER, GameStartService, GameStartServiceConfig
+from services.install_bounds import InstallBounds, InstallBoundsConfig
+from services.install_records import InstallRecords, InstallRecordsConfig
 from services.leftover_tmp_cleanup import LeftoverTmpCleanupService, LeftoverTmpCleanupServiceConfig
 from services.metadata import MetadataService, MetadataServiceConfig
 from services.migration import MigrationService, MigrationServiceConfig
@@ -304,12 +306,29 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         )
     )
 
+    downloads_state = DownloadsStateBox()
+    download_queue = DownloadQueue(
+        config=DownloadQueueConfig(
+            loop=cfg.runtime.loop,
+            emit=cfg.runtime.emit,
+            clock=cfg.runtime.clock,
+            logger=cfg.runtime.logger,
+        ),
+    )
+    install_records = InstallRecords(
+        config=InstallRecordsConfig(
+            uow_factory=cfg.callbacks.uow_factory,
+            download_queue_cleanup=download_queue,
+            loop=cfg.runtime.loop,
+        )
+    )
+
     # Every store that records something under Tender's folder joins this tuple.
     tender_folder_service = TenderFolderService(
         config=TenderFolderServiceConfig(
             store=cfg.adapters.tender_folder,
             sources=cfg.adapters.emulator_sources,
-            records=(firmware_store,),
+            records=(firmware_store, install_records),
             settings=cfg.stores.settings,
             settings_persister=cfg.callbacks.settings_persister,
             uow_factory=cfg.callbacks.uow_factory,
@@ -321,6 +340,13 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     )
     folder_unreachable_binding.set(tender_folder_service.unreachable_refusal)
     prepare_folder_binding.set(tender_folder_service.do_prepare_for_write)
+    install_bounds = InstallBounds(
+        config=InstallBoundsConfig(
+            retrodeck_folders=cfg.callbacks.retrodeck_folders,
+            records_refusal=tender_folder_service.records_refusal,
+            uow_factory=cfg.callbacks.uow_factory,
+        )
+    )
 
     # Forward-reference bindings for producers constructed later in this
     # function. Consumers receive ``binding.get`` (a bound method); the
@@ -598,15 +624,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
-    downloads_state = DownloadsStateBox()
-    download_queue = DownloadQueue(
-        config=DownloadQueueConfig(
-            loop=cfg.runtime.loop,
-            emit=cfg.runtime.emit,
-            clock=cfg.runtime.clock,
-            logger=cfg.runtime.logger,
-        ),
-    )
     download_unpacker = DownloadUnpacker(
         config=DownloadUnpackerConfig(
             download_file_store=cfg.adapters.download_file_store,
@@ -663,7 +680,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             clock=cfg.runtime.clock,
             emit=cfg.runtime.emit,
             rom_file_store=cfg.adapters.rom_file_store,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
+            install_bounds=install_bounds,
             download_queue_cleanup=download_service,
             uow_factory=cfg.callbacks.uow_factory,
             conflict_rules=conflict_rules,
@@ -911,6 +928,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             drift_probe=save_sync_service.check_local_drift,
             running_rom_ids=running_games.running_rom_ids,
             remove_installed_files=rom_removal_service.delete_rom_files,
+            install_bounds=install_bounds,
             settings=cfg.stores.settings,
             run_claim=prune_conflicts,
             conflict_rules=conflict_rules,

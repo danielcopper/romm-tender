@@ -11,6 +11,7 @@ import threading
 import pytest
 from _factories import (
     _make_conflict_rules,
+    _make_install_bounds,
     _make_prune_conflicts,
     _refused_by_conflict_rule,
 )
@@ -90,7 +91,7 @@ def service(logger, queue_cleanup, rom_files, uow, emitter, prune_conflicts):
             clock=FakeClock(),
             emit=emitter,
             rom_file_store=rom_files,
-            retrodeck_folders=FakeRetroDeckFolders(roms=_ROMS_BASE),
+            install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=_ROMS_BASE), FakeUnitOfWorkFactory(uow)),
             download_queue_cleanup=queue_cleanup,
             uow_factory=FakeUnitOfWorkFactory(uow),
             conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),
@@ -298,7 +299,7 @@ class TestDeleteRomFiles:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
-                retrodeck_folders=FakeRetroDeckFolders(roms=str(roms)),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=str(roms))),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -325,7 +326,7 @@ class TestDeleteRomFiles:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
-                retrodeck_folders=FakeRetroDeckFolders(roms=str(roms)),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=str(roms))),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -372,7 +373,7 @@ class TestDeleteRomFiles:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
-                retrodeck_folders=FakeRetroDeckFolders(roms=str(roms)),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=str(roms))),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -417,7 +418,7 @@ class TestDeleteRomFiles:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=store,
-                retrodeck_folders=FakeRetroDeckFolders(roms=str(roms)),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=str(roms))),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -464,7 +465,7 @@ class TestDeleteRomFiles:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
-                retrodeck_folders=FakeRetroDeckFolders(roms=linked_roms),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=linked_roms)),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -887,7 +888,7 @@ class TestDownloadQueueCleanup:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=rom_files,
-                retrodeck_folders=FakeRetroDeckFolders(roms=_ROMS_BASE),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=_ROMS_BASE)),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -1018,7 +1019,7 @@ class TestClaimDiscipline:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
-                retrodeck_folders=FakeRetroDeckFolders(roms=str(roms)),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=str(roms))),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -1049,7 +1050,7 @@ class TestInterruptedStagingRecovery:
                 clock=FakeClock(),
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
-                retrodeck_folders=FakeRetroDeckFolders(roms=str(roms)),
+                install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms=str(roms))),
                 download_queue_cleanup=None,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(),
@@ -1849,3 +1850,218 @@ class TestForgetDownload:
         release.set()
         await _until(lambda: not service._removals_in_flight)
         assert uow.rom_installs.get(42) is None
+
+
+_UNREACHABLE = Refused(
+    "folder_unreachable",
+    "Tender's folder at /run/media/deck/SD/Tender cannot be reached: the drive is not connected.",
+    folder="/run/media/deck/SD/Tender",
+    state="drive_not_mounted",
+)
+
+
+class _Library:
+    """A Tender folder and a RetroDECK ROM folder on real disk, with a removal service over both."""
+
+    def __init__(self, tmp_path, logger, *, unreachable: bool = False, loop=None) -> None:
+        self.tender = tmp_path / "Tender"
+        self.platform = self.tender / "roms" / "snes"
+        self.platform.mkdir(parents=True)
+        self.retrodeck = tmp_path / "retrodeck" / "roms"
+        (self.retrodeck / "n64").mkdir(parents=True)
+        self.uow = FakeUnitOfWork()
+        self.queue_cleanup = FakeDownloadQueueCleanup()
+        self.service = RomRemovalService(
+            config=RomRemovalServiceConfig(
+                logger=logger,
+                # A removal of several files reports its progress from the worker thread, which needs the real loop.
+                loop=loop if loop is not None else running_loop(),
+                clock=FakeClock(),
+                emit=RecordingEmitter(),
+                rom_file_store=RomFileAdapter(),
+                install_bounds=_make_install_bounds(
+                    FakeRetroDeckFolders(roms=str(self.retrodeck)),
+                    FakeUnitOfWorkFactory(self.uow),
+                    unreachable={str(self.tender): _UNREACHABLE} if unreachable else None,
+                ),
+                download_queue_cleanup=self.queue_cleanup,
+                uow_factory=FakeUnitOfWorkFactory(self.uow),
+                conflict_rules=_make_conflict_rules(),
+            )
+        )
+
+    def seed(
+        self,
+        rom_id: int,
+        file_path,
+        *,
+        rom_dir=None,
+        platform_folder: str | None = "snes",
+        in_library: bool = True,
+    ) -> None:
+        rom = Rom(
+            rom_id=rom_id,
+            platform_slug="snes",
+            name=f"Game {rom_id}",
+            fs_name=f"game_{rom_id}.sfc",
+            shortcut_app_id=1000 + rom_id,
+            last_synced_at="2025-01-01T00:00:00",
+            platform_fs_slug=platform_folder,
+        )
+        install = RomInstall.mark_installed(
+            rom_id=rom_id,
+            file_path=str(file_path),
+            rom_dir=None if rom_dir is None else str(rom_dir),
+            platform_slug="snes",
+            system="n64" if not in_library else "snes",
+            installed_at="2025-01-01T00:00:00",
+            origin=InstallOrigin.DOWNLOADED,
+            folder=str(self.tender) if in_library else None,
+        )
+        with self.uow:
+            self.uow.roms.save(rom)
+            self.uow.rom_installs.save(install)
+
+
+def _tree(root) -> list[str]:
+    return sorted(str(path.relative_to(root)) for path in root.rglob("*"))
+
+
+class TestAGameInTheLibrary:
+    async def test_uninstalling_a_game_folder_deletes_it_there_and_nothing_beside_it(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, loop=asyncio.get_running_loop())
+        game = library.platform / "Chrono Trigger"
+        game.mkdir()
+        (game / "Chrono Trigger.sfc").write_bytes(b"rom")
+        (game / "Chrono Trigger.srm").write_bytes(b"save")
+        (library.platform / "Other.sfc").write_bytes(b"other")
+        (library.tender / "roms" / "Loose.sfc").write_bytes(b"loose")
+        library.seed(1, game / "Chrono Trigger.sfc", rom_dir=game)
+
+        result = await library.service.remove_rom(1)
+
+        assert result == {"success": True, "message": "ROM removed"}
+        assert _tree(library.tender) == ["roms", "roms/Loose.sfc", "roms/snes", "roms/snes/Other.sfc"]
+        assert library.uow.rom_installs.get(1) is None
+
+    async def test_uninstalling_a_single_file_deletes_only_that_file(self, tmp_path, logger):
+        library = _Library(tmp_path, logger)
+        (library.platform / "Game.sfc").write_bytes(b"rom")
+        (library.platform / "Other.sfc").write_bytes(b"other")
+        library.seed(1, library.platform / "Game.sfc")
+
+        await library.service.remove_rom(1)
+
+        assert _tree(library.tender) == ["roms", "roms/snes", "roms/snes/Other.sfc"]
+
+    async def test_a_recorded_folder_outside_its_platforms_folder_is_refused(self, tmp_path, logger):
+        library = _Library(tmp_path, logger)
+        elsewhere = library.tender / "roms" / "gba" / "Game"
+        elsewhere.mkdir(parents=True)
+        (elsewhere / "Game.gba").write_bytes(b"rom")
+        library.seed(1, elsewhere / "Game.gba", rom_dir=elsewhere)
+
+        with pytest.raises(Refused) as refused:
+            await library.service.remove_rom(1)
+
+        assert refused.value.reason == "uninstall_failed"
+        assert (elsewhere / "Game.gba").read_bytes() == b"rom"
+        assert library.uow.rom_installs.get(1) is not None
+
+    async def test_a_game_with_no_platform_folder_recorded_yet_is_refused_until_a_sync(self, tmp_path, logger):
+        library = _Library(tmp_path, logger)
+        (library.platform / "Game.sfc").write_bytes(b"rom")
+        library.seed(1, library.platform / "Game.sfc", platform_folder=None)
+
+        with pytest.raises(Refused) as refused:
+            await library.service.remove_rom(1)
+
+        assert refused.value.reason == "platform_folder_unknown"
+        assert refused.value.message.endswith("Sync the library, then try again.")
+        assert (library.platform / "Game.sfc").read_bytes() == b"rom"
+        assert library.uow.rom_installs.get(1) is not None
+
+    async def test_a_platform_folder_that_leaves_the_library_is_refused(self, tmp_path, logger):
+        library = _Library(tmp_path, logger)
+        outside = tmp_path / "outside.sfc"
+        outside.write_bytes(b"precious")
+        library.seed(1, outside, platform_folder="../..")
+
+        with pytest.raises(Refused) as refused:
+            await library.service.remove_rom(1)
+
+        assert refused.value.reason == "path_traversal"
+        assert outside.read_bytes() == b"precious"
+
+
+class TestWhileTheLibraryCannotBeReached:
+    async def test_uninstalling_a_game_in_it_waits_with_the_reason(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, unreachable=True)
+        (library.platform / "Game.sfc").write_bytes(b"rom")
+        library.seed(1, library.platform / "Game.sfc")
+
+        with pytest.raises(Refused) as refused:
+            await library.service.remove_rom(1)
+
+        assert refused.value is _UNREACHABLE
+        assert (library.platform / "Game.sfc").read_bytes() == b"rom"
+        assert library.uow.rom_installs.get(1) is not None
+
+    async def test_uninstalling_a_game_in_retrodecks_folder_goes_on(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, unreachable=True)
+        rom = library.retrodeck / "n64" / "Game.z64"
+        rom.write_bytes(b"rom")
+        library.seed(2, rom, in_library=False)
+
+        result = await library.service.remove_rom(2)
+
+        assert result["success"] is True
+        assert not rom.exists()
+
+    async def test_forgetting_a_download_in_it_waits_with_the_reason(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, unreachable=True)
+        library.seed(1, library.platform / "Gone.sfc")
+
+        with pytest.raises(Refused) as refused:
+            await library.service.forget_download(1)
+
+        assert refused.value is _UNREACHABLE
+        assert library.uow.rom_installs.get(1) is not None
+        assert library.queue_cleanup.evicted == []
+
+    async def test_forgetting_a_download_in_retrodecks_folder_goes_on(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, unreachable=True)
+        library.seed(2, library.retrodeck / "n64" / "Gone.z64", in_library=False)
+
+        result = await library.service.forget_download(2)
+
+        assert result["success"] is True
+        assert library.uow.rom_installs.get(2) is None
+
+    async def test_a_bulk_uninstall_removes_what_it_can_and_reports_the_install_that_waits(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, unreachable=True)
+        (library.platform / "Game.sfc").write_bytes(b"rom")
+        library.seed(1, library.platform / "Game.sfc")
+        rom = library.retrodeck / "n64" / "Game.z64"
+        rom.write_bytes(b"rom")
+        library.seed(2, rom, in_library=False)
+
+        result = await library.service.uninstall_all_roms()
+
+        assert isinstance(result, UninstallIncomplete)
+        assert result.removed_count == 1
+        assert result.errors == [{"rom_id": "1", "error": _UNREACHABLE.message}]
+        assert (library.platform / "Game.sfc").read_bytes() == b"rom"
+        assert not rom.exists()
+        assert library.uow.rom_installs.get(1) is not None
+        assert library.uow.rom_installs.get(2) is None
+
+    def test_the_cleanups_removal_of_a_game_in_it_fails_with_the_reason_and_touches_nothing(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, unreachable=True)
+        (library.platform / "Game.sfc").write_bytes(b"rom")
+        library.seed(1, library.platform / "Game.sfc")
+
+        result = library.service.delete_rom_files(1)
+
+        assert result == InstalledContentRemoval(changed=False, ambiguous=False, failure=_UNREACHABLE.message)
+        assert (library.platform / "Game.sfc").read_bytes() == b"rom"

@@ -1,7 +1,8 @@
 """Decide what one group's cleanup would do, before anything can be changed.
 
 Reads the group as it stands right now — local rows, active downloads, whether
-its game is running, fresh liveness, unsynced saves — and either refuses it with
+its game is running, fresh liveness, whether its installs in the library may be
+removed, unsynced saves — and either refuses it with
 a terminal result or freezes the decision as a :class:`GroupPlan`. Every later
 phase re-proves what it is about to touch, so nothing decided here is trusted as
 still true; the plan carries only the choices that cannot be re-derived, which
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from domain.prune import selected_prune_ids
+from domain.retrodeck_folders import FolderRefused
 from domain.save_stranding import STRANDING_NONE, STRANDING_UNCHECKED
 from services.prune.liveness import UNCONFIRMED_REASON
 
@@ -21,8 +23,10 @@ if TYPE_CHECKING:
     import asyncio
     import logging
 
+    from domain.refusal import DomainRefused
     from domain.rom import Rom
-    from services.protocols import ActiveDownloadRomIdsFn, RunningRomIdsFn, SaveDriftProbeFn
+    from lib.errors import Refused
+    from services.protocols import ActiveDownloadRomIdsFn, InstallBoundReader, RunningRomIdsFn, SaveDriftProbeFn
     from services.prune._models import PruneOptions
     from services.prune.liveness import LivenessProber
     from services.prune.registry import PruneRegistry
@@ -87,6 +91,7 @@ class GroupPlannerConfig:
     active_downloads: ActiveDownloadRomIdsFn
     drift_probe: SaveDriftProbeFn
     running_rom_ids: RunningRomIdsFn
+    install_bounds: InstallBoundReader
 
 
 # The result names the group's game beside its message (``results.group_result``).
@@ -168,6 +173,7 @@ class GroupPlanner:
         self._active_downloads = config.active_downloads
         self._drift_probe = config.drift_probe
         self._running_rom_ids = config.running_rom_ids
+        self._install_bounds = config.install_bounds
 
     async def plan(
         self,
@@ -226,6 +232,11 @@ class GroupPlanner:
         if not delete_ids:
             return self._nothing_to_do(rows, proof.uncertain_ids, spared_bound=spared_bound)
 
+        waiting = await self._loop.run_in_executor(None, self._library_refusal, delete_ids)
+        if waiting is not None:
+            # Its files, saves and shortcut all stay; the next scan offers it again.
+            return self._results.group_result(rows, "skipped", waiting.reason, waiting.message)
+
         unsynced = await self._stranding_refusal(rows, bound_row, proof, whole_game_action, options)
         if unsynced is not None:
             return unsynced
@@ -265,6 +276,19 @@ class GroupPlanner:
                 rows, "skipped", "download_in_progress", "Cancel active downloads first."
             )
         return (bound[0] if bound else None), None
+
+    def _library_refusal(self, delete_ids: set[int]) -> Refused | DomainRefused | None:
+        """What holds back the removal of an install of *delete_ids* in the library, or ``None``.
+
+        An install whose Tender folder cannot be reached, or whose platform
+        folder is not known, leaves the whole group as it is before anything
+        of it moves. An install in RetroDECK's folder is not asked here: its
+        removal answers for its own bound, as it always has.
+        """
+        bounds = self._install_bounds.bounds(self._registry.library_installs(delete_ids))
+        if isinstance(bounds, FolderRefused):
+            return bounds
+        return next((bound for bound in bounds.values() if not isinstance(bound, str)), None)
 
     def _nothing_to_do(self, rows: list[Rom], uncertain_ids: set[int], *, spared_bound: bool) -> dict[str, Any]:
         """Say why a group with nothing selected has nothing selected.

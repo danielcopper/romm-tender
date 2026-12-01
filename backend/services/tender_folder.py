@@ -23,12 +23,14 @@ from typing import TYPE_CHECKING, Any
 from domain.tender_folder import (
     FOLDER_MISSING,
     FOLDER_NAME,
+    FOLDER_NOT_CURRENT,
     FOLDER_NOT_WRITABLE,
     PLACE_SETTING,
     already_current,
     current_folder_refusal,
     drive_below,
     drive_not_mounted,
+    not_current_message,
     not_writable,
     place_asks,
     place_drive,
@@ -208,6 +210,24 @@ class TenderFolderService:
         place = self._store.place()
         if not self._recorded_under(place.folder):
             return None
+        state = self._store.condition(place)
+        return None if state is None else _unreachable(place.folder, state)
+
+    def records_refusal(self, folder: str) -> Refused | None:
+        """Why a change to what is recorded under *folder* waits, or ``None``.
+
+        Refuses ``folder_unreachable`` for a folder other than the one the
+        settings name, whatever its state, and for that one while its drive
+        is gone, it is missing or it cannot be written. Looks at the folder.
+        """
+        place = self._store.place()
+        if self._store.resolved(folder) != self._store.resolved(place.folder):
+            return Refused(
+                FOLDER_UNREACHABLE,
+                not_current_message(folder, place.folder),
+                folder=folder,
+                state=FOLDER_NOT_CURRENT,
+            )
         state = self._store.condition(place)
         return None if state is None else _unreachable(place.folder, state)
 

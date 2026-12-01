@@ -10,7 +10,9 @@ from __future__ import annotations
 
 import os
 
-from ._seed import seed_retrodeck_marker
+from domain.rom_install import InstallOrigin, RomInstall
+
+from ._seed import seed_retrodeck_marker, seed_rom
 
 
 def _drive(harness, name: str, *, connected: bool = True) -> str:
@@ -119,3 +121,72 @@ async def test_forgetting_a_folder_nothing_is_recorded_under_is_refused(harness)
         "reason": "invalid_value",
         "message": "Tender has nothing recorded under /run/media/deck/SD/Tender any more.",
     }
+
+
+def _library_install(harness, rom_id: int, folder: str) -> str:
+    """A game downloaded into the library under *folder*, its file on disk; returns the file's path."""
+    seed_rom(harness, rom_id, platform_slug="snes")
+    file_path = os.path.join(folder, "roms", "snes", f"game-{rom_id}.sfc")
+    os.makedirs(os.path.dirname(file_path), exist_ok=True)
+    with open(file_path, "wb") as handle:
+        handle.write(b"rom")
+    with harness.uow_factory() as uow:
+        uow.rom_installs.save(
+            RomInstall.mark_installed(
+                rom_id=rom_id,
+                file_path=file_path,
+                rom_dir=None,
+                platform_slug="snes",
+                system="snes",
+                installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
+                folder=folder,
+            )
+        )
+    return file_path
+
+
+async def test_a_game_in_the_library_on_a_drive_that_is_gone_makes_the_folder_unreachable(harness):
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    _library_install(harness, 7, os.path.join(sd, "Tender"))
+    harness.mounts.discard(sd)
+
+    result = await harness.endpoints.get_tender_folder()
+
+    assert result["unreachable"] == "drive_not_mounted"
+
+
+async def test_uninstalling_a_game_in_the_library_on_a_drive_that_is_gone_is_refused_in_the_canonical_shape(harness):
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    folder = os.path.join(sd, "Tender")
+    file_path = _library_install(harness, 7, folder)
+    harness.mounts.discard(sd)
+
+    result = await harness.endpoints.remove_rom(7)
+
+    assert result == {
+        "success": False,
+        "reason": "folder_unreachable",
+        "message": f"Tender's folder at {folder} cannot be reached: the drive is not connected.",
+        "folder": folder,
+        "state": "drive_not_mounted",
+    }
+    assert os.path.isfile(file_path)
+
+
+async def test_forgetting_the_folder_forgets_the_games_in_it_and_deletes_no_file(harness):
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    folder = os.path.join(sd, "Tender")
+    file_path = _library_install(harness, 7, folder)
+    harness.mounts.discard(sd)
+
+    result = await harness.endpoints.forget_tender_folder_records(folder)
+
+    assert result["unreachable"] is None
+    with harness.uow_factory() as uow:
+        assert uow.rom_installs.get(7) is None
+        assert uow.roms.get(7) is not None
+    assert os.path.isfile(file_path)

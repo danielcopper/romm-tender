@@ -312,6 +312,42 @@ class TestTheFolderRule:
         assert rig.service.unreachable_refusal() is None
 
 
+class TestAChangeToARecord:
+    def test_a_record_under_the_folder_in_use_goes_on_while_it_can_be_reached(self, tmp_path):
+        rig = _Rig(tmp_path)
+        (rig.home / "Tender").mkdir()
+
+        assert rig.service.records_refusal(str(rig.home / "Tender")) is None
+
+    @pytest.mark.parametrize("state", ["drive_not_mounted", "folder_missing"])
+    def test_a_record_under_the_folder_in_use_waits_while_it_cannot_be_reached(self, tmp_path, state):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD", connected=state != "drive_not_mounted")
+        rig.on_drive(sd)
+
+        refusal = rig.service.records_refusal(str(sd / "Tender"))
+
+        assert refusal is not None
+        assert refusal.reason == "folder_unreachable"
+        assert refusal.details == {"folder": str(sd / "Tender"), "state": state}
+
+    def test_a_record_under_another_folder_waits_though_that_folder_can_be_reached(self, tmp_path):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD")
+        (sd / "Tender").mkdir()
+        (rig.home / "Tender").mkdir()
+
+        refusal = rig.service.records_refusal(str(sd / "Tender"))
+
+        assert refusal is not None
+        assert refusal.reason == "folder_unreachable"
+        assert refusal.message == (
+            f"Tender's files are recorded under {sd / 'Tender'}, "
+            f"but the settings name {rig.home / 'Tender'} as Tender's folder."
+        )
+        assert refusal.details == {"folder": str(sd / "Tender"), "state": "folder_not_current"}
+
+
 class TestCheckingATypedPlace:
     async def test_a_place_whose_last_folder_is_named_tender_offers_its_parent(self, tmp_path):
         rig = _Rig(tmp_path)

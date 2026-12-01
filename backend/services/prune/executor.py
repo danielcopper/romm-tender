@@ -40,6 +40,7 @@ if TYPE_CHECKING:
     from services.protocols import (
         ActiveDownloadRomIdsFn,
         EventEmitter,
+        InstallBoundReader,
         InstalledRomFilesRemoverFn,
         PruneArtifactStore,
         PruneSaveCoordinator,
@@ -75,6 +76,7 @@ class PruneExecutorConfig:
     drift_probe: SaveDriftProbeFn
     running_rom_ids: RunningRomIdsFn
     remove_installed_files: InstalledRomFilesRemoverFn
+    install_bounds: InstallBoundReader
     settings: dict[str, Any]
     recovery: RecoveryCoordinator
     registry: PruneRegistry
@@ -118,6 +120,7 @@ class PruneExecutor:
                 active_downloads=config.active_downloads,
                 drift_probe=config.drift_probe,
                 running_rom_ids=config.running_rom_ids,
+                install_bounds=config.install_bounds,
             ),
         )
         self._steam = SteamActionRunner(
