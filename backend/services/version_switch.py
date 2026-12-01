@@ -48,10 +48,12 @@ from lib.errors import NamedRefused, Refused, RommNotFoundError
 if TYPE_CHECKING:
     import logging
 
+    from domain.rom_install import RomInstall
     from services.protocols import (
         ActiveDownloadRomIdsFn,
         Clock,
         ConflictRules,
+        InstallBoundReader,
         ReachabilityProbeFn,
         RommRomReader,
         SaveDriftProbeFn,
@@ -91,9 +93,10 @@ class VersionSwitchServiceConfig:
     would be stranded (the save-stranding gate); ``reachability_probe``
     supplies the ``server_reachable`` hint on that refusal; ``active_downloads``
     reports the rom ids currently downloading so a switch is refused while any
-    group member has an active download (#1298). ``conflict_rules`` are what
-    the ``switch_version`` endpoint's use case checks at its entry and takes its
-    lease through.
+    group member has an active download (#1298). ``install_bounds`` answers
+    why the switch waits for the Tender folder an install it moves between
+    lies under. ``conflict_rules`` are what the ``switch_version`` endpoint's
+    use case checks at its entry and takes its lease through.
     """
 
     loop: asyncio.AbstractEventLoop
@@ -104,6 +107,7 @@ class VersionSwitchServiceConfig:
     drift_probe: SaveDriftProbeFn
     reachability_probe: ReachabilityProbeFn
     active_downloads: ActiveDownloadRomIdsFn
+    install_bounds: InstallBoundReader
     conflict_rules: ConflictRules
 
 
@@ -158,6 +162,7 @@ class _SwitchContext:
     group (plus the target) so the switch is refused while any of them has an
     active download. ``target_playable`` is false for a local target RomM holds no
     file for (the stored column) that is not installed here either.
+    ``installs`` are the bound version's and the target's install records.
     """
 
     bound_rom_id: int
@@ -171,6 +176,7 @@ class _SwitchContext:
     target_app_id: int | None
     group_member_ids: frozenset[int]
     target_playable: bool
+    installs: tuple[RomInstall, ...]
 
 
 class VersionSwitchService:
@@ -190,6 +196,7 @@ class VersionSwitchService:
         self._drift_probe = config.drift_probe
         self._reachability_probe = config.reachability_probe
         self._active_downloads = config.active_downloads
+        self._install_bounds = config.install_bounds
         self._rules = config.conflict_rules
 
     # ── get_version_list ─────────────────────────────────────────────────
@@ -610,9 +617,11 @@ class VersionSwitchService:
         On success returns
         ``{success: True, rom_id, target_installed, app_id}``. Guards, each a raised
         refusal: unknown appId → ``not_found``; any group member has an active
-        download → ``download_in_progress`` (cancel it first); target outside the
-        group → ``not_in_group``; target bound to a *different* shortcut of the
-        game, which would be left with no version → ``bound_elsewhere``; a target RomM
+        download → ``download_in_progress`` (cancel it first); the bound version or
+        the target installed under a Tender folder that cannot be reached →
+        ``folder_unreachable``; target outside the group → ``not_in_group``;
+        target bound to a *different* shortcut of the game, which would be left
+        with no version → ``bound_elsewhere``; a target RomM
         holds no file for that is not installed here → :class:`NoFileOnRomm`, read
         from the stored column for a local target and from the fetched detail for a
         server-only one; a server-only target whose detail the aggregate rejects →
@@ -642,6 +651,10 @@ class VersionSwitchService:
         if target_rom_id == ctx.bound_rom_id:
             # Already the active version — a harmless no-op, answered in the same shape.
             return self._switch_success(ctx.bound_rom_id, ctx.bound_installed, app_id)
+
+        waiting = await self._loop.run_in_executor(None, self._library_refusal, ctx.installs)
+        if waiting is not None:
+            raise waiting
 
         if ctx.target_is_local:
             return await self._switch_to_local_target(app_id, target_rom_id, allow_stranded, ctx)
@@ -705,6 +718,12 @@ class VersionSwitchService:
         if target_vanished:
             raise VersionVanished(_VERSION_VANISHED_MESSAGE)
         return await self._switch_local(app_id, target_rom_id, ctx.group_key)
+
+    def _library_refusal(self, installs: tuple[RomInstall, ...]) -> Refused | None:
+        """Why the switch waits for the Tender folder one of *installs* lies under, or ``None``."""
+        return next(
+            (refusal for install in installs if (refusal := self._install_bounds.refusal(install)) is not None), None
+        )
 
     def _probe_switch_target_vanished(self, rom_id: int) -> bool:
         """Probe one local switch target once; only a typed 404 refuses it."""
@@ -785,9 +804,11 @@ class VersionSwitchService:
                 {bound.rom_id} if group_key is None else {r.rom_id for r in uow.roms.iter_by_group_key(group_key)}
             )
             member_ids.add(target_rom_id)
+            bound_install = uow.rom_installs.get(bound.rom_id)
+            target_install = uow.rom_installs.get(target_rom_id)
             return _SwitchContext(
                 bound_rom_id=bound.rom_id,
-                bound_installed=uow.rom_installs.get(bound.rom_id) is not None,
+                bound_installed=bound_install is not None,
                 bound_label=fs_name_stem(bound.fs_name),
                 group_key=group_key,
                 platform_slug=bound.platform_slug,
@@ -796,11 +817,8 @@ class VersionSwitchService:
                 target_group_key=target_local.sibling_group_key if target_local is not None else None,
                 target_app_id=target_local.shortcut_app_id if target_local is not None else None,
                 group_member_ids=frozenset(member_ids),
-                target_playable=(
-                    target_local is None
-                    or target_local.has_file_on_disk
-                    or uow.rom_installs.get(target_rom_id) is not None
-                ),
+                target_playable=(target_local is None or target_local.has_file_on_disk or target_install is not None),
+                installs=tuple(install for install in (bound_install, target_install) if install is not None),
             )
 
     def _is_sibling(self, target_dict: dict[str, Any], bound_rom_id: int, group_key: str | None) -> bool:

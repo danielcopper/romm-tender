@@ -104,7 +104,7 @@ def _make_install_bounds(
     *uow_factory* is read only for an install in the library, so a test with
     none leaves it out.
     """
-    refusals = unreachable or {}
+    refusals = unreachable if unreachable is not None else {}
 
     def records_refusal(folder: str) -> Refused | None:
         return refusals.get(folder)

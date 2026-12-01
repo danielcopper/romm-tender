@@ -328,9 +328,9 @@ class RomRemovalService:
         refusal that stands for its bound — ``folder_unreachable`` while the
         Tender folder it lies under cannot be reached,
         ``platform_folder_unknown``, or RetroDECK's — before any file is
-        touched, and ``uninstall_failed`` for a removal that failed the ways a removal can —
-        an ``OSError`` from the file store, a path the guards refuse
-        (``ValueError``), or a removal the store reported as failed
+        touched, and ``uninstall_failed`` for a removal that failed the ways a
+        removal can — an ``OSError`` from the file store, a path the guards
+        refuse (``ValueError``), or a removal the store reported as failed
         (``RuntimeError``); anything else it raises is a bug.
         """
         rom_id_int = int(rom_id)

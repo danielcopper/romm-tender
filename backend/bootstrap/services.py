@@ -857,6 +857,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             drift_probe=save_sync_service.check_local_drift,
             reachability_probe=connection_service.probe_reachability,
             active_downloads=download_service.active_download_rom_ids,
+            install_bounds=install_bounds,
             conflict_rules=conflict_rules,
         ),
     )

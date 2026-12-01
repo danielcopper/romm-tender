@@ -107,6 +107,7 @@ def _seed_group_member(
     app_id: int | None,
     installed: bool,
     system: str = "n64",
+    folder: str | None = None,
 ) -> None:
     """Seed one ``Rom`` in a sibling group (controllable app_id + group key), optionally installed.
 
@@ -130,12 +131,13 @@ def _seed_group_member(
             uow.rom_installs.save(
                 RomInstall.mark_installed(
                     rom_id=rom_id,
-                    file_path=f"/roms/{system}/game_{rom_id}.z64",
+                    file_path=f"{folder or ''}/roms/{system}/game_{rom_id}.z64",
                     rom_dir=None,
                     platform_slug=system,
                     system=system,
                     installed_at="2026-01-01T00:00:00+00:00",
                     origin=InstallOrigin.DOWNLOADED,
+                    folder=folder,
                 )
             )
 
@@ -223,6 +225,7 @@ class MakeDownloads(Protocol):
         target_gate: Any = None,
         rom_remover: Any = None,
         migration_pending: bool = False,
+        unreachable: dict[str, Refused] | None = None,
     ) -> DownloadsHarness: ...
 
 
@@ -252,6 +255,7 @@ async def make_downloads(emit, logger) -> MakeDownloads:
         target_gate=None,
         rom_remover=None,
         migration_pending=False,
+        unreachable=None,
     ) -> DownloadsHarness:
         romm_api = MagicMock()
         shared_platform_systems = FakePlatformSystems()
@@ -376,6 +380,7 @@ async def make_downloads(emit, logger) -> MakeDownloads:
                     if removal_folders is None
                     else removal_folders,
                     FakeUnitOfWorkFactory(uow),
+                    unreachable=unreachable,
                 ),
                 download_queue_cleanup=service,
                 uow_factory=FakeUnitOfWorkFactory(uow),
@@ -6829,6 +6834,21 @@ class TestSiblingSupersedeRemoval:
             await coro
 
         assert refused.value is boom
+
+    @pytest.mark.asyncio
+    async def test_another_version_in_a_library_that_cannot_be_reached_holds_the_download_back(self, make_downloads):
+        tender = "/run/media/deck/SD/Tender"
+        waiting = Refused("folder_unreachable", "Tender's folder cannot be reached.", folder=tender)
+        downloads = make_downloads(unreachable={tender: waiting})
+        _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
+        _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True, folder=tender)
+
+        coro = downloads.service.supersede_sibling_installs(1)
+        with pytest.raises(Refused) as refused:
+            await coro
+
+        assert refused.value is waiting
+        assert downloads.uow.rom_installs.get(2) is not None
 
     @pytest.mark.asyncio
     async def test_clean_group_no_remover_call(self, make_downloads):
