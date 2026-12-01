@@ -267,11 +267,11 @@ class GameProcessControl(Protocol):
         Only that shortcut's own process tree: another game running at the
         same time, in the same emulator or another, is a tree of its own and
         never reported here. The emulator is reached before the shell wrappers
-        that would otherwise tear it down mid-write, and sandbox scaffolding is
-        excluded: every reported pid is a legitimate signal target. An empty
-        list means the shortcut is not running (or the process table is
-        unreadable, which is indistinguishable from here; both mean "nothing to
-        stop").
+        that would otherwise tear it down mid-write, and the sandbox's own
+        processes are excluded: every reported pid is a legitimate signal
+        target. An empty list means the shortcut is not running (or the process
+        table is unreadable, which is indistinguishable from here; both mean
+        "nothing to stop").
         """
         ...
 

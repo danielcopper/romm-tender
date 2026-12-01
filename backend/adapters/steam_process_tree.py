@@ -29,7 +29,6 @@ _STEAM_LAUNCH = "SteamLaunch"
 _APP_ID_OPTION = "AppId="
 _END_OF_OPTIONS = "--"
 
-# The sandbox's, never the game: ``bwrap`` and flatpak's D-Bus filter (``flatpak_run_maybe_start_dbus_proxy``).
 _SANDBOX_COMMS = frozenset({"bwrap", "xdg-dbus-proxy"})
 
 # Process states that mean "already exited": ``Z`` is a zombie awaiting reaping
@@ -46,15 +45,7 @@ class SteamProcessTreeAdapter:
     """Real ``GameProcessControl`` and ``SteamLaunchReader`` backed by Steam's ``reaper`` trees in ``/proc``."""
 
     def find_game_processes(self, app_id: int) -> list[int]:
-        """Return the signal targets of the tree Steam started for shortcut *app_id*, deepest first.
-
-        Finds this user's ``reaper`` whose own options carry ``AppId=<app_id>``
-        and walks its ``/proc`` descendants. The ``reaper`` itself, the
-        sandbox's own processes and pids whose identity cannot be read are
-        excluded. An empty list means the shortcut is not running — or
-        ``/proc`` is unreadable, which is indistinguishable from here and means
-        the same thing: nothing to stop.
-        """
+        """Walk the ``/proc`` descendants of this user's ``reaper`` whose own options carry ``AppId=<app_id>``."""
         pids: list[int] = []
         for reaper in self._reapers_of(app_id):
             pids.extend(pid for pid in self._descendants(reaper) if pid not in pids)
@@ -233,12 +224,6 @@ class SteamProcessTreeAdapter:
             return None
 
     def _is_signal_target(self, pid: int) -> bool:
-        """Return True when *pid* is a process the stop ladder may signal.
-
-        False for the sandbox's own processes, and false for any pid whose
-        ``comm`` cannot be read — an unidentifiable process is never signalled,
-        and a vanished one is the ordinary mid-scan race.
-        """
         comm = self._comm(pid)
         return comm is not None and comm not in _SANDBOX_COMMS
 
