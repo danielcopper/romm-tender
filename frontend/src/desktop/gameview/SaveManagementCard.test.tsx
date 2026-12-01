@@ -1191,6 +1191,60 @@ describe("SaveManagementCard", () => {
       expect(screen.queryByTestId("desktop-saves-setup-prompt")).not.toBeInTheDocument();
     });
 
+    it.each([
+      {
+        how: "is refused",
+        arrange: () =>
+          vi
+            .mocked(backend.getSaveSlots)
+            .mockResolvedValue({ success: false, reason: "not_found", message: "slot load refused" }),
+        logged: "DesktopSaveManagementCard: Failed to load save slots: slot load refused",
+      },
+      {
+        how: "throws",
+        arrange: () => vi.mocked(backend.getSaveSlots).mockRejectedValue(new Error("slots boom")),
+        logged: "DesktopSaveManagementCard: failed to load save slots for romId=42: Error: slots boom",
+      },
+    ])(
+      "draws no setup prompt when the first slot load $how, no slot being known active",
+      async ({ arrange, logged }) => {
+        const warnSpy = vi.spyOn(backend, "logWarn").mockImplementation(() => undefined);
+        try {
+          vi.mocked(backend.isSaveTrackingConfigured).mockResolvedValue({
+            configured: false,
+            active_slot: "default",
+            setup_needed: true,
+          });
+          arrange();
+
+          render(<SaveManagementCard appId={100} detail={baseDetail} />);
+
+          await waitFor(() => expect(warnSpy).toHaveBeenCalledWith(logged));
+          await waitFor(() => expect(backend.isSaveTrackingConfigured).toHaveBeenCalledWith(42));
+          await flushMacrotask();
+          expect(screen.queryByTestId("desktop-saves-setup-prompt")).not.toBeInTheDocument();
+        } finally {
+          warnSpy.mockRestore();
+        }
+      },
+    );
+
+    it("draws no setup prompt while tracking is configured and no slot is active", async () => {
+      vi.mocked(backend.isSaveTrackingConfigured).mockResolvedValue({
+        configured: true,
+        active_slot: null,
+        setup_needed: false,
+      });
+      vi.mocked(backend.getSaveSlots).mockResolvedValue({ success: true, slots: mockSlots, active_slot: null });
+
+      render(<SaveManagementCard appId={100} detail={baseDetail} />);
+
+      expect(await screen.findByTestId("desktop-slot-panel-speedrun")).toBeInTheDocument();
+      await waitFor(() => expect(backend.isSaveTrackingConfigured).toHaveBeenCalledWith(42));
+      await flushMacrotask();
+      expect(screen.queryByTestId("desktop-saves-setup-prompt")).not.toBeInTheDocument();
+    });
+
     it("auto-confirms slot when activating or creating a slot while unconfigured", async () => {
       vi.mocked(backend.isSaveTrackingConfigured).mockResolvedValueOnce({
         configured: false,
@@ -2285,7 +2339,7 @@ describe("SaveManagementCard", () => {
         });
         trackView.unmount();
 
-        // Failing isSaveTrackingConfigured logs warn and falls back to confirmed=true
+        // Failing isSaveTrackingConfigured logs warn and keeps the last answer, none on a fresh mount
         vi.mocked(backend.isSaveTrackingConfigured).mockRejectedValueOnce(new Error("track boom"));
         const trackErrView = render(<SaveManagementCard appId={100} detail={baseDetail} />);
         await waitFor(() => {

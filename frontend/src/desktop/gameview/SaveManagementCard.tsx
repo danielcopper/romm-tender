@@ -587,7 +587,7 @@ const SaveSyncNotices: FC<{
   strandedVersion: StrandedVersion | null;
   slotConfirmed: boolean | null;
   activeSlot: string | null;
-  slotsLoading: boolean;
+  activeSlotKnown: boolean;
   hasSaves: boolean;
   confirmingSlot: boolean;
   notDownloaded: ReturnType<typeof notDownloadedStatement> | null;
@@ -598,7 +598,7 @@ const SaveSyncNotices: FC<{
   strandedVersion,
   slotConfirmed,
   activeSlot,
-  slotsLoading,
+  activeSlotKnown,
   hasSaves,
   confirmingSlot,
   notDownloaded,
@@ -658,7 +658,7 @@ const SaveSyncNotices: FC<{
         </div>
       ) : null}
 
-      {slotConfirmed === false && activeSlot === null && !slotsLoading && !isOffline ? (
+      {slotConfirmed === false && activeSlotKnown && activeSlot === null && !isOffline ? (
         <div data-testid="desktop-saves-setup-prompt" style={{ ...SETUP_NOTICE_STYLE, display: "block" }}>
           {NO_ACTIVE_SLOT_SETUP_PROMPT}
         </div>
@@ -1028,7 +1028,7 @@ const SaveManagementCardContent: FC<{
           strandedVersion={strandedVersion}
           slotConfirmed={slotConfirmed}
           activeSlot={slotState.activeSlot}
-          slotsLoading={slotState.slotsLoading}
+          activeSlotKnown={slotState.activeSlotKnown}
           hasSaves={hasSaves}
           confirmingSlot={confirmingSlot}
           notDownloaded={flags.notDownloaded}

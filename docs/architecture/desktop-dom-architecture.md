@@ -46,8 +46,8 @@ slot... (`frontend/src/desktop/gameview/dialogs/DesktopCopySlotDialog.tsx`, `exe
 `frontend/src/desktop/gameview/dialogs/desktopDialogs.tsx`), inactive-slot Activate Slot and Delete
 (`frontend/src/desktop/gameview/dialogs/DesktopDeleteSlotDialog.tsx`, `loadSlotDeleteInfo`, `executeSlotDelete`), the
 inline slot-tracking confirmation banner and active-slot prompt (`confirmSlotChoice`, plus auto-confirm when creating or
-activating a slot while unconfirmed; with tracking unconfirmed and no slot active, a prompt pointing at + New Slot and
-Activate Slot, `NO_ACTIVE_SLOT_SETUP_PROMPT`, since the card has no setup wizard), the stranded-version notice
+activating a slot while unconfirmed; with tracking unconfirmed and no slot known active, a prompt pointing at + New Slot
+and Activate Slot, `NO_ACTIVE_SLOT_SETUP_PROMPT`, since the card has no setup wizard), the stranded-version notice
 (`findStrandedVersion`), the connecting retry indicator (`connectingToRommText`,
 `frontend/src/utils/saveSlotWording.ts`) with its known-offline fast path and reconnect reload (the first slot load is
 `runSlotLoad`, `frontend/src/utils/slotLoadRun.ts`, the one Big Picture's SAVES tab runs), the unslotted local files and
