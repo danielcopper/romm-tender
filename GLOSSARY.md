@@ -608,7 +608,7 @@ Tender records; only such a link is ever removed by Tender. One switch per front
 
 Where a game's file came from. **Downloaded**: Tender fetched it into its library, and Tender may move or delete it.
 **Recognised**: the user placed it in an emulator source; Tender starts it where it lies and changes it only on the
-user's request — an uninstall deletes it only after a confirmation naming its path — and never deletes its saves.
+user's request, and never deletes its saves.
 
 ### Normalized name
 
