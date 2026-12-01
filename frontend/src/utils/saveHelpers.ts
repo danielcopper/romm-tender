@@ -67,11 +67,8 @@ export function attributionLabel(uploadedByUs: boolean | null | undefined): stri
  *
  * Combines device name, attribution label, and an optional trailing checkmark
  * into one ready-to-render string, or null when nothing meaningful can be shown.
- * The checkmark marks an actually-synced file, so a save row passes
- * `showCheck=false` for a file with pending upload/download work — a failed
- * post-exit sync must not render a ✓ (#1334). Version rows keep the default
- * (`showCheck=true`): the ✓ there is the per-version attribution marker, not a
- * live sync verdict.
+ * Version rows keep the default (`showCheck=true`): the ✓ there is the
+ * per-version attribution marker, not a live sync verdict.
  */
 export function formatAttributionSegment(
   uploadedByUs: boolean | null | undefined,

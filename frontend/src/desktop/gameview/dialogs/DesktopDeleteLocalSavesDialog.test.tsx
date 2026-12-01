@@ -6,12 +6,12 @@ import { assertDialogEscapeScopedToOwnWindow } from "../../../test-utils/popupEs
 import { DELETE_LOCAL_SAVES_DESCRIPTION } from "../../../utils/saveSlotWording";
 
 describe("DesktopDeleteLocalSavesDialog", () => {
-  it("renders its title, the description, the irreversible note, and Cancel before Delete", () => {
+  it("renders its title, the description alone, and Cancel before Delete", () => {
     render(<DesktopDeleteLocalSavesDialog onDismiss={vi.fn()} onConfirm={vi.fn()} />);
 
     expect(screen.getByRole("dialog", { name: "Delete Local Saves" })).toBeInTheDocument();
     expect(screen.getByText(DELETE_LOCAL_SAVES_DESCRIPTION)).toBeInTheDocument();
-    expect(screen.getByText("This cannot be undone.")).toBeInTheDocument();
+    expect(screen.queryByText("This cannot be undone.")).not.toBeInTheDocument();
 
     const footer = screen.getByRole("button", { name: "Delete" }).parentElement!;
     expect(Array.from(footer.querySelectorAll("button"), (b) => b.textContent)).toEqual(["Cancel", "Delete"]);

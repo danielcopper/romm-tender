@@ -245,10 +245,6 @@ function heldWizardMessage(result: SaveSetupInfo): string | null {
   }
 }
 
-/** Apply the initial `getSaveSetupInfo` result inside `SlotSetupWizard`'s
- *  fetch effect. Routes server_unreachable to a held-wizard error banner,
- *  auto_confirm_default through a backend confirm, and everything else into
- *  the per-slot picker by calling `setInfo`. */
 export async function applyWizardInitialSetupResult(result: SaveSetupInfo, deps: WizardSetupDeps): Promise<void> {
   const held = heldWizardMessage(result);
   if (held !== null) {
