@@ -539,12 +539,11 @@ but the rule does not: the recorded state derives from what was found, not from 
 ### Adopted install
 
 A `rom_installs` row for content Tender did not download. The row records its origin, **recognised**, as every install
-made before Tender recorded one does; a download records **downloaded**. The origin is a mark and nothing reads it yet:
-in every other respect an adopted install is treated as a downloaded one, **including deletion authority** — uninstall
-and removed-game cleanup delete an adopted ROM's files exactly as they would a downloaded ROM's. The rule under
-**Origin: downloaded / recognised** that a recognised file outside the library changes only on the user's request is
-built in #2224. Until then the protection sits at the moment of adoption — proving the content is the ROM the row will
-claim — never in a downstream exemption.
+made before Tender recorded one does; a download records **downloaded**. In every other respect an adopted install is
+treated as a downloaded one, **including deletion authority** — uninstall and removed-game cleanup delete an adopted
+ROM's files exactly as they would a downloaded ROM's. The rule under **Origin: downloaded / recognised** that a
+recognised file outside the library changes only on the user's request is built in #2224. Until then the protection sits
+at the moment of adoption — proving the content is the ROM the row will claim — never in a downstream exemption.
 
 ### Adoption candidate
 
