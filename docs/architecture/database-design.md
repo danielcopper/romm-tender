@@ -333,7 +333,10 @@ unmounted drive look the same from here, and only the first is gone for good, so
 start-up only logs it, and the game page says the file is missing, names the path (`file_missing_at`) in the play
 button's menu and when the forget asks to be confirmed, and leaves the row to the user's **Download again** (replaced
 through the download-complete writer once the new download lands) or **Forget this download** (dropped through the
-uninstall's writer, no file touched).
+uninstall's writer, no file touched). A row with a `folder` lies under a Tender folder, which may sit on a drive that is
+gone: while that folder cannot be reached, or is not the one the settings name, its file would only look missing, so the
+forget waits with `folder_unreachable`, as an uninstall does; **Forget what is recorded there** on Main drops every row
+under that folder at once (`InstallRecords`), no file touched.
 
 ### Foreign keys
 
