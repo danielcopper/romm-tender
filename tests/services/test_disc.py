@@ -160,7 +160,7 @@ class TestGetDiscSelection:
 
     def test_live_pin_returned_verbatim(self, event_loop, service, uow):
         # A pin whose file is still enumerated is returned as-is (the badge shows
-        # exactly what a start is asked with).
+        # exactly the path a launch verdict is asked with).
         _seed_rom(uow, rom_id=1, selected_disc=_DISC2)
         _seed_install(uow, rom_id=1, rom_dir=_ROM_DIR)
         result = event_loop.run_until_complete(service.get_disc_selection(1))

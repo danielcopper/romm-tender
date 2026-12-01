@@ -136,8 +136,7 @@ installed, and the bin root is shared with every other program the user installe
 name of ours. The bin root has no XDG variable either: the basedir spec names the path, so its ladder is
 `TENDER_BIN_DIR` and then the built-in default. Every reader takes the seven off the one `AppDirectories` the entry
 point resolved, which reaches `bootstrap()` as an argument and the services as `WiringConfig.directories`; apart from
-Tender's folder, nothing composes a directory of its own from a home or a folder name. `resolve_directories` has exactly
-one caller (`main.py`), and `config_root` / `data_root` have none left.
+Tender's folder, nothing composes a directory of its own from a home or a folder name.
 
 One folder named after the program is written outside the seven: [Tender's folder](#tenders-folder), `~/Tender` unless
 the user chose another place. It is not a root resolved from the environment, and it sits where it does because it is
@@ -317,9 +316,8 @@ Two objects the backend is made of, built in this order:
 - **Application** — the backend as `bootstrap/` builds it (`build_application()`): every wired service, plus what the
   process does with them as a whole — the start-up repairs and the shutdown. It runs none of them by itself; the entry
   point calls each at its moment.
-- **Endpoints** — the class in `main.py` that holds every Tender endpoint, over the Application and the host's status
-  record: each endpoint calls a use case on a service, except `get_host_status`, which answers from that record.
-  Endpoints answers a refusal the use case raises in the wire's failure shape.
+- **Endpoints** — the class in `main.py` that holds every Tender endpoint, over the Application: each endpoint calls a
+  use case on a service. Endpoints answers a refusal the use case raises in the wire's failure shape.
 
 _Avoid_: **plugin** for either — Tender is not a plugin ([What Tender is](#what-tender-is)).
 
@@ -463,10 +461,11 @@ The two path fields on `RomInstall` (`domain/rom_install.py`) answer different q
 
 - **`file_path`** — the **launch file**: the single file that is the ROM's launch identity. Present for every ROM;
   save-path resolution, ES-DE core resolution, and the displayed filename all derive from it. It is the **default** path
-  a start is asked with (`domain/rom_files.py::asked_path`) — but the path asked with may differ without rewriting
-  `file_path`: a multi-disc pin asks with the selected disc's path
-  ([ADR-0014](docs/adr/0014-per-game-disc-selection-in-db-applied-as-bake-time-launch-path-override.md)), and a game
-  kept as a folder (PS3/RPCS3) asks with the game **directory** rather than the nested launch file
+  a game's launch verdict is asked with — but the path asked with may differ without rewriting `file_path`: a multi-disc
+  pin asks with the selected disc's path
+  ([ADR-0014](docs/adr/0014-per-game-disc-selection-in-db-applied-as-bake-time-launch-path-override.md)). A game kept as
+  a folder (PS3/RPCS3) is asked about its launch file too; what its emulator gets is said under
+  [The start](docs/architecture/core-emulator-selection.md#the-start-one-command-handed-over-for-one-start)
   ([ADR-0019](docs/adr/0019-folder-as-launch-target.md)). `file_path` stays the launch **file** anchor in every case.
 - **`rom_dir`** — the **dedicated per-ROM directory**, set for every game that lands in a folder of its own: a game RomM
   holds as a folder, whatever a download fetches of it, or a single `.zip` unpacked into a folder (**served shape**).
@@ -490,14 +489,14 @@ entry's label when the game's page, its emulator menu or a press on Steam's own 
 ([#2195](https://github.com/danielcopper/romm-tender/issues/2195) D2, D13, D26). It has four states, each with its own
 sentence: it **starts**; it **has to be installed first** in an emulator (a PS3 `.pkg`, a 3DS `.cia`), named by the
 system's entry for it where the system has one (D35); **this emulator does not start it**, with the resolver's reason
-where it states one (RPCS3 Shortcut takes no folder) and the other emulators of the system established to start it,
-where there are any; or whether it starts is **not established** — the resolver's reading of the file ended without a
-take or a refusal, or no verdict could be given — which keeps Play on, names what could not be established (RPCS3's own
-list of games not read, a disc image's key not checked, whether the entry reads its format at all) and never says the
-game can start (D40, D41). The resolver judges a file by what the emulator starts, not by what the frontend lists; a
-file the frontend would not list under its name gets a note saying so beside a start or a verdict not established. Which
-of them refuse a start is `frontend/src/utils/gameLaunch.ts`'s. The resolver compares the file's extension case-exactly,
-as ES-DE does, and Tender folds no case before it asks (D3).
+where it states one (an encrypted PS3 image without its key file) and the other emulators of the system established to
+start it, where there are any; or whether it starts is **not established** — the resolver's reading of the file ended
+without a take or a refusal, or no verdict could be given — which keeps Play on, names what could not be established
+(RPCS3's own list of games not read, a disc image's key not checked, whether the entry reads its format at all) and
+never says the game can start (D40, D41). The resolver judges a file by what the emulator starts, not by what the
+frontend lists; a file the frontend would not list under its name gets a note saying so beside a start or a verdict not
+established. Which of them refuse a start is `frontend/src/utils/gameLaunch.ts`'s. The resolver compares the file's
+extension case-exactly, as ES-DE does, and Tender folds no case before it asks (D3).
 
 ### Start command / start hand-over
 

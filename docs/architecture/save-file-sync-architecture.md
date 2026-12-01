@@ -2926,10 +2926,21 @@ two games in the same emulator run in two trees. The backend reads the ROM's sho
 and walks `/proc/<pid>/task/<pid>/children` down from it. That is the same whatever kind of program the shortcut
 started: a Flatpak, an AppImage or a native program all run below the `reaper`. The walk returns pids **deepest-first**
 so the emulator is reached before the shell wrappers whose exit would tear it down mid-write; the `reaper` itself is
-never returned, and `bwrap` processes are descended through but never signalled (killing the sandbox scaffolding
-collapses it under the emulator instead of letting it flush). Every read is fail-soft — a pid that vanishes mid-scan is
-a normal race and is skipped, never fatal. Nothing shells out: direct `/proc` reads and `os.kill` only, all as Tender's
-own uid, so no `flatpak kill` subprocess and no elevation.
+never returned, and the sandbox's own processes are descended through but never signalled, known by their names: `bwrap`
+(killing the sandbox scaffolding collapses it under the emulator instead of letting it flush) and `xdg-dbus-proxy`
+(below). Every read is fail-soft — a pid that vanishes mid-scan is a normal race and is skipped, never fatal. Nothing
+shells out: direct `/proc` reads and `os.kill` only, all as Tender's own uid, so no `flatpak kill` subprocess and no
+elevation.
+
+**The sandbox's D-Bus proxy ends by itself.** `flatpak run` starts `xdg-dbus-proxy`, the filter between the sandbox and
+the session's D-Bus, beside the game in a `bwrap` of its own under the same `reaper`
+(`flatpak_run_maybe_start_dbus_proxy`, flatpak's `common/flatpak-run-dbus.c`). The emulator still talks D-Bus while it
+exits — RetroArch calls GameMode through `libdbus` — and with the proxy already gone `libdbus` aborts it (SIGABRT and a
+core dump). So neither the SIGTERM nor the SIGKILL after the grace window reaches the proxy: flatpak hands it one end of
+a pipe whose other end the game's `bwrap` holds (`--sync-fd`, `flatpak_bwrap_add_sync_fd` in `common/flatpak-bwrap.c`),
+and it exits once that closes (`--fd`, xdg-dbus-proxy's manual), which is when the game's sandbox ends. It is known by
+its name rather than by signalling only what runs inside the game's own `bwrap`: Tender would have to tell which `bwrap`
+is the game's, and an AppImage or a native program has none.
 
 **No tree means nothing to stop.** A ROM bound to no shortcut, or a shortcut with no `reaper` running, answers
 `not_running` and signals nothing — whatever else is running, since another game's tree is never this one's.
