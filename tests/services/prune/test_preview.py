@@ -6,7 +6,7 @@ from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 
 from domain.platform_sync_state import PlatformSyncState
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.version_metadata import VersionMetadata
 from services.prune.preview import PreviewBuilder, PreviewBuilderConfig
 
@@ -156,6 +156,7 @@ def test_a_row_carries_its_text_whole_and_no_truncation_flag() -> None:
                 platform_slug="dc",
                 system="dc",
                 installed_at="now",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
         uow.platform_sync_state.save(

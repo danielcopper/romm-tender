@@ -25,7 +25,7 @@ from adapters.save_file import SaveFileAdapter
 from bootstrap import SaveParts, SaveWiring, wire_saves
 from domain.live_device_id import LiveDeviceId
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_save_sync_state import FileSyncState, RomSaveSyncState
 from services.saves import SaveService
 from services.saves._save_state import read_save_state_or_new, write_save_state
@@ -284,6 +284,7 @@ def _install_rom(svc, tmp_path, rom_id=42, system="gba", file_name="pokemon.gba"
                 platform_slug=system,
                 system=system,
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 
@@ -305,6 +306,7 @@ def _seed_install(
         platform_slug=platform_slug,
         system=system,
         installed_at="2026-01-01T00:00:00",
+        origin=InstallOrigin.DOWNLOADED,
     )
     with _uow(svc) as uow:
         uow.rom_installs.save(install)

@@ -891,10 +891,6 @@ class VersionSwitchService:
                 synced_at=self._clock.now().isoformat(),
                 igdb_id=target_dict.get("igdb_id"),
                 version=VersionMetadata.from_mapping(meta, sibling_group_key=bound_group_key),
-                # Carry RomM's size of the whole game like the other server-derived
-                # facts above (#1395), so a switch to a server-only sibling has it
-                # before the next sync backfills it.
-                fs_size_bytes=target_dict.get("fs_size_bytes"),
                 has_file_on_disk=has_file_on_romm(target_dict),
                 platform_fs_slug=target_dict.get("platform_fs_slug") or fallback_folder,
             )

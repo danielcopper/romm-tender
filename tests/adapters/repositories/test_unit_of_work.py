@@ -9,7 +9,7 @@ import pytest
 
 from adapters.repositories.unit_of_work import SqliteUnitOfWork
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -56,6 +56,7 @@ class TestPragmas:
                     platform_slug="snes",
                     system="snes",
                     installed_at="2026-01-01T00:00:00Z",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 

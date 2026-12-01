@@ -94,8 +94,9 @@ def _set_user_version(db_path: str, version: int) -> None:
 # + 041_replace_applied_launch_options_with_shortcut_applied
 # + 042_add_rom_install_fetched_size + 043_key_firmware_store_by_platform_folder
 # + 044_key_platform_sync_state_by_platform_folder
-# + 045_key_downloaded_bios_by_platform_folder).
-_SHIPPED_VERSION = 45
+# + 045_key_downloaded_bios_by_platform_folder
+# + 046_record_install_origin_and_folder).
+_SHIPPED_VERSION = 46
 
 # Tables after every shipped migration: the v1 set plus 006's play-session outbox,
 # 012's per-platform completion stamp, 019's per-collection completion stamp,
@@ -1442,9 +1443,9 @@ class Test021AddRomFsSize:
         # 021 ALTERs only roms; rom_installs (and every other table) is untouched.
         db_path = str(tmp_path / "romm_sync.db")
 
-        apply_migrations(db_path)
+        apply_migrations(db_path, str(_only_migrations_through(tmp_path, 21)))
 
-        assert _user_version(db_path) == _SHIPPED_VERSION
+        assert _user_version(db_path) == 21
         assert "fs_size_bytes" in _columns(db_path, "roms")
         assert "fs_size_bytes" not in _columns(db_path, "rom_installs")
 
@@ -1470,7 +1471,7 @@ class Test021AddRomFsSize:
         finally:
             conn.close()
 
-        assert apply_migrations(db_path) == _SHIPPED_VERSION
+        assert apply_migrations(db_path, str(_only_migrations_through(tmp_path, 21))) == 21
 
         conn = sqlite3.connect(db_path)
         try:
@@ -1481,7 +1482,7 @@ class Test021AddRomFsSize:
 
     def test_fs_size_bytes_round_trips(self, tmp_path: Path):
         db_path = str(tmp_path / "romm_sync.db")
-        apply_migrations(db_path)
+        apply_migrations(db_path, str(_only_migrations_through(tmp_path, 21)))
 
         conn = sqlite3.connect(db_path, isolation_level=None)
         try:
@@ -2775,7 +2776,7 @@ class Test042AddRomInstallFetchedSize:
 
     def test_an_install_recorded_after_it_has_no_size_until_one_is_written(self, tmp_path: Path):
         db_path = str(tmp_path / "romm_sync.db")
-        apply_migrations(db_path)
+        apply_migrations(db_path, str(_only_migrations_through(tmp_path, 42)))
         conn = sqlite3.connect(db_path, isolation_level=None)
         try:
             _insert_rom(conn, 1, 101)
@@ -2981,3 +2982,118 @@ class Test045KeyDownloadedBiosByPlatformFolder:
                 )
         finally:
             conn.close()
+
+
+class Test046RecordInstallOriginAndFolder:
+    """046 — an install records its origin and Tender's folder; its system may be empty (#2735, #2223 D20, D39)."""
+
+    def test_neither_column_is_there_before_it(self, tmp_path: Path):
+        db_path = str(tmp_path / "romm_sync.db")
+        apply_migrations(db_path, str(_only_migrations_through(tmp_path, 45)))
+
+        assert _user_version(db_path) == 45
+        assert {"origin", "folder"}.isdisjoint(_columns(db_path, "rom_installs"))
+        assert "fs_size_bytes" in _columns(db_path, "roms")
+
+    def test_every_existing_install_is_recognised_at_its_path(self, tmp_path: Path):
+        db_path = str(tmp_path / "romm_sync.db")
+        apply_migrations(db_path, str(_only_migrations_through(tmp_path, 45)))
+        conn = sqlite3.connect(db_path, isolation_level=None)
+        try:
+            _insert_rom(conn, 1, 101)
+            _insert_rom(conn, 2, 102)
+            conn.execute(
+                "INSERT INTO rom_installs "
+                "(rom_id, file_path, rom_dir, platform_slug, system, installed_at, fetched_size_bytes) VALUES "
+                "(1, '/roms/snes/a.sfc', NULL, 'snes', 'snes', '2026-01-01T00:00:00', 4096), "
+                "(2, '/roms/psx/B/B.m3u', '/roms/psx/B', 'psx', 'psx', '2026-01-02T00:00:00', NULL)"
+            )
+        finally:
+            conn.close()
+
+        assert apply_migrations(db_path) == _SHIPPED_VERSION
+
+        conn = sqlite3.connect(db_path)
+        try:
+            rows = conn.execute(
+                "SELECT rom_id, file_path, rom_dir, platform_slug, system, installed_at, fetched_size_bytes, "
+                "origin, folder FROM rom_installs ORDER BY rom_id"
+            ).fetchall()
+        finally:
+            conn.close()
+        assert rows == [
+            (1, "/roms/snes/a.sfc", None, "snes", "snes", "2026-01-01T00:00:00", 4096, "recognised", None),
+            (2, "/roms/psx/B/B.m3u", "/roms/psx/B", "psx", "psx", "2026-01-02T00:00:00", None, "recognised", None),
+        ]
+
+    def test_an_install_may_record_no_system_and_only_a_known_origin(self, tmp_path: Path):
+        db_path = str(tmp_path / "romm_sync.db")
+        apply_migrations(db_path)
+        conn = sqlite3.connect(db_path, isolation_level=None)
+        try:
+            _insert_rom(conn, 1, 101)
+            _insert_rom(conn, 2, 102)
+            conn.execute(
+                "INSERT INTO rom_installs (rom_id, file_path, platform_slug, system, installed_at, origin, folder) "
+                "VALUES (1, '/home/deck/Tender/roms/snes/a.sfc', 'snes', NULL, 't', 'downloaded', '/home/deck/Tender')"
+            )
+            for origin in ("adopted", None):
+                with pytest.raises(sqlite3.IntegrityError):
+                    conn.execute(
+                        "INSERT INTO rom_installs (rom_id, file_path, platform_slug, system, installed_at, origin) "
+                        "VALUES (2, '/roms/snes/b.sfc', 'snes', 'snes', 't', ?)",
+                        (origin,),
+                    )
+            stored = conn.execute("SELECT system, origin, folder FROM rom_installs WHERE rom_id = 1").fetchone()
+        finally:
+            conn.close()
+        assert stored == (None, "downloaded", "/home/deck/Tender")
+
+    def test_an_install_still_goes_with_its_rom(self, tmp_path: Path):
+        db_path = str(tmp_path / "romm_sync.db")
+        apply_migrations(db_path, str(_only_migrations_through(tmp_path, 45)))
+        conn = sqlite3.connect(db_path, isolation_level=None)
+        try:
+            _insert_rom(conn, 1, 101)
+            conn.execute(
+                "INSERT INTO rom_installs (rom_id, file_path, rom_dir, platform_slug, system, installed_at) "
+                "VALUES (1, '/roms/snes/a.sfc', NULL, 'snes', 'snes', 't')"
+            )
+        finally:
+            conn.close()
+
+        apply_migrations(db_path)
+
+        conn = sqlite3.connect(db_path, isolation_level=None)
+        try:
+            conn.execute("PRAGMA foreign_keys = ON")
+            conn.execute("DELETE FROM roms WHERE rom_id = 1")
+            remaining = conn.execute("SELECT COUNT(*) FROM rom_installs").fetchone()[0]
+            with pytest.raises(sqlite3.IntegrityError):
+                conn.execute(
+                    "INSERT INTO rom_installs (rom_id, file_path, platform_slug, system, installed_at, origin) "
+                    "VALUES (99, '/roms/snes/x.sfc', 'snes', 'snes', 't', 'downloaded')"
+                )
+        finally:
+            conn.close()
+        assert remaining == 0
+
+    def test_roms_loses_the_size_of_the_whole_game_and_keeps_the_rest(self, tmp_path: Path):
+        db_path = str(tmp_path / "romm_sync.db")
+        apply_migrations(db_path, str(_only_migrations_through(tmp_path, 45)))
+        conn = sqlite3.connect(db_path, isolation_level=None)
+        try:
+            _insert_rom(conn, 1, 101)
+            conn.execute("UPDATE roms SET fs_size_bytes = 4096, platform_fs_slug = 'sfc' WHERE rom_id = 1")
+        finally:
+            conn.close()
+
+        apply_migrations(db_path)
+
+        assert "fs_size_bytes" not in _columns(db_path, "roms")
+        conn = sqlite3.connect(db_path)
+        try:
+            row = conn.execute("SELECT rom_id, shortcut_app_id, platform_fs_slug FROM roms").fetchone()
+        finally:
+            conn.close()
+        assert row == (1, 101, "sfc")

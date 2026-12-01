@@ -18,7 +18,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 
 _SYSTEM = "psx"
 _DISC1 = "Game (Disc 1).cue"
@@ -55,6 +55,7 @@ def _seed_multi_disc_install(harness, rom_id: int, *, disc_names: list[str], sel
                 platform_slug=_SYSTEM,
                 system=_SYSTEM,
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
         # selected_disc is EXCLUDED from the sync UPSERT (Rom.save), so a pin must
@@ -85,6 +86,7 @@ def _seed_single_file_install(harness, rom_id: int) -> None:
                 platform_slug="snes",
                 system="snes",
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 

@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING, Any
 
 from domain.platform_sync_state import PlatformSyncState
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_save_sync_state import RomSaveSyncState
 from domain.sync_run import SyncRun, SyncRunStatus
 from domain.version_metadata import VersionMetadata
@@ -153,6 +153,7 @@ def seed_install(
                 system=system,
                 installed_at="2026-01-01T00:00:00",
                 fetched_size_bytes=fetched_size_bytes,
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     return file_path
@@ -212,6 +213,7 @@ def seed_group_member(
                 platform_slug=platform_slug,
                 system=system,
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     return file_path

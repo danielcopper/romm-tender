@@ -53,7 +53,7 @@ from domain.firmware_wants import (
 from domain.platform_system import NO_SYSTEM, SWITCHED_OFF
 from domain.retrodeck_folders import GAME_DOWNLOAD, finding_refusal, no_bios_root, switched_off
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from lib.errors import Refused, RommConnectionError, RommPlatformListingUnreadable, ServerUnreachable, classify_error
 from services.active_core_resolver import ActiveCoreResolver, ActiveCoreResolverConfig
 from services.cores import CoreService, CoreServiceConfig
@@ -7178,6 +7178,7 @@ class TestThePlatformsSystem:
             platform_slug="dc",
             system="naomi",
             installed_at="2026-01-01T00:00:00+00:00",
+            origin=InstallOrigin.DOWNLOADED,
         )
 
         await fw.check_platform_bios("dc", "dc", install=install)
@@ -7240,6 +7241,7 @@ class TestThePlatformsSystem:
                     platform_slug="dc",
                     system="naomi",
                     installed_at="2026-01-01T00:00:00+00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 
@@ -7291,6 +7293,7 @@ class TestThePlatformsSystem:
                     platform_slug="dc",
                     system="naomi",
                     installed_at="2026-01-01T00:00:00+00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 

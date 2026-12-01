@@ -37,7 +37,7 @@ from domain.platform_system import (
     SWITCHED_OFF,
 )
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.start_command import (
     DESKTOP_FILE,
     ENVIRONMENT_UNKNOWN,
@@ -94,6 +94,7 @@ def _seed_install(
             platform_slug=platform_slug,
             system=system or platform_slug,
             installed_at="2026-01-01T00:00:00+00:00",
+            origin=InstallOrigin.DOWNLOADED,
         )
     )
 

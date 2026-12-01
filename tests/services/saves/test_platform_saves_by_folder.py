@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from tests.services.saves._helpers import _create_save, _uow, make_service
 
 
@@ -32,6 +32,7 @@ def _install(svc, tmp_path, rom_id: int, folder: str | None, file_name: str) -> 
                 platform_slug="snes",
                 system="snes",
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 

@@ -29,21 +29,6 @@ GoneEvidence = Literal["not_found", "delisted"]
 
 @cosmic_aggregate
 class Rom:
-    """One ROM as Tender tracks it locally (identity + shortcut binding).
-
-    ``sibling_group_key`` and the version dimensions (``regions`` / ``languages``
-    / ``revision`` / ``tags`` / ``is_main_sibling``), plus ``fs_size_bytes``
-    (RomM's size of the whole game, #1395) and ``has_file_on_disk`` (whether RomM holds
-    a file it can serve), are server-derived facts RomM supplies per ROM — the
-    sibling group this dump belongs to, how it differs from its siblings
-    (region/language/revision variants), how large it is, and whether there is
-    anything to download. They are set at construction from the fetch and
-    refreshed on every sync (they ride the sync UPSERT, unlike the user-pin
-    ``emulator_override`` / ``selected_disc``). One has a verb: a sync that does
-    not fetch the ROM gives it the key of the group it follows through
-    :meth:`follow_group`.
-    """
-
     rom_id: int
     platform_slug: str
     name: str
@@ -68,7 +53,6 @@ class Rom:
     revision: str = ""
     tags: tuple[str, ...] = ()
     is_main_sibling: bool = False
-    fs_size_bytes: int | None = None
     has_file_on_disk: bool = True
     delivered_through: DeliveryRoute | None = None
     gone_from_romm: GoneEvidence | None = None
@@ -86,7 +70,6 @@ class Rom:
         synced_at: str,
         igdb_id: int | None = None,
         version: VersionMetadata = _EMPTY_VERSION_METADATA,
-        fs_size_bytes: int | None = None,
         has_file_on_disk: bool = True,
         platform_fs_slug: str | None = None,
     ) -> Rom:
@@ -122,7 +105,6 @@ class Rom:
             revision=version.revision,
             tags=version.tags,
             is_main_sibling=version.is_main_sibling,
-            fs_size_bytes=fs_size_bytes,
             has_file_on_disk=has_file_on_disk,
             platform_fs_slug=platform_fs_slug or None,
         )

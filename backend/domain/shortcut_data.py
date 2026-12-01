@@ -121,11 +121,7 @@ def build_shortcuts_data(roms: list[dict[str, Any]], launcher_exe: str) -> list[
             "igdb_id": rom.get("igdb_id"),
             "sgdb_id": rom.get("sgdb_id"),
             "ra_id": rom.get("ra_id"),
-            # Server-reported ROM size in bytes (#1395), carried through so the
-            # commit persists it on the Rom aggregate (it rides the sync UPSERT
-            # like the version dimensions). Absent/None → "size unknown".
-            "fs_size_bytes": rom.get("fs_size_bytes"),
-            # Persisted like the size; the sibling collapse reads it to keep a
+            # Persisted on the Rom; the sibling collapse reads it to keep a
             # ROM RomM holds no file for from becoming the bound version.
             "has_file_on_disk": has_file_on_romm(rom),
             "cover_path": "",

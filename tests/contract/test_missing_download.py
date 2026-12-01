@@ -20,7 +20,7 @@ import threading
 import pytest
 from _conflict_rules import endpoints_with_rule
 
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 
 from ._harness import hold_migration_pending, hold_prune_active, hold_update_in_progress
 from ._seed import seed_install, seed_rom
@@ -155,6 +155,7 @@ def _seed_moved_download(harness) -> RomInstall:
         platform_slug="gba",
         system="gba",
         installed_at="2026-01-01T00:00:00",
+        origin=InstallOrigin.DOWNLOADED,
     )
     with harness.uow_factory() as uow:
         uow.rom_installs.save(old)

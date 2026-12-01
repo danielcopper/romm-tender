@@ -41,7 +41,7 @@ from fakes.fake_unit_of_work import FakeUnitOfWorkFactory
 import services.library._convergence as convergence_module
 from domain.platform_system import PLATFORM_IDS_KEY, PlatformKeys, decode_platform_ids
 from domain.playtime import Playtime
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_save_sync_state import FileSyncState, RomSaveSyncState
 from domain.sync_diff import BIND_ROM_ID_KEY, ConvergedBinding
 from domain.sync_run_kind import SyncRunKind
@@ -7107,6 +7107,7 @@ class TestAGameOnlyACollectionReachesIsCountedAsItsApplyCollapsesIt:
                         platform_slug="gba",
                         system="gba",
                         installed_at="2025-01-01T00:00:00",
+                        origin=InstallOrigin.DOWNLOADED,
                     )
                 )
         fake_romm_api.roms[25] = self._golf(25, "USA", fs_name="Golf (USA).7z")
@@ -8158,6 +8159,7 @@ class TestAPlatformUnitIsKeyedAsThePreviewKeysIt:
                         platform_slug="gba",
                         system="gba",
                         installed_at="2025-01-01T00:00:00",
+                        origin=InstallOrigin.DOWNLOADED,
                     )
                 )
 
@@ -8229,6 +8231,7 @@ class TestAGameKeepsItsKeyWhenTheVersionCarryingItIsNotListed:
                         platform_slug="gba",
                         system="gba",
                         installed_at="2025-01-01T00:00:00",
+                        origin=InstallOrigin.DOWNLOADED,
                     )
                 )
 
@@ -8594,6 +8597,7 @@ class TestAGameWithSeveralShortcutsConverges:
                         platform_slug="gba",
                         system="gba",
                         installed_at="2025-01-01T00:00:00",
+                        origin=InstallOrigin.DOWNLOADED,
                     )
                 )
         return bind_what_the_unit_emits
@@ -10386,6 +10390,7 @@ class TestAGameACollectionBringsInConverges:
                     platform_slug="gba",
                     system="gba",
                     installed_at="2025-01-01T00:00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 
@@ -10837,6 +10842,7 @@ class TestAGameTheUserHidInRomm:
                     platform_slug="gba",
                     system="gba",
                     installed_at="2025-01-01T00:00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
             uow.rom_save_sync_states.save(

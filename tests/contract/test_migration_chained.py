@@ -23,7 +23,7 @@ import os
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 
 
 def _seed_install_at(harness, rom_id: int, *, file_path: str, app_id: int) -> None:
@@ -47,6 +47,7 @@ def _seed_install_at(harness, rom_id: int, *, file_path: str, app_id: int) -> No
                 platform_slug="n64",
                 system="n64",
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 

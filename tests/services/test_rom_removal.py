@@ -28,7 +28,7 @@ from adapters.recovery_bundle import RecoveryBundleAdapter
 from adapters.rom_files import RomFileAdapter
 from domain.prune import BundleReadmeContext
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from lib.errors import NotInstalled, Refused
 from models.prune import InstalledContentRemoval
 from services.rom_removal import FilePresent, RomRemovalService, RomRemovalServiceConfig, UninstallIncomplete
@@ -120,7 +120,14 @@ def _make_rom(rom_id: int, *, platform_slug: str = "n64", bound: bool = True) ->
     )
 
 
-def _make_install(rom_id: int, *, file_path: str, rom_dir: str | None = None, system: str = "n64") -> RomInstall:
+def _make_install(
+    rom_id: int,
+    *,
+    file_path: str,
+    rom_dir: str | None = None,
+    system: str = "n64",
+    origin: InstallOrigin = InstallOrigin.DOWNLOADED,
+) -> RomInstall:
     return RomInstall.mark_installed(
         rom_id=rom_id,
         file_path=file_path,
@@ -128,6 +135,7 @@ def _make_install(rom_id: int, *, file_path: str, rom_dir: str | None = None, sy
         platform_slug=system,
         system=system,
         installed_at="2025-01-01T00:00:00",
+        origin=origin,
     )
 
 
@@ -474,10 +482,11 @@ class TestDeleteRomFiles:
 
 class TestRemoveRom:
     @pytest.mark.asyncio
-    async def test_removes_file_and_clears_install_record(self, service, uow, rom_files):
+    @pytest.mark.parametrize("origin", list(InstallOrigin))
+    async def test_removes_file_and_clears_install_record(self, service, uow, rom_files, origin):
         rom_path = f"{_ROMS_BASE}/n64/zelda.z64"
         rom_files.files[rom_path] = b"\x00" * 100
-        _seed_install(uow, _make_install(42, file_path=rom_path))
+        _seed_install(uow, _make_install(42, file_path=rom_path, origin=origin))
 
         result = await service.remove_rom(42)
 
@@ -588,7 +597,8 @@ class TestRemoveRom:
         assert uow.committed is True
 
     @pytest.mark.asyncio
-    async def test_removes_rom_dir(self, service, uow, rom_files):
+    @pytest.mark.parametrize("origin", list(InstallOrigin))
+    async def test_removes_rom_dir(self, service, uow, rom_files, origin):
         rom_dir = f"{_ROMS_BASE}/psx/FF7"
         rom_files.files[f"{rom_dir}/FF7.m3u"] = b"disc1.cue"
         rom_files.files[f"{rom_dir}/disc1.cue"] = b"cue"
@@ -597,7 +607,7 @@ class TestRemoveRom:
         rom_files.dirs.add(f"{_ROMS_BASE}/psx")
         _seed_install(
             uow,
-            _make_install(42, file_path=f"{rom_dir}/FF7.m3u", rom_dir=rom_dir, system="psx"),
+            _make_install(42, file_path=f"{rom_dir}/FF7.m3u", rom_dir=rom_dir, system="psx", origin=origin),
             platform_slug="psx",
         )
 
@@ -647,7 +657,8 @@ class TestRemoveRom:
 
 class TestUninstallAllRoms:
     @pytest.mark.asyncio
-    async def test_removes_all_installed(self, service, uow, rom_files):
+    @pytest.mark.parametrize("origin", list(InstallOrigin))
+    async def test_removes_all_installed(self, service, uow, rom_files, origin):
         file_a = f"{_ROMS_BASE}/n64/game_a.z64"
         file_b = f"{_ROMS_BASE}/n64/game_b.z64"
         rom_files.files[file_a] = b"\x00" * 100
@@ -655,8 +666,8 @@ class TestUninstallAllRoms:
         with uow:
             uow.roms.save(_make_rom(1))
             uow.roms.save(_make_rom(2))
-            uow.rom_installs.save(_make_install(1, file_path=file_a))
-            uow.rom_installs.save(_make_install(2, file_path=file_b))
+            uow.rom_installs.save(_make_install(1, file_path=file_a, origin=origin))
+            uow.rom_installs.save(_make_install(2, file_path=file_b, origin=origin))
 
         result = await service.uninstall_all_roms()
 

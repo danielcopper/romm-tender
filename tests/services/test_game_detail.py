@@ -251,7 +251,7 @@ def _seed_metadata(game_detail, rom_id, *, cached_at, summary="", genres=(), app
 
 def _install_rom(game_detail, tmp_path, rom_id=42, system="gba", file_name="pokemon.gba"):
     """Helper: seed a ``RomInstall`` record (Rom must already exist for the FK)."""
-    from domain.rom_install import RomInstall
+    from domain.rom_install import InstallOrigin, RomInstall
 
     install_dir = tmp_path / "retrodeck" / "roms" / system
     with game_detail.uow:
@@ -263,6 +263,7 @@ def _install_rom(game_detail, tmp_path, rom_id=42, system="gba", file_name="poke
                 platform_slug=system,
                 system=system,
                 installed_at="2025-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 
@@ -484,7 +485,7 @@ class TestFileMissingAt:
 
     @pytest.mark.asyncio
     async def test_a_folder_backed_download_is_named_by_its_folder(self, game_detail):
-        from domain.rom_install import RomInstall
+        from domain.rom_install import InstallOrigin, RomInstall
 
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="psx")
         rom_dir = f"{_ROMS_BASE}/psx/FF7"
@@ -497,6 +498,7 @@ class TestFileMissingAt:
                     platform_slug="psx",
                     system="psx",
                     installed_at="2025-01-01T00:00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 
@@ -506,7 +508,7 @@ class TestFileMissingAt:
 
     @pytest.mark.asyncio
     async def test_a_folder_that_is_still_there_is_not_missing(self, game_detail, path_probe):
-        from domain.rom_install import RomInstall
+        from domain.rom_install import InstallOrigin, RomInstall
 
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="psx")
         rom_dir = f"{_ROMS_BASE}/psx/FF7"
@@ -519,6 +521,7 @@ class TestFileMissingAt:
                     platform_slug="psx",
                     system="psx",
                     installed_at="2025-01-01T00:00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
         path_probe.paths.add(rom_dir)
@@ -975,7 +978,7 @@ class TestGetBiosStatusFound:
     @pytest.mark.asyncio
     async def test_an_installed_game_hands_its_install_record_to_the_bios_check(self, game_detail):
         """An installed game's BIOS answer is about the system its record holds, not the platform's current one."""
-        from domain.rom_install import RomInstall
+        from domain.rom_install import InstallOrigin, RomInstall
 
         _seed_rom(game_detail, 42, app_id=50000, name="Game", platform_slug="dc")
         install = RomInstall(
@@ -985,6 +988,7 @@ class TestGetBiosStatusFound:
             platform_slug="dc",
             system="naomi",
             installed_at="2026-01-01T00:00:00+00:00",
+            origin=InstallOrigin.DOWNLOADED,
         )
         with game_detail.uow:
             game_detail.uow.rom_installs.save(install)

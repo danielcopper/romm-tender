@@ -9,7 +9,7 @@ from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 
 from domain.platform_system import system_key
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from services.ps3_folder_naming import (
     KV_PS3_FOLDERS_LIFTED,
     KV_PS3_FOLDERS_NAMED,
@@ -61,6 +61,7 @@ class _Harness:
                     platform_slug="ps3",
                     system="ps3",
                     installed_at="2026-01-01T00:00:00+00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
         if on_disk:
