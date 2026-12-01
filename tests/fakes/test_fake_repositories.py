@@ -23,7 +23,7 @@ from domain.firmware_cache import FirmwareCacheEntry
 from domain.platform_sync_state import PlatformSyncState
 from domain.playtime import Playtime
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_metadata import RomMetadata
 from domain.rom_save_sync_state import FileSyncState, RomSaveSyncState
 from domain.sync_run import SyncRun
@@ -208,6 +208,7 @@ class TestFakeRomInstallRepository:
             platform_slug="snes",
             system="snes",
             installed_at="2026-01-01T00:00:00Z",
+            origin=InstallOrigin.DOWNLOADED,
         )
         repo.save(install)
         assert repo.get(1) == install
@@ -626,6 +627,7 @@ def _save_rom_install(uow: FakeUnitOfWork, rom_id: int) -> None:
             platform_slug="snes",
             system="snes",
             installed_at="2026-01-01T00:00:00Z",
+            origin=InstallOrigin.DOWNLOADED,
         )
     )
 

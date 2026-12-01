@@ -7,7 +7,7 @@ from fakes.system_time import FakeClock, FakeUuidGen
 
 from domain.playtime import Playtime
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_metadata import RomMetadata
 from domain.rom_save_sync_state import RomSaveSyncState
 from services.prune.recovery import RecoveryCoordinator, RecoveryCoordinatorConfig
@@ -46,6 +46,7 @@ def test_snapshot_is_lossless_for_every_per_rom_child_and_playtime_outbox() -> N
         platform_slug="gba",
         system="gba",
         installed_at="2026-01-01T00:00:00Z",
+        origin=InstallOrigin.DOWNLOADED,
     )
     metadata = RomMetadata.cached(
         summary="summary",

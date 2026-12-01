@@ -13,7 +13,7 @@ from _vendor.atlas.installations import RetroDeck
 
 from domain.platform_sync_state import PlatformSyncState
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_save_sync_state import FileSyncState, RomSaveSyncState
 from domain.sync_state import SyncState
 from domain.version_metadata import VersionMetadata
@@ -88,6 +88,7 @@ def _seed_installed_bulk_candidate(harness, rom_id: int = 41) -> Path:
                 platform_slug="gba",
                 system="gba",
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     return rom_path
@@ -486,6 +487,7 @@ async def test_a_bound_vanished_version_with_a_live_sibling_keeps_its_shortcut_r
                 platform_slug="gba",
                 system="gba",
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
         uow.rom_save_sync_states.save(
@@ -634,7 +636,8 @@ async def test_conflict_lease_renewal_extends_a_live_lease_and_denies_a_released
     }
 
 
-async def test_full_purge_leaves_save_states_completely_untouched(harness):
+@pytest.mark.parametrize("origin", list(InstallOrigin))
+async def test_full_purge_leaves_save_states_completely_untouched(harness, origin):
     _seed_bulk_candidate(harness)
     rom_path = Path(harness.roms_root) / "gba" / "Removed Game.gba"
     rom_path.parent.mkdir(parents=True)
@@ -654,6 +657,7 @@ async def test_full_purge_leaves_save_states_completely_untouched(harness):
                 platform_slug="gba",
                 system="gba",
                 installed_at="2026-01-01T00:00:00",
+                origin=origin,
             )
         )
         uow.rom_save_sync_states.save(
@@ -781,6 +785,7 @@ def _seed_install_at(harness, rom_id: int, rom_path: Path, system: str) -> None:
                 platform_slug=system,
                 system=system,
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     harness.romm.get_rom_once_side_effect_by_id[rom_id] = RommNotFoundError("gone")

@@ -42,13 +42,8 @@ _SYNC_COLUMNS = (
     "revision",
     "tags",
     "is_main_sibling",
-    # RomM's size of the whole game in bytes (#1395). Like the version dimensions
-    # above (and unlike the user pins), it is a server-derived fact that rides
-    # the UPSERT and refreshes every sync — set directly from the fetched dict,
-    # no confirmed-else-preserved merge. NULL = unknown.
-    "fs_size_bytes",
-    # Whether RomM holds a file for the ROM: server-derived like the size, set
-    # directly from the fetched dict. A STRICT 0/1 INTEGER.
+    # Whether RomM holds a file for the ROM: server-derived like the version
+    # dimensions, set directly from the fetched dict. A STRICT 0/1 INTEGER.
     "has_file_on_disk",
     # The fetch generation that last saw this row (#1504). Server-independent
     # like the pins, but it rides the UPSERT: the reporter merges it
@@ -120,7 +115,6 @@ def _row_to_rom(row: sqlite3.Row) -> Rom:
         revision=values["revision"],
         tags=tuple(json.loads(values["tags"])),
         is_main_sibling=bool(values["is_main_sibling"]),
-        fs_size_bytes=values["fs_size_bytes"],
         has_file_on_disk=bool(values["has_file_on_disk"]),
         last_fetch_id=values["last_fetch_id"],
         delivered_through=values["delivered_through"],
@@ -196,7 +190,6 @@ class SqliteRomRepository(BaseRepository):
                 rom.revision,
                 json.dumps(list(rom.tags)),
                 int(rom.is_main_sibling),
-                rom.fs_size_bytes,
                 int(rom.has_file_on_disk),
                 rom.last_fetch_id,
                 rom.delivered_through,

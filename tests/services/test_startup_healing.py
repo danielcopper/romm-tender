@@ -20,7 +20,7 @@ from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
 
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.sync_run import SyncRun
 from services.startup_healing import StartupHealingService, StartupHealingServiceConfig
 
@@ -75,6 +75,7 @@ def _seed_install(
         platform_slug="n64",
         system="n64",
         installed_at="2025-01-01T00:00:00",
+        origin=InstallOrigin.DOWNLOADED,
     )
     with uow:
         uow.roms.save(rom if rom is not None else _make_rom(rom_id))

@@ -22,7 +22,7 @@ if TYPE_CHECKING:
     from domain.emulator_commands import EmulatorOption, LaunchingEmulator
     from domain.emulator_sources import SourcesReading
     from domain.platform_system import PlatformKeys
-    from domain.rom_install import RomInstall
+    from domain.rom_install import InstallOrigin, RomInstall
     from domain.update_release import LatestRelease
     from lib.partial_failure import PartialFailure
     from models.prune import InstalledContentRemoval, PruneSaveBackup, SourceClaim
@@ -135,6 +135,7 @@ class RomInstallRecorder(Protocol):
         file_path: str,
         rom_dir: str | None,
         system: str,
+        origin: InstallOrigin,
         cleanup: Callable[[], None],
     ) -> tuple[str | None, str | None]:
         """Persist the install, returning ``(file_path, None)`` or ``(None, error)``.

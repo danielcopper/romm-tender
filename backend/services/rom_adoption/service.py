@@ -54,6 +54,7 @@ from domain.rom_files import (
     resolve_local_file_name,
     synthetic_rom_name,
 )
+from domain.rom_install import InstallOrigin
 from domain.served_shape import fetches_one_zip, replace_covers, served_shapes, unpacked_manifest
 from lib.background_tasks import BackgroundTasks
 from lib.errors import Refused, RommApiError, classify_error, romm_error_log_level
@@ -679,6 +680,7 @@ class RomAdoptionService:
             file_path=file_path,
             rom_dir=rom_dir,
             system=target.system,
+            origin=InstallOrigin.RECOGNISED,
             cleanup=lambda: None,
         )
         if error is not None or recorded is None:

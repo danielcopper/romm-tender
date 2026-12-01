@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from domain.platform_system import system_key
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from services.disc_launch_resolver import DiscLaunchResolver, DiscLaunchResolverConfig
 
 if TYPE_CHECKING:
@@ -53,6 +53,7 @@ def _install(*, rom_id: int = 1, file_path: str, rom_dir: str | None, system: st
         platform_slug=system,
         system=system,
         installed_at="2026-01-01T00:00:00+00:00",
+        origin=InstallOrigin.DOWNLOADED,
     )
 
 

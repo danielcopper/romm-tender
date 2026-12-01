@@ -18,7 +18,7 @@ from fakes.uow_open_probe import record_uow_open
 
 from domain.disc_selection import Disc
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from lib.errors import Refused
 from services.disc import DiscService, DiscServiceConfig
 
@@ -57,6 +57,7 @@ def _seed_install(uow: FakeUnitOfWork, *, rom_id: int, rom_dir: str | None) -> N
             platform_slug="psx",
             system="psx",
             installed_at="2026-01-01T00:00:00+00:00",
+            origin=InstallOrigin.DOWNLOADED,
         )
     )
 

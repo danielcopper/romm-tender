@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from domain.game_files import download_size_bytes
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,6 +51,7 @@ class RomInstallRecorder:
         file_path: str,
         rom_dir: str | None,
         system: str,
+        origin: InstallOrigin,
         cleanup: Callable[[], None],
     ) -> tuple[str | None, str | None]:
         """Build the ``RomInstall`` aggregate and persist it in a short write UoW.
@@ -77,6 +78,7 @@ class RomInstallRecorder:
                 platform_slug=rom_detail.get("platform_slug", ""),
                 system=system,
                 installed_at=self._clock.now().isoformat(),
+                origin=origin,
                 fetched_size_bytes=_stated(download_size_bytes(rom_detail)),
             )
         except ValueError as e:

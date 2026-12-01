@@ -127,7 +127,7 @@ def _seed_install(uow, rom_id, *, file_path, rom_dir=None, system="n64", platfor
     re-resolve step picks the install up.
     """
     from domain.rom import Rom
-    from domain.rom_install import RomInstall
+    from domain.rom_install import InstallOrigin, RomInstall
 
     with uow:
         uow.roms.save(
@@ -148,6 +148,7 @@ def _seed_install(uow, rom_id, *, file_path, rom_dir=None, system="n64", platfor
                 platform_slug=platform_slug,
                 system=system,
                 installed_at="2025-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 

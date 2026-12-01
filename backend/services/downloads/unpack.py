@@ -31,6 +31,7 @@ from domain.rom_files import (
     ps3_folder_lift,
     ps3_folder_rename,
 )
+from domain.rom_install import InstallOrigin
 from domain.served_shape import holds_disc_image, is_zip_name, served_shapes, wrapper_prefix
 from lib.path_safety import is_inside_folder, safe_join
 
@@ -196,6 +197,7 @@ class DownloadUnpacker:
             file_path=target_path,
             rom_dir=None,
             system=system,
+            origin=InstallOrigin.DOWNLOADED,
             cleanup=lambda: self._download_file_store.remove_file(target_path),
         )
 
@@ -378,6 +380,7 @@ class DownloadUnpacker:
             file_path=launch_file,
             rom_dir=extract_dir,
             system=system,
+            origin=InstallOrigin.DOWNLOADED,
             cleanup=lambda: self._download_file_store.remove_tree(extract_dir),
         )
 

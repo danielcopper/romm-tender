@@ -32,7 +32,7 @@ from domain.emulator_choice import EmulatorChoice, ResolvedEmulator
 from domain.emulator_commands import NOT_INSTALLED, PROGRAM, EmulatorOption
 from domain.launchability import NOT_ESTABLISHED, STARTS, Launchability
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.start_command import ENVIRONMENT_UNREAD, SOURCE_STARTS_NO_GAMES, StartCommand, StartRefused
 from domain.tender_folder import TenderPlace
 from lib.errors import Refused
@@ -111,6 +111,7 @@ def _seed(
                     platform_slug=system,
                     system=system,
                     installed_at="2025-01-01T00:00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
         if selected_disc is not None:

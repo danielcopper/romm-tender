@@ -2040,9 +2040,8 @@ the size on the game page before a download — read from RomM's ROM detail once
 `plan_fetch` (`DownloadService.get_download_size`) — and the size an install records (`RomInstall.fetched_size_bytes`),
 which the Data Management page sums. Where nothing is left out it is RomM's own size of the whole game
 (`fs_size_bytes`); in the 8 KiB case the free-space check, the progress and the game page count the whole game, which is
-what comes down. `Rom.fs_size_bytes` stays RomM's size of the whole game. The adopt dialog shows the download's side as
-the size of the files fetched, while the ranking of found copies and the content check still compare with the whole game
-(#2732 D5).
+what comes down. The adopt dialog shows the download's side as the size of the files fetched, while the ranking of found
+copies and the content check still compare with the whole game (#2732 D5).
 
 **A game keeps the shape RomM gives it** (#2223 D31; `lands_as_folder`, `domain/rom_files.py`). RomM exposes three
 file-layout flags on every ROM detail:

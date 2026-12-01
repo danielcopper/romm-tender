@@ -8,7 +8,7 @@ import pytest
 
 from domain.playtime import Playtime
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_metadata import RomMetadata
 from domain.rom_save_sync_state import RomSaveSyncState
 
@@ -537,46 +537,6 @@ class TestVersionMetadata:
         assert after.sibling_group_key == "igdb:99:5"
 
 
-class TestFsSizeBytes:
-    """``fs_size_bytes`` is a sync column (#1395): the server-reported ROM size
-    rides the UPSERT and refreshes on every sync (like the version dimensions)."""
-
-    def test_round_trips_via_get(self, uow: SqliteUnitOfWork):
-        rom = _rom(1)
-        rom.fs_size_bytes = 3_145_728
-        uow.roms.save(rom)
-
-        loaded = uow.roms.get(1)
-        assert loaded is not None
-        assert loaded.fs_size_bytes == 3_145_728
-
-    def test_none_round_trips_as_null(self, uow: SqliteUnitOfWork):
-        # A fresh Rom (no size) reads back NULL — the "unknown" state the frontend
-        # hides on.
-        uow.roms.save(_rom(1))
-        loaded = uow.roms.get(1)
-        assert loaded is not None
-        assert loaded.fs_size_bytes is None
-        assert uow._conn is not None
-        stored = uow._conn.execute("SELECT fs_size_bytes FROM roms WHERE rom_id = 1").fetchone()[0]
-        assert stored is None
-
-    def test_rides_the_upsert_and_refreshes_on_resync(self, uow: SqliteUnitOfWork):
-        # Unlike the pin columns, fs_size_bytes rides the sync UPSERT: a re-sync
-        # with a new server size OVERWRITES the prior value.
-        first = _rom(1)
-        first.fs_size_bytes = 1_000_000
-        uow.roms.save(first)
-
-        resaved = _rom(1)
-        resaved.fs_size_bytes = 2_000_000
-        uow.roms.save(resaved)
-
-        loaded = uow.roms.get(1)
-        assert loaded is not None
-        assert loaded.fs_size_bytes == 2_000_000
-
-
 class TestEmulatorOverride:
     def test_round_trips_via_get(self, uow: SqliteUnitOfWork):
         uow.roms.save(_rom(1))
@@ -817,6 +777,7 @@ def _seed_children(uow: SqliteUnitOfWork, rom_id: int) -> None:
             platform_slug="snes",
             system="snes",
             installed_at="2026-01-01T00:00:00Z",
+            origin=InstallOrigin.DOWNLOADED,
         )
     )
     uow.rom_metadata.save(

@@ -24,7 +24,7 @@ from domain.platform_sync_state import PlatformSyncState
 from domain.playtime import Playtime
 from domain.retrodeck_folders import FindingRefused, finding_refusal
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.version_metadata import VersionMetadata
 from lib.background_tasks import BackgroundTasks
 from lib.errors import OperationAbortedError, Refused, RommConnectionError, RommNotFoundError
@@ -564,6 +564,7 @@ async def test_stale_preview_refuses_start_after_local_change(harness):
                 platform_slug="dc",
                 system="dc",
                 installed_at="now",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     start = _start(harness, preview["preview_id"])
@@ -1657,6 +1658,7 @@ async def test_shutdown_waits_for_inflight_filesystem_finalization(harness):
                 platform_slug="dc",
                 system="dc",
                 installed_at="now",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     harness.installed_remover.installed_ids.add(1)
@@ -1779,6 +1781,7 @@ async def test_installed_file_failure_preserves_all_rows_and_reports_prior_mutat
                     platform_slug="dc",
                     system="dc",
                     installed_at="now",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
     harness.installed_remover.installed_ids.add(1)
@@ -2248,6 +2251,7 @@ async def test_post_filesystem_database_exception_preserves_actual_mutation_ledg
                 platform_slug="dc",
                 system="dc",
                 installed_at="now",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     harness.installed_remover.installed_ids.add(1)
@@ -2336,6 +2340,7 @@ async def test_installed_selection_stages_more_than_256_disclosed_rows(harness):
                     platform_slug="dc",
                     system="dc",
                     installed_at="now",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
     preview = await _preview(harness)
@@ -2829,6 +2834,7 @@ async def test_a_start_naming_an_unfinished_selection_is_refused_and_takes_nothi
                 platform_slug="dc",
                 system="dc",
                 installed_at="now",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
     preview = await _preview(harness)

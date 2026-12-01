@@ -80,7 +80,7 @@ from domain.bios_file import BiosFile
 from domain.platform_system import system_key
 from domain.refusal import DomainRefused, NamedDomainRefused
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_save_sync_state import FileSyncState, RomSaveSyncState
 from domain.update_release import LatestRelease, ReleaseTarball
 from host import CallDispatcher
@@ -732,6 +732,7 @@ class TestTheBulkUninstallOnTheWire:
                         platform_slug="n64",
                         system="n64",
                         installed_at="2025-01-01T00:00:00",
+                        origin=InstallOrigin.DOWNLOADED,
                     )
                 )
         rom_files.remove_file_failures.add("/retrodeck/roms/n64/game_2.z64")
@@ -1924,6 +1925,7 @@ def _install_at(uow: FakeUnitOfWork, rom_id: int, file_path: str) -> None:
                 platform_slug="n64",
                 system="n64",
                 installed_at="2025-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 

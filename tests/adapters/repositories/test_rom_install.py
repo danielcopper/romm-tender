@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
+import pytest
+
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 
 if TYPE_CHECKING:
     from adapters.repositories.unit_of_work import SqliteUnitOfWork
@@ -37,6 +40,7 @@ def _install(
         platform_slug="snes",
         system="snes",
         installed_at="2026-02-02T00:00:00Z",
+        origin=InstallOrigin.DOWNLOADED,
     )
 
 
@@ -69,12 +73,38 @@ class TestRoundTrip:
             system="gc",
             installed_at="2026-02-02T00:00:00Z",
             fetched_size_bytes=1000,
+            origin=InstallOrigin.DOWNLOADED,
         )
         uow.rom_installs.save(install)
 
         loaded = uow.rom_installs.get(7)
         assert loaded is not None
         assert loaded.fetched_size_bytes == 1000
+
+
+class TestOriginAndFolder:
+    @pytest.mark.parametrize("origin", list(InstallOrigin))
+    def test_the_origin_round_trips(self, uow: SqliteUnitOfWork, origin: InstallOrigin):
+        _seed_rom(uow, 8)
+        install = replace(_install(8), origin=origin)
+        uow.rom_installs.save(install)
+
+        assert uow.rom_installs.get(8) == install
+
+    def test_the_tender_folder_round_trips(self, uow: SqliteUnitOfWork):
+        _seed_rom(uow, 9)
+        install = replace(_install(9, path="/home/deck/Tender/roms/snes/game.sfc"), folder="/home/deck/Tender")
+        uow.rom_installs.save(install)
+
+        assert uow.rom_installs.get(9) == install
+
+    def test_an_install_under_no_folder_reads_back_none(self, uow: SqliteUnitOfWork):
+        _seed_rom(uow, 10)
+        uow.rom_installs.save(_install(10))
+
+        loaded = uow.rom_installs.get(10)
+        assert loaded is not None
+        assert loaded.folder is None
 
 
 class TestMiss:

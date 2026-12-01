@@ -1,5 +1,6 @@
 """Tests for SyncReporter, RunFinalizer and LibraryViews — post-apply roms upserts, finalisation, registry queries."""
 
+import dataclasses
 import json
 import os
 
@@ -994,9 +995,7 @@ class TestCommitUnitResults:
         assert rom.revision == ""
         assert rom.is_main_sibling is False
 
-    def test_commit_persists_fs_size_bytes_from_pending(self, library):
-        """The server-reported ROM size (#1395) rides the pending entry onto the
-        upserted ``Rom``, refreshed every sync like the version dimensions."""
+    def test_commit_records_no_size_of_the_whole_game(self, library):
         uow = library.uow
         _stage(
             library.sync._box,
@@ -1015,28 +1014,7 @@ class TestCommitUnitResults:
         with uow:
             rom = uow.roms.get(42)
         assert rom is not None
-        assert rom.fs_size_bytes == 3_145_728
-
-    def test_commit_defaults_fs_size_bytes_when_pending_omits_it(self, library):
-        """A pending entry with no size upserts a Rom carrying NULL (size unknown)."""
-        uow = library.uow
-        _stage(
-            library.sync._box,
-            42,
-            {
-                "name": "Game",
-                "fs_name": "game.z64",
-                "platform_slug": "gb",
-                "cover_path": "",
-            },
-        )
-
-        library.sync._reporter._commit_unit_results_io({"42": 100001}, [{"id": 42}])
-
-        with uow:
-            rom = uow.roms.get(42)
-        assert rom is not None
-        assert rom.fs_size_bytes is None
+        assert 3_145_728 not in dataclasses.astuple(rom)
 
     @pytest.mark.parametrize(("pending", "stored"), [({"has_file_on_disk": False}, False), ({}, True)])
     def test_commit_persists_whether_romm_has_a_file(self, library, pending, stored):

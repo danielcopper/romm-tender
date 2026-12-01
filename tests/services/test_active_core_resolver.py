@@ -27,7 +27,7 @@ from domain.emulator_choice import DEFAULT, GAME_PICK
 from domain.emulator_pick import StoredPick
 from domain.platform_system import NO_SYSTEM
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from services.active_core_resolver import ActiveCoreResolver, ActiveCoreResolverConfig
 
 if TYPE_CHECKING:
@@ -93,6 +93,7 @@ def _seed_install(
             platform_slug=platform_slug,
             system=system,
             installed_at="2026-01-01T00:00:00",
+            origin=InstallOrigin.DOWNLOADED,
         )
     )
 
