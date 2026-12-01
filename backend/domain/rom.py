@@ -29,20 +29,6 @@ GoneEvidence = Literal["not_found", "delisted"]
 
 @cosmic_aggregate
 class Rom:
-    """One ROM as Tender tracks it locally (identity + shortcut binding).
-
-    ``sibling_group_key`` and the version dimensions (``regions`` / ``languages``
-    / ``revision`` / ``tags`` / ``is_main_sibling``), plus ``has_file_on_disk``
-    (whether RomM holds a file it can serve), are server-derived facts RomM
-    supplies per ROM — the sibling group this dump belongs to, how it differs
-    from its siblings (region/language/revision variants), and whether there is
-    anything to download. They are set at construction from the fetch and
-    refreshed on every sync (they ride the sync UPSERT, unlike the user-pin
-    ``emulator_override`` / ``selected_disc``). One has a verb: a sync that does
-    not fetch the ROM gives it the key of the group it follows through
-    :meth:`follow_group`.
-    """
-
     rom_id: int
     platform_slug: str
     name: str

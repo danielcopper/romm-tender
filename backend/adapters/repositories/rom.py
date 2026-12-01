@@ -42,8 +42,6 @@ _SYNC_COLUMNS = (
     "revision",
     "tags",
     "is_main_sibling",
-    # Whether RomM holds a file for the ROM: server-derived like the version
-    # dimensions, set directly from the fetched dict. A STRICT 0/1 INTEGER.
     "has_file_on_disk",
     # The fetch generation that last saw this row (#1504). Server-independent
     # like the pins, but it rides the UPSERT: the reporter merges it

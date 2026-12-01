@@ -874,7 +874,7 @@ class TestReSaveDoesNotCascade:
 
 
 class TestHasFileOnDisk:
-    """``has_file_on_disk`` rides the sync UPSERT like ``fs_size_bytes`` (#2196)."""
+    """``has_file_on_disk`` rides the sync UPSERT (#2196)."""
 
     def test_a_rom_without_a_file_round_trips(self, uow: SqliteUnitOfWork):
         rom = _rom(1)

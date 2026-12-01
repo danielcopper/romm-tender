@@ -8,8 +8,8 @@
 --     `recognised` (Tender found it on the device and adopted it).
 --   * rom_installs.folder — added, nullable: Tender's folder the install lies
 --     under, as the folder service gave it; NULL where it lies under none.
---   * rom_installs.system — now nullable: an install in the library records
---     no system.
+--   * rom_installs.system — now nullable, so an install in the library can
+--     record none.
 --   * roms.fs_size_bytes — dropped: RomM's size of the whole game, which
 --     nothing reads since an install records the size of what it fetched.
 --
@@ -27,9 +27,9 @@
 CREATE TABLE rom_installs_new (
     rom_id             INTEGER PRIMARY KEY REFERENCES roms(rom_id) ON DELETE CASCADE,
     file_path          TEXT NOT NULL,               -- the specific launch file
-    rom_dir            TEXT,                        -- dedicated per-ROM dir; NULL for single-file ROMs
+    rom_dir            TEXT,                        -- dedicated per-ROM dir; NULL for a one-file game kept as it arrived
     platform_slug      TEXT NOT NULL,               -- RomM platform slug (no platforms table)
-    system             TEXT,                        -- emulator system slug; NULL for an install in the library
+    system             TEXT,                        -- emulator system slug; nullable so an install in the library can record none
     installed_at       TEXT NOT NULL,               -- ISO-8601
     fetched_size_bytes INTEGER,                     -- RomM's size of the files fetched; NULL = none recorded
     origin             TEXT NOT NULL CHECK (origin IN ('downloaded', 'recognised')),

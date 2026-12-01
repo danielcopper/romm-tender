@@ -542,9 +542,9 @@ A `rom_installs` row for content Tender did not download. The row records its or
 made before Tender recorded one does; a download records **downloaded**. The origin is a mark and nothing reads it yet:
 in every other respect an adopted install is treated as a downloaded one, **including deletion authority** — uninstall
 and removed-game cleanup delete an adopted ROM's files exactly as they would a downloaded ROM's. The rule under
-**Origin: downloaded / recognised** that Tender never deletes a recognised file is built in #2224. Until then the
-protection sits at the moment of adoption — proving the content is the ROM the row will claim — never in a downstream
-exemption.
+**Origin: downloaded / recognised** that a recognised file outside the library changes only on the user's request is
+built in #2224. Until then the protection sits at the moment of adoption — proving the content is the ROM the row will
+claim — never in a downstream exemption.
 
 ### Adoption candidate
 
@@ -607,8 +607,8 @@ Tender records; only such a link is ever removed by Tender. One switch per front
 ### Origin: downloaded / recognised
 
 Where a game's file came from. **Downloaded**: Tender fetched it into its library, and Tender may move or delete it.
-**Recognised**: the user placed it in an emulator source; Tender starts it where it lies and never deletes, moves or
-renames it, nor its saves.
+**Recognised**: the user placed it in an emulator source; Tender starts it where it lies and changes it only on the
+user's request — an uninstall deletes it only after a confirmation naming its path — and never deletes its saves.
 
 ### Normalized name
 

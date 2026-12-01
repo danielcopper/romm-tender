@@ -29,8 +29,6 @@ def _row_to_install(row: sqlite3.Row) -> RomInstall:
 
 
 class SqliteRomInstallRepository(BaseRepository):
-    """Install records — present only while a ROM is downloaded; ``rom_dir`` is NULL for single-file ROMs."""
-
     def get(self, rom_id: int) -> RomInstall | None:
         row = self._conn.execute(
             f"SELECT {_COLUMNS} FROM rom_installs WHERE rom_id = ?",
