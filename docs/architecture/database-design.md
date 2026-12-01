@@ -269,7 +269,7 @@ maps 1:1 onto these tables.
 | Table                       | Backs                            | Key                                | Row present when                                        |
 | --------------------------- | -------------------------------- | ---------------------------------- | ------------------------------------------------------- |
 | `roms`                      | `Rom` (identity + shortcut)      | `rom_id`                           | ROM is synced from RomM                                 |
-| `rom_installs`              | `RomInstall`                     | `rom_id`                           | ROM is downloaded                                       |
+| `rom_installs`              | `RomInstall`                     | `rom_id`                           | ROM is installed                                        |
 | `rom_metadata`              | `RomMetadata`                    | `rom_id`                           | metadata has been cached                                |
 | `rom_playtime`              | `Playtime` (scalars)             | `rom_id`                           | ROM has been played                                     |
 | `rom_playtime_sessions`     | `PendingPlaySession` (1:N child) | `(rom_id, start_time)`             | a session awaits native ingest                          |
