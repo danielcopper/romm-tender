@@ -2,27 +2,27 @@
 #    uv pip compile requirements-dev.txt --python-version=3.12 --output-file=requirements-dev.lock
 basedpyright==1.40.2
     # via -r requirements-dev.txt
-click==8.5.0
+click==8.5.1
     # via import-linter
-coverage==7.17.0
+coverage==7.18.0
     # via pytest-cov
 execnet==2.1.2
     # via pytest-xdist
-grimp==3.18
+grimp==3.20
     # via import-linter
-hypothesis==6.170.14
+hypothesis==6.170.27
     # via -r requirements-dev.txt
-import-linter==2.15
+import-linter==2.17
     # via -r requirements-dev.txt
 iniconfig==2.3.1
     # via pytest
-markdown-it-py==4.2.0
+markdown-it-py==4.3.0
     # via rich
 mdurl==0.1.2
     # via markdown-it-py
 nodejs-wheel-binaries==24.19.0
     # via basedpyright
-packaging==26.3
+packaging==26.4
     # via pytest
 pluggy==1.7.0
     # via
@@ -39,7 +39,7 @@ pytest==9.2.0
     #   pytest-cov
     #   pytest-timeout
     #   pytest-xdist
-pytest-asyncio==1.4.1
+pytest-asyncio==1.5.0
     # via -r requirements-dev.txt
 pytest-cov==7.1.0
     # via -r requirements-dev.txt
@@ -54,6 +54,4 @@ ruff==0.15.22
 sortedcontainers==2.4.0
     # via hypothesis
 typing-extensions==4.16.0
-    # via
-    #   import-linter
-    #   pytest-asyncio
+    # via pytest-asyncio
