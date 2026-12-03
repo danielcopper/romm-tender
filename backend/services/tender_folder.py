@@ -164,8 +164,9 @@ class TenderFolderService:
         """Have every store forget what it recorded under *folder*, and answer the state as it now stands.
 
         No file is touched. Refuses ``invalid_value`` for a folder nothing is
-        recorded under. Holds the rules forgetting a download holds; never the
-        folder rule, which this is the way out of.
+        recorded under, and for Tender's folder while it can be reached. Holds
+        the rules forgetting a download holds; never the folder rule, which
+        this is the way out of.
         """
         text = _typed(folder)
         async with self._conflict_rules.hold("forget_tender_folder_records", update=True, migration=True, prune=True):
@@ -318,10 +319,18 @@ class TenderFolderService:
         return self._state_io()
 
     def _forget_io(self, text: str) -> dict[str, Any]:
-        if self._store.resolved(text) not in self._recorded():
+        target = self._store.resolved(text)
+        if target not in self._recorded():
             raise Refused("invalid_value", _nothing_recorded(text))
+        if self.records_refusal(text) is None:
+            raise Refused(
+                "invalid_value",
+                f"{text} is Tender's folder and can be reached, so nothing recorded under it is forgotten.",
+            )
         for records in self._records:
-            records.forget_records_under(text)
+            for folder in records.recorded_folders():
+                if self._store.resolved(folder) == target:
+                    records.forget_records_under(folder)
         self._log_debug(f"[folder] forgot what is recorded under {text}")
         return self._state_io()
 

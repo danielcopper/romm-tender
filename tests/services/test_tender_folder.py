@@ -792,6 +792,32 @@ class TestWhatIsRecordedElsewhere:
         assert refused.value.reason == "invalid_value"
         assert refused.value.message == "Tender has nothing recorded under /nowhere/Tender any more."
 
+    async def test_forgetting_reaches_a_store_that_recorded_the_folder_by_another_path(self, tmp_path):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD")
+        (sd / "Tender").mkdir()
+        link = tmp_path / "link"
+        link.symlink_to(sd)
+        rig.records.folders.add(str(link / "Tender"))
+
+        await rig.service.forget_tender_folder_records(str(sd / "Tender"))
+
+        assert rig.records.forgotten == [str(link / "Tender")]
+
+    async def test_forgetting_tenders_folder_while_it_can_be_reached_is_refused(self, tmp_path):
+        rig = _Rig(tmp_path, _Records(str(tmp_path / "home" / "Tender")))
+        (rig.home / "Tender").mkdir()
+
+        with pytest.raises(Refused) as refused:
+            await rig.service.forget_tender_folder_records(str(tmp_path / "home" / "Tender"))
+
+        assert refused.value.reason == "invalid_value"
+        assert refused.value.message == (
+            f"{tmp_path / 'home' / 'Tender'} is Tender's folder and can be reached, so nothing recorded under it is "
+            "forgotten."
+        )
+        assert rig.records.forgotten == []
+
     async def test_a_running_cleanup_refuses_forgetting(self, tmp_path):
         rig = _Rig(tmp_path, _Records(str(tmp_path / "home" / "Tender")), cleanup=True)
 
