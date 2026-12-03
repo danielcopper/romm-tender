@@ -84,19 +84,22 @@ class TestScanSourceViolations:
         assert len(findings) == 1
         assert "platform_system" in findings[0]
 
-    def test_an_installs_bound_asked_inside_uow_is_flagged(self):
+    @pytest.mark.parametrize(
+        ("holder", "seam"), [("self._install_bounds", "bounds"), ("self", "_bounds"), ("self", "_bound")]
+    )
+    def test_an_installs_bound_asked_inside_uow_is_flagged(self, holder: str, seam: str):
         # InstallBounds reads the games' platform folders in a UoW of its own.
         findings = check.scan_source(
             "class S:\n"
             "    def go(self, rom_id):\n"
             "        with self._uow_factory() as uow:\n"
             "            install = uow.rom_installs.get(rom_id)\n"
-            "            bounds = self._install_bounds.bounds([install])\n"
+            f"            bounds = {holder}.{seam}([install])\n"
             "        return bounds\n",
             "svc.py",
         )
         assert len(findings) == 1
-        assert "bounds" in findings[0]
+        assert seam in findings[0]
         assert "UoW-opening seam" in findings[0]
 
     def test_a_games_system_asked_inside_uow_is_flagged(self):
@@ -323,8 +326,6 @@ class TestIoSeamsViolations:
         ("holder", "wrapper"),
         [
             ("self", "_rom_folder"),
-            ("self", "_bound"),
-            ("self", "_bounds"),
             ("self", "_resolve_target"),
             ("self", "_platform_dir"),
             ("self", "_saves_root"),

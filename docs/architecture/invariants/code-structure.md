@@ -57,13 +57,13 @@ reads and binds, and the other areas: [the register's index](index.md).
   entry names as having no verb change the stored aggregate without its invariants being asked at all, which is why each
   is named, with what sanctions it where something does. Detail: [Database Design](../database-design.md) → AST
   field-assignment check
-- **No UoW-opening seam (ActiveCoreResolver, PlatformSystems, InstallBoundReader.bounds, uow_factory) is called while a
-  UoW is open on the same path** — check — `scripts/check_uow_seam_nesting.py`, first seam family (the first of the
-  **two** rules that script carries, over one shared matcher; the file-I/O rule below is a different hazard with its own
-  seam list and its own failure message, and neither entry is evidence about the other). A seam reached as a bound
-  method, through a helper, a local alias or a nested `def`/`lambda`, inside a UoW opened through a factory attribute
-  not ending in `uow_factory`, a `__call__`-only seam, and a seam whose implementation later grows a UoW open slip past
-  it
+- **No UoW-opening seam (ActiveCoreResolver, PlatformSystems, InstallBoundReader.bounds with RomRemovalService's
+  wrappers `_bound` and `_bounds`, uow_factory) is called while a UoW is open on the same path** — check —
+  `scripts/check_uow_seam_nesting.py`, first seam family (the first of the **two** rules that script carries, over one
+  shared matcher; the file-I/O rule below is a different hazard with its own seam list and its own failure message, and
+  neither entry is evidence about the other). A seam reached as a bound method, through a helper, a local alias or a
+  nested `def`/`lambda`, inside a UoW opened through a factory attribute not ending in `uow_factory`, a `__call__`-only
+  seam, and a seam whose implementation later grows a UoW open slip past it
 - **No file-I/O seam is called while a UoW is open — a Unit of Work wraps database reads and writes, never file or
   server I/O** — check — (GLOSSARY.md → Unit of Work, ADR-0006). `scripts/check_uow_seam_nesting.py`, second seam family
   (`IO_SEAM_METHODS`). The list is **the seams this checker can see and has been told about, never an inventory of the
@@ -103,14 +103,14 @@ reads and binds, and the other areas: [the register's index](index.md).
   checks cost, not what it checks them against) — and every `RetroDeckFolders` question: `download_folder`, `rom_root`,
   `rom_folders`, `bios_folder`, `saves_root` and `move_roots`, each a fresh reading of the emulator sources and a
   question to the resolver, which reads RetroDECK's settings file and ES-DE's, and a `realpath` of the answer — together
-  with the services' own wrappers around them (`_rom_folder`, `_bound`, `_bounds`, `_resolve_target`, `_platform_dir`,
-  `_saves_root`), which are what the services call; `InstallBoundReader.refusal` (whether the Tender folder an install
-  lies under can be reached: a `realpath`, a mount check and the folder's existence and write access); the save backup's
-  two moves, `SaveBackup.back_up_save_file` (a creation and a listing of `.romm-backup`, a rename, and the removal of
-  copies past its retention) and `.back_up_claimed_save_file` (a creation and a listing of that folder, and a rename),
-  with `_back_up_save`, the adoption renamer's binding of the first; the save backup's check of that folder before a
-  first move, `SaveBackup.prepare_save_backup_folder` (a creation and a listing of that folder); and every save-transfer
-  step (`fetch_server_copy`, `hash_server_copy`, `download_save_file`, `upload_save_file`, `acknowledge_server_head`,
+  with the services' own wrappers around them (`_rom_folder`, `_resolve_target`, `_platform_dir`, `_saves_root`), which
+  are what the services call; `InstallBoundReader.refusal` (whether the Tender folder an install lies under can be
+  reached: a `realpath`, a mount check and the folder's existence and write access); the save backup's two moves,
+  `SaveBackup.back_up_save_file` (a creation and a listing of `.romm-backup`, a rename, and the removal of copies past
+  its retention) and `.back_up_claimed_save_file` (a creation and a listing of that folder, and a rename), with
+  `_back_up_save`, the adoption renamer's binding of the first; the save backup's check of that folder before a first
+  move, `SaveBackup.prepare_save_backup_folder` (a creation and a listing of that folder); and every save-transfer step
+  (`fetch_server_copy`, `hash_server_copy`, `download_save_file`, `upload_save_file`, `acknowledge_server_head`,
   `adopt_server_head`, `record_server_head`: a RomM request, a temporary file, or a measure of the local file). The
   firmware timing is the only entry a cost was measured for; every other one is listed from reading its implementation.
   One other real I/O seam was weighed and kept out — the reason is in the script's docstring, and it is not an
