@@ -6,7 +6,7 @@ from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
 from domain.prune import recovery_bundle_id
-from domain.retrodeck_folders import EveryFolderRefused, refused_for_all
+from domain.retrodeck_folders import EveryFolderRefused
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -221,13 +221,12 @@ class RecoveryCoordinator:
                 install for item in wanted if (install := uow.rom_installs.get(int(item["rom_id"]))) is not None
             ]
         bounds = self._install_bounds.bounds(recorded)
-        whole = refused_for_all(bounds)
-        if isinstance(whole, EveryFolderRefused):
-            raise whole
+        if isinstance(bounds.whole, EveryFolderRefused):
+            raise bounds.whole
         artifacts: list[RecoveryArtifact] = []
         for install in wanted:
             source = install.get("rom_dir") or install.get("file_path")
-            folder = bounds.get(int(install["rom_id"]))
+            folder = bounds.by_rom_id.get(int(install["rom_id"]))
             # Without its bound, the removal of this content is refused too, so
             # the bundle has nothing of it to hold.
             if isinstance(source, str) and source and isinstance(folder, str):

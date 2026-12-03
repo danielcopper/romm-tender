@@ -1,8 +1,15 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from domain._aggregate import cosmic_aggregate
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from domain.retrodeck_folders import FolderRefused
 
 LIBRARY_FOLDER = "roms"
 
@@ -64,3 +71,15 @@ class RomInstall:
     def relocate(self, new_rom_dir: str | None, new_file_path: str) -> None:
         self.rom_dir = new_rom_dir
         self.file_path = new_file_path
+
+
+@dataclass(frozen=True, slots=True)
+class RemovalBounds[R: Exception]:
+    """The folder a removal of each install stays inside, by ``rom_id``, or the refusal that stands in for it.
+
+    ``whole`` is RetroDECK's refusal where it answered for every system at
+    once and every install asked about lies in its folder, else ``None``.
+    """
+
+    by_rom_id: Mapping[int, str | R]
+    whole: FolderRefused | None

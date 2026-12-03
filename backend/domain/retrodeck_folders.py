@@ -21,13 +21,10 @@ Pure compute — no I/O, no state mutation.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from domain.emulator_sources import RETRODECK
 from domain.refusal import DomainRefused
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 # The reasons a folder is refused with.
 RETRODECK_NOT_INSTALLED = "retrodeck_not_installed"
@@ -146,19 +143,6 @@ def system_unanswered_refusal() -> FolderRefused:
 def folder_of(folders: dict[str, str | FolderRefused] | FolderRefused, system: str) -> str | FolderRefused:
     """*system*'s folder out of an answer about several systems' folders, or the refusal that stands for it."""
     return folders if isinstance(folders, FolderRefused) else folders[system]
-
-
-def refused_for_all(bounds: Mapping[int, object]) -> FolderRefused | None:
-    """The one refusal of RetroDECK's that stands in for every bound of *bounds*, so none of them can be had.
-
-    ``None`` where any bound is a folder, any other refusal stands in for one,
-    or *bounds* is empty. One refusal is one object: a whole answer handed to
-    each install, or one system's handed to each of its installs.
-    """
-    first = next(iter(bounds.values()), None)
-    if not isinstance(first, FolderRefused):
-        return None
-    return first if all(bound is first for bound in bounds.values()) else None
 
 
 def finding_refusal(code: str, data: dict[str, Any]) -> FindingRefused:

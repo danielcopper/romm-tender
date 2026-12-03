@@ -28,7 +28,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from adapters.recovery_bundle import RecoveryBundleAdapter
 from adapters.rom_files import RomFileAdapter
 from domain.prune import BundleReadmeContext
-from domain.retrodeck_folders import FolderRefused, uninstall_not_installed
+from domain.retrodeck_folders import FolderRefused, no_rom_folder, no_rom_root, uninstall_not_installed
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from lib.errors import NotInstalled, Refused
@@ -1865,13 +1865,21 @@ class _Library:
     """A Tender folder and a RetroDECK ROM folder on real disk, with a removal service over both."""
 
     def __init__(
-        self, tmp_path, logger, *, unreachable: bool = False, retrodeck_refusal: FolderRefused | None = None, loop=None
+        self,
+        tmp_path,
+        logger,
+        *,
+        unreachable: bool = False,
+        retrodeck_refusal: FolderRefused | None = None,
+        system_refusals: dict[str, FolderRefused] | None = None,
+        loop=None,
     ) -> None:
         self.tender = tmp_path / "Tender"
         self.platform = self.tender / "roms" / "snes"
         self.platform.mkdir(parents=True)
         self.retrodeck = tmp_path / "retrodeck" / "roms"
         (self.retrodeck / "n64").mkdir(parents=True)
+        (self.retrodeck / "gba").mkdir(parents=True)
         self.uow = FakeUnitOfWork()
         self.queue_cleanup = FakeDownloadQueueCleanup()
         self.service = RomRemovalService(
@@ -1883,7 +1891,9 @@ class _Library:
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
                 install_bounds=_make_install_bounds(
-                    FakeRetroDeckFolders(roms=str(self.retrodeck), refusal=retrodeck_refusal),
+                    FakeRetroDeckFolders(
+                        roms=str(self.retrodeck), refusal=retrodeck_refusal, system_refusals=system_refusals
+                    ),
                     FakeUnitOfWorkFactory(self.uow),
                     unreachable={str(self.tender): _UNREACHABLE} if unreachable else None,
                 ),
@@ -1902,6 +1912,7 @@ class _Library:
         platform_folder: str | None = "snes",
         in_library: bool = True,
         folder: str | None = None,
+        system: str = "n64",
     ) -> None:
         rom = Rom(
             rom_id=rom_id,
@@ -1917,7 +1928,7 @@ class _Library:
             file_path=str(file_path),
             rom_dir=None if rom_dir is None else str(rom_dir),
             platform_slug="snes",
-            system="n64" if not in_library else "snes",
+            system=system if not in_library else "snes",
             installed_at="2025-01-01T00:00:00",
             origin=InstallOrigin.DOWNLOADED,
             folder=(folder or str(self.tender)) if in_library else None,
@@ -2132,3 +2143,40 @@ class TestWhileRetroDecksFoldersAreRefused:
         assert refused.value.reason == "retrodeck_not_installed"
         assert library.uow.rom_installs.get(2) is not None
         assert library.uow.rom_installs.get(3) is not None
+
+    async def test_a_bulk_uninstall_reports_each_system_refused_on_its_own_for_its_installs(self, tmp_path, logger):
+        refusals = {"n64": no_rom_folder("n64"), "gba": no_rom_folder("gba")}
+        library = _Library(tmp_path, logger, system_refusals=refusals)
+        roms = {2: library.retrodeck / "n64" / "Game 2.z64", 3: library.retrodeck / "gba" / "Game 3.gba"}
+        for rom_id, rom in roms.items():
+            rom.write_bytes(b"rom")
+            library.seed(rom_id, rom, in_library=False, system=rom.parent.name)
+
+        result = await library.service.uninstall_all_roms()
+
+        assert isinstance(result, UninstallIncomplete)
+        assert result.removed_count == 0
+        assert result.errors == [
+            {"rom_id": "2", "error": refusals["n64"].message},
+            {"rom_id": "3", "error": refusals["gba"].message},
+        ]
+        for rom_id, rom in roms.items():
+            assert rom.read_bytes() == b"rom"
+            assert library.uow.rom_installs.get(rom_id) is not None
+
+    async def test_a_bulk_uninstall_of_one_system_refused_on_its_own_reports_each_install(self, tmp_path, logger):
+        refused = no_rom_root()
+        library = _Library(tmp_path, logger, system_refusals={"n64": refused})
+        roms = {rom_id: library.retrodeck / "n64" / f"Game {rom_id}.z64" for rom_id in (2, 3)}
+        for rom_id, rom in roms.items():
+            rom.write_bytes(b"rom")
+            library.seed(rom_id, rom, in_library=False)
+
+        result = await library.service.uninstall_all_roms()
+
+        assert isinstance(result, UninstallIncomplete)
+        assert result.removed_count == 0
+        assert result.errors == [{"rom_id": "2", "error": refused.message}, {"rom_id": "3", "error": refused.message}]
+        for rom_id, rom in roms.items():
+            assert rom.read_bytes() == b"rom"
+            assert library.uow.rom_installs.get(rom_id) is not None

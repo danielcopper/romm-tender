@@ -284,7 +284,7 @@ class GroupPlanner:
         removal answers for its own bound, as it always has.
         """
         bounds = self._install_bounds.bounds(self._registry.library_installs(delete_ids))
-        return next((bound for bound in bounds.values() if not isinstance(bound, str)), None)
+        return next((bound for bound in bounds.by_rom_id.values() if not isinstance(bound, str)), None)
 
     def _nothing_to_do(self, rows: list[Rom], uncertain_ids: set[int], *, spared_bound: bool) -> dict[str, Any]:
         """Say why a group with nothing selected has nothing selected.

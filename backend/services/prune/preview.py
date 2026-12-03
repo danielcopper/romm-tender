@@ -11,6 +11,8 @@ from lib.url_host import romm_namespace
 from services.prune._models import PrunePreview
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from domain.refusal import DomainRefused
     from domain.rom import Rom
     from domain.rom_install import RomInstall
@@ -96,7 +98,7 @@ class PreviewBuilder:
         self._settings = config.settings
 
     def _installed_size(
-        self, install: RomInstall | None, bounds: dict[int, str | Refused | DomainRefused]
+        self, install: RomInstall | None, bounds: Mapping[int, str | Refused | DomainRefused]
     ) -> tuple[int | None, str | None]:
         """Measured bytes of a row's installed content, or why they could not be read.
 
@@ -146,7 +148,7 @@ class PreviewBuilder:
             bound_count = sum(row.shortcut_app_id is not None for row in group)
             for row in group:
                 install = installs.get(row.rom_id)
-                size, warning = self._installed_size(install, bounds)
+                size, warning = self._installed_size(install, bounds.by_rom_id)
                 entries.append(
                     _preview_entry(
                         row,
