@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.sibling_supersede import SiblingSupersede, supersede_siblings
 
 _APP_ID = 700
@@ -29,6 +29,7 @@ def _install(rom_id: int, file_path: str, rom_dir: str | None = None) -> RomInst
         platform_slug="gba",
         system="gba",
         installed_at="2026-01-01T00:00:00",
+        origin=InstallOrigin.DOWNLOADED,
     )
 
 

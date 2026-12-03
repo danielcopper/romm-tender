@@ -20,7 +20,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from domain.game_files import download_size_bytes
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,23 +51,14 @@ class RomInstallRecorder:
         file_path: str,
         rom_dir: str | None,
         system: str,
+        origin: InstallOrigin,
         cleanup: Callable[[], None],
     ) -> tuple[str | None, str | None]:
-        """Build the ``RomInstall`` aggregate and persist it in a short write UoW.
+        """Upsert the install alone in a short write UoW (ADR-0006).
 
-        The filesystem work (rename, extraction, launch-file detection) has
-        already run outside any transaction; only the upsert is wrapped here
-        (ADR-0006). ``rom_dir`` is the game's own directory where it lands in a
-        folder of its own, or ``None`` for a game RomM holds as one file, kept
-        as it arrived (which owns no folder). If the RomM
-        data fails the aggregate's invariant (non-positive ``rom_id``), nothing
-        is persisted, *cleanup* removes the just-placed artifact, and a failure
-        message is returned. The row records the size of the files a download of
-        the game fetches (``download_size_bytes``; an adoption records the same
-        figure).
-
-        Returns ``(file_path, None)`` on success or ``(None, error)`` when the
-        invariant rejects the data.
+        Called after the filesystem work, outside any transaction. If the
+        aggregate rejects the RomM data (non-positive ``rom_id``), nothing is
+        persisted, *cleanup* runs and the error message is returned.
         """
         try:
             install = RomInstall.mark_installed(
@@ -77,6 +68,7 @@ class RomInstallRecorder:
                 platform_slug=rom_detail.get("platform_slug", ""),
                 system=system,
                 installed_at=self._clock.now().isoformat(),
+                origin=origin,
                 fetched_size_bytes=_stated(download_size_bytes(rom_detail)),
             )
         except ValueError as e:

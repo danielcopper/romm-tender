@@ -90,7 +90,7 @@ def _page(items):
 def _seed_install(library, rom_id, *, file_path, platform_slug="n64"):
     """Insert a ``RomInstall`` record (with its FK-parent ``Rom``) into the shared UoW."""
     from domain.rom import Rom
-    from domain.rom_install import RomInstall
+    from domain.rom_install import InstallOrigin, RomInstall
 
     with library.uow:
         library.uow.roms.save(
@@ -112,6 +112,7 @@ def _seed_install(library, rom_id, *, file_path, platform_slug="n64"):
                 platform_slug=platform_slug,
                 system=platform_slug,
                 installed_at="2025-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 

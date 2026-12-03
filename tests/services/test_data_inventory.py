@@ -6,7 +6,7 @@ from fakes.running_loop import running_loop
 from fakes.uow_open_probe import record_uow_open
 
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from models.prune import RecoveryBundleInventory
 from services.data_inventory import DataInventoryService, DataInventoryServiceConfig
 
@@ -32,11 +32,7 @@ class FakeRecoveryInventory:
 
 
 def _seed_rom(uow, rom_id, *, fetched_size_bytes, installed):
-    """Put one ROM in the registry, optionally with an install record beside it.
-
-    The install records *fetched_size_bytes*; the ROM carries RomM's size of the
-    whole game, ten times that, which the overview does not read.
-    """
+    """Put one ROM in the registry, optionally with an install record beside it."""
     with uow:
         uow.roms.save(
             Rom.synced(
@@ -46,7 +42,6 @@ def _seed_rom(uow, rom_id, *, fetched_size_bytes, installed):
                 fs_name=f"game{rom_id}.z64",
                 shortcut_app_id=1000 + rom_id,
                 synced_at="2025-01-01T00:00:00",
-                fs_size_bytes=None if fetched_size_bytes is None else fetched_size_bytes * 10,
             )
         )
         if installed:
@@ -59,6 +54,7 @@ def _seed_rom(uow, rom_id, *, fetched_size_bytes, installed):
                     system="n64",
                     installed_at="2025-01-01T00:00:00",
                     fetched_size_bytes=fetched_size_bytes,
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 

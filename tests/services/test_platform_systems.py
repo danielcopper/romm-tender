@@ -23,7 +23,7 @@ from domain.platform_system import (
     decode_platform_ids,
     encode_platform_ids,
 )
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from lib.errors import RommAuthError, RommConnectionError, classify_error
 from services.platform_systems import PlatformSystemService, PlatformSystemServiceConfig
 
@@ -337,6 +337,7 @@ class TestAnInstalledGame:
             platform_slug="snes",
             system="sfc",
             installed_at="2026-01-01T00:00:00+00:00",
+            origin=InstallOrigin.DOWNLOADED,
         )
 
         platform = service.rom_system(PlatformKeys("snes", "snes"), install)

@@ -42,7 +42,7 @@ from domain.retrodeck_folders import FolderRefused, no_rom_root
 from domain.rom import Rom
 from domain.rom_adoption import TargetOccupied
 from domain.rom_candidates import CANDIDATE_LIMIT, AdoptionCandidates, CandidateVanished, UnusableNamesake
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.save_answer import build_save_answer, unestablished_answer
 from domain.savestate_location import NoSavestates, SavestateLocation
 from lib.errors import Refused, RommAuthError, RommConnectionError, classify_error
@@ -270,6 +270,7 @@ class Harness:
                     platform_slug="snes",
                     system="snes",
                     installed_at="2026-01-01T00:00:00+00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 
@@ -524,6 +525,7 @@ class TestAdopt:
         assert install.file_path == "/roms/snes/Game.sfc"
         assert install.rom_dir is None
         assert install.system == "snes"
+        assert (install.origin, install.folder) == (InstallOrigin.RECOGNISED, None)
 
     async def test_the_folder_is_asked_with_the_pair_the_platform_named_and_the_record_keeps_its_key(self, h):
         """#2217 D16: a later question names the system as the answer named it; the install record keeps its key."""

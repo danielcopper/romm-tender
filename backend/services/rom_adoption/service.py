@@ -54,6 +54,7 @@ from domain.rom_files import (
     resolve_local_file_name,
     synthetic_rom_name,
 )
+from domain.rom_install import InstallOrigin
 from domain.served_shape import fetches_one_zip, replace_covers, served_shapes, unpacked_manifest
 from lib.background_tasks import BackgroundTasks
 from lib.errors import Refused, RommApiError, classify_error, romm_error_log_level
@@ -536,9 +537,9 @@ class RomAdoptionService:
         path — the case the occupied-target dialog opens on — and names an entry
         elsewhere in the platform directory when the user picked one the search
         offered. A candidate is **renamed into place**, saves and savestates with
-        it, so an adopted install is what ADR-0028 says it is: indistinguishable
-        from a downloaded one. *collision_choice* answers the second dialog, and
-        is empty until that dialog has been shown.
+        it, so an adopted install is named as a downloaded one would be
+        (ADR-0028). *collision_choice* answers the second dialog, and is empty
+        until that dialog has been shown.
 
         Nothing is downloaded or generated. Every path is re-validated
         immediately before it is used, so content that vanished between the
@@ -679,6 +680,7 @@ class RomAdoptionService:
             file_path=file_path,
             rom_dir=rom_dir,
             system=target.system,
+            origin=InstallOrigin.RECOGNISED,
             cleanup=lambda: None,
         )
         if error is not None or recorded is None:

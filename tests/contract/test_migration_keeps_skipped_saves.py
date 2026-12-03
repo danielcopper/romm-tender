@@ -18,7 +18,7 @@ from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 
 from domain.answered_save_directory import AnsweredSaveDirectory
 from domain.rom import Rom
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.save_answer import SaveAnswer, SaveComponent
 
 if TYPE_CHECKING:
@@ -95,6 +95,7 @@ async def test_a_save_kept_by_skip_is_neither_replaced_nor_backed_up(harness):
                 platform_slug="gba",
                 system="gba",
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
         uow.answered_save_directories.save(AnsweredSaveDirectory.record(rom_id=_ROM, directory=old_saves))
@@ -146,6 +147,7 @@ async def test_a_status_read_during_a_running_migration_moves_nothing(harness):
                 platform_slug="gba",
                 system="gba",
                 installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
         uow.answered_save_directories.save(AnsweredSaveDirectory.record(rom_id=_ROM, directory=old_saves))

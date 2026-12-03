@@ -36,7 +36,7 @@ from domain.rom import Rom
 from domain.rom_adoption import TargetOccupied
 from domain.rom_file import NoFileOnRomm
 from domain.rom_files import TMP_EXT, ZIP_TMP_EXT
-from domain.rom_install import RomInstall
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.version_metadata import VersionMetadata
 from lib.errors import NotInstalled, Refused, RommNotFoundError
 from lib.prune_conflicts import PruneConflicts
@@ -93,6 +93,7 @@ def _seed_install(
                 platform_slug=system,
                 system=system,
                 installed_at="2026-01-01T00:00:00+00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
 
@@ -133,6 +134,7 @@ def _seed_group_member(
                     platform_slug=system,
                     system=system,
                     installed_at="2026-01-01T00:00:00+00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 
@@ -777,6 +779,7 @@ class TestGetInstalledRom:
                 platform_slug="n64",
                 system="n64",
                 installed_at="2026-01-01T00:00:00+00:00",
+                origin=InstallOrigin.DOWNLOADED,
             )
         )
         result = downloads.service.get_installed_rom(42)
@@ -813,6 +816,7 @@ class TestRomInstallForeignKey:
                     platform_slug="n64",
                     system="n64",
                     installed_at="2026-01-01T00:00:00+00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
         assert uow.committed is False
@@ -1029,6 +1033,7 @@ class TestOccupiedTargetPreFlight:
                     platform_slug="n64",
                     system="n64",
                     installed_at="2026-01-01T00:00:00+00:00",
+                    origin=InstallOrigin.DOWNLOADED,
                 )
             )
 
@@ -1804,6 +1809,7 @@ class TestDoDownloadSingleFile:
         assert installed.system == "n64"
         assert installed.platform_slug == "n64"
         assert installed.installed_at
+        assert (installed.origin, installed.folder) == (InstallOrigin.DOWNLOADED, None)
         # download_complete event emitted
         emit_calls = [c for c in emit.call_args_list if c[0][0] == "download_complete"]
         assert len(emit_calls) == 1
@@ -1991,6 +1997,7 @@ class TestASystemFolderLinkedToAnotherDrive:
         installed = downloads.uow.rom_installs.get(55)
         assert installed is not None
         assert installed.rom_dir == str(drive / "FF7.m3u")
+        assert (installed.origin, installed.folder) == (InstallOrigin.DOWNLOADED, None)
         assert (drive / "FF7.m3u" / "disc1.cue").exists()
         result = await downloads.removal.remove_rom(55)
 
@@ -5829,6 +5836,7 @@ class TestDoDownloadCancelReconcile:
                         platform_slug="psx",
                         system=system,
                         installed_at="2026-01-01T00:00:00+00:00",
+                        origin=InstallOrigin.DOWNLOADED,
                     )
                 )
             return (launch_file, None)
