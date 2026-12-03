@@ -92,7 +92,6 @@ if TYPE_CHECKING:
     from services.library import LibraryService
     from services.protocols import (
         ForgetDownloadsUnderFn,
-        InstalledRomRemoverFn,
         ListingKeeper,
         RendererAboveCeilingFn,
         SaveDirectoriesRecorderFn,
@@ -307,8 +306,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         )
     )
 
-    # Tender's folder forgets the downloads under a folder through RomRemovalService,
-    # whose install bounds ask Tender's folder — bound once both exist.
     forget_downloads_binding: LateBinding[ForgetDownloadsUnderFn] = LateBinding("forget_downloads")
     install_records = InstallRecords(
         config=InstallRecordsConfig(
@@ -348,12 +345,9 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # Accessing ``.get()`` before ``.set()`` raises RuntimeError instead of
     # the NameError a bare forward-ref lambda would produce.
     pending_sync_binding: LateBinding[dict[int, dict[str, Any]]] = LateBinding("pending_sync")
-    # DownloadService needs RomRemovalService.remove_rom_unchecked for the sibling
-    # supersede and is built before it. Bind the remover after both services exist.
-    rom_remover_binding: LateBinding[InstalledRomRemoverFn] = LateBinding("rom_remover")
     # RomAdoptionService needs DownloadService's sibling supersede (#1298), but
-    # DownloadService needs the adoption service's occupancy gate — the same
-    # shape of cycle, bound after both exist.
+    # DownloadService needs the adoption service's occupancy gate — a construction
+    # cycle, bound after both exist.
     sibling_supersede_binding: LateBinding[SiblingSupersedeFn] = LateBinding("sibling_supersede")
     # MigrationService re-records the save directories once a home migration has
     # moved the files, but SaveService is built after it (it takes the migration
@@ -626,6 +620,20 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             logger=cfg.runtime.logger,
         ),
     )
+    rom_removal_service = RomRemovalService(
+        config=RomRemovalServiceConfig(
+            logger=cfg.runtime.logger,
+            loop=cfg.runtime.loop,
+            clock=cfg.runtime.clock,
+            emit=cfg.runtime.emit,
+            rom_file_store=cfg.adapters.rom_file_store,
+            install_bounds=install_bounds,
+            download_queue_cleanup=download_queue,
+            uow_factory=cfg.callbacks.uow_factory,
+            conflict_rules=conflict_rules,
+        ),
+    )
+    forget_downloads_binding.set(lambda: rom_removal_service.forget_downloads_under)
     download_unpacker = DownloadUnpacker(
         config=DownloadUnpackerConfig(
             download_file_store=cfg.adapters.download_file_store,
@@ -661,7 +669,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             retrodeck_folders=cfg.callbacks.retrodeck_folders,
             target_gate=rom_adoption_service.check_download_target,
             uow_factory=cfg.callbacks.uow_factory,
-            rom_remover=rom_remover_binding.get,
+            rom_remover=rom_removal_service.remove_rom_unchecked,
             conflict_rules=conflict_rules,
         ),
     )
@@ -675,21 +683,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
-    rom_removal_service = RomRemovalService(
-        config=RomRemovalServiceConfig(
-            logger=cfg.runtime.logger,
-            loop=cfg.runtime.loop,
-            clock=cfg.runtime.clock,
-            emit=cfg.runtime.emit,
-            rom_file_store=cfg.adapters.rom_file_store,
-            install_bounds=install_bounds,
-            download_queue_cleanup=download_queue,
-            uow_factory=cfg.callbacks.uow_factory,
-            conflict_rules=conflict_rules,
-        ),
-    )
-    rom_remover_binding.set(lambda: rom_removal_service.remove_rom_unchecked)
-    forget_downloads_binding.set(lambda: rom_removal_service.forget_downloads_under)
     sibling_supersede_binding.set(lambda: download_service.supersede_sibling_installs)
 
     firmware_service = FirmwareService(

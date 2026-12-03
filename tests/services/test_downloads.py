@@ -348,26 +348,6 @@ async def make_downloads(emit, logger) -> MakeDownloads:
                 logger=logger,
             ),
         )
-        service = DownloadService(
-            config=DownloadServiceConfig(
-                state=state,
-                queue=queue,
-                transfer=transfer,
-                unpacker=unpacker,
-                romm_api=romm_api,
-                download_file_store=download_store,
-                platform_systems=shared_platform_systems if platform_systems is None else platform_systems,
-                loop=download_loop,
-                logger=logger,
-                retrodeck_folders=download_folders,
-                target_gate=adoption.check_download_target if target_gate is None else target_gate,
-                uow_factory=FakeUnitOfWorkFactory(uow),
-                # Late-bound remover for the #1298 sibling supersede — resolved at call
-                # time, by which point the removal service is constructed below.
-                rom_remover=(lambda: harness.removal.remove_rom_unchecked) if rom_remover is None else rom_remover,
-                conflict_rules=conflict_rules,
-            ),
-        )
         removal = RomRemovalService(
             config=RomRemovalServiceConfig(
                 logger=logger,
@@ -385,6 +365,24 @@ async def make_downloads(emit, logger) -> MakeDownloads:
                 download_queue_cleanup=queue,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),
+            ),
+        )
+        service = DownloadService(
+            config=DownloadServiceConfig(
+                state=state,
+                queue=queue,
+                transfer=transfer,
+                unpacker=unpacker,
+                romm_api=romm_api,
+                download_file_store=download_store,
+                platform_systems=shared_platform_systems if platform_systems is None else platform_systems,
+                loop=download_loop,
+                logger=logger,
+                retrodeck_folders=download_folders,
+                target_gate=adoption.check_download_target if target_gate is None else target_gate,
+                uow_factory=FakeUnitOfWorkFactory(uow),
+                rom_remover=removal.remove_rom_unchecked if rom_remover is None else rom_remover,
+                conflict_rules=conflict_rules,
             ),
         )
         harness = DownloadsHarness(
@@ -6797,10 +6795,10 @@ class TestSiblingSupersedeRemoval:
     async def test_removes_superseded_sibling(self, make_downloads):
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: remover)
+        remover = AsyncMock(return_value={"success": True, "message": "ROM removed"})
+        downloads = make_downloads(rom_remover=remover)
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
-        remover = AsyncMock(return_value={"success": True, "message": "ROM removed"})
 
         await downloads.service.supersede_sibling_installs(1)
 
@@ -6810,11 +6808,11 @@ class TestSiblingSupersedeRemoval:
     async def test_a_sibling_already_uninstalled_is_skipped_not_an_abort(self, make_downloads):
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: remover)
-        _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
-        _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
         # A concurrent removal already cleaned it — not_installed is a no-op, not an abort.
         remover = AsyncMock(side_effect=NotInstalled("ROM not installed"))
+        downloads = make_downloads(rom_remover=remover)
+        _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
+        _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
 
         await downloads.service.supersede_sibling_installs(1)
 
@@ -6824,10 +6822,10 @@ class TestSiblingSupersedeRemoval:
     async def test_a_removal_refusal_propagates(self, make_downloads):
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(side_effect=boom))
+        boom = Refused("uninstall_failed", "boom")
+        downloads = make_downloads(rom_remover=AsyncMock(side_effect=boom))
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
-        boom = Refused("uninstall_failed", "boom")
 
         coro = downloads.service.supersede_sibling_installs(1)
         with pytest.raises(Refused) as refused:
@@ -6853,22 +6851,22 @@ class TestSiblingSupersedeRemoval:
     @pytest.mark.asyncio
     async def test_clean_group_no_remover_call(self, make_downloads):
 
-        # Solo ROM (no group) — the remover provider is never even resolved.
-        provider = MagicMock(side_effect=AssertionError("remover must not be resolved when nothing is superseded"))
-        downloads = make_downloads(rom_remover=provider)
+        # Solo ROM (no group) — the remover is never called.
+        remover = MagicMock(side_effect=AssertionError("remover must not be called when nothing is superseded"))
+        downloads = make_downloads(rom_remover=remover)
         _seed_group_member(downloads.uow, 1, group_key=None, app_id=42, installed=False)
 
         await downloads.service.supersede_sibling_installs(1)
-        provider.assert_not_called()
+        remover.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_start_download_removes_sibling_then_proceeds(self, make_downloads):
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: remover, loop=MagicMock())
+        remover = AsyncMock(return_value={"success": True, "message": "ROM removed"})
+        downloads = make_downloads(rom_remover=remover, loop=MagicMock())
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
-        remover = AsyncMock(return_value={"success": True, "message": "ROM removed"})
         started = _stage_download_prologue(downloads)
 
         result = await downloads.service.start_download(1)
@@ -6881,10 +6879,10 @@ class TestSiblingSupersedeRemoval:
     async def test_start_download_aborts_without_starting_when_removal_fails(self, make_downloads):
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(side_effect=boom), loop=MagicMock())
+        boom = Refused("uninstall_failed", "boom")
+        downloads = make_downloads(rom_remover=AsyncMock(side_effect=boom), loop=MagicMock())
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
-        boom = Refused("uninstall_failed", "boom")
         started = _stage_download_prologue(downloads)
 
         coro = downloads.service.start_download(1)
@@ -6899,10 +6897,6 @@ class TestSiblingSupersedeRemoval:
         # B1: the in-progress slot is claimed BEFORE the supersede await, so a
         # second start_download racing in while the first is suspended inside the
         # removal await is rejected with the existing already-downloading shape.
-        downloads = make_downloads(rom_remover=lambda: _blocking_remove, loop=MagicMock())
-        _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
-        _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
-
         entered = asyncio.Event()
         release = asyncio.Event()
 
@@ -6910,6 +6904,10 @@ class TestSiblingSupersedeRemoval:
             entered.set()
             await release.wait()
             return {"success": True, "message": "ROM removed"}
+
+        downloads = make_downloads(rom_remover=_blocking_remove, loop=MagicMock())
+        _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
+        _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
 
         _stage_download_prologue(downloads)
 
@@ -6930,7 +6928,7 @@ class TestSiblingSupersedeRemoval:
         # claim so the ROM isn't stuck "already downloading" until the backend restarts.
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(side_effect=RuntimeError("kaboom")))
+        downloads = make_downloads(rom_remover=AsyncMock(side_effect=RuntimeError("kaboom")))
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
 
@@ -6944,7 +6942,7 @@ class TestSiblingSupersedeRemoval:
         from unittest.mock import AsyncMock
 
         downloads = make_downloads(
-            rom_remover=lambda: AsyncMock(side_effect=Refused("uninstall_failed", "boom")), loop=MagicMock()
+            rom_remover=AsyncMock(side_effect=Refused("uninstall_failed", "boom")), loop=MagicMock()
         )
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
@@ -6961,7 +6959,7 @@ class TestSiblingSupersedeRemoval:
         # too, so a resume can't re-create the version we just removed.
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(return_value={"success": True, "message": "removed"}))
+        downloads = make_downloads(rom_remover=AsyncMock(return_value={"success": True, "message": "removed"}))
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
         downloads.queue.enqueue(2, {"rom_id": 2, "status": "paused"})
@@ -6974,7 +6972,7 @@ class TestSiblingSupersedeRemoval:
         # Only a PAUSED sibling row is evicted; a terminal/live row is untouched.
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(return_value={"success": True, "message": "removed"}))
+        downloads = make_downloads(rom_remover=AsyncMock(return_value={"success": True, "message": "removed"}))
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
         downloads.queue.enqueue(2, {"rom_id": 2, "status": "completed"})
@@ -6987,7 +6985,7 @@ class TestSiblingSupersedeRemoval:
         # S7: a successful supersede logs both the sibling id and the group's rom id.
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(return_value={"success": True, "message": "removed"}))
+        downloads = make_downloads(rom_remover=AsyncMock(return_value={"success": True, "message": "removed"}))
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
 
@@ -7000,9 +6998,7 @@ class TestSiblingSupersedeRemoval:
         # S7: a failed supersede logs at ERROR with both rom ids and the failure message.
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(
-            rom_remover=lambda: AsyncMock(side_effect=Refused("uninstall_failed", "delete blew up"))
-        )
+        downloads = make_downloads(rom_remover=AsyncMock(side_effect=Refused("uninstall_failed", "delete blew up")))
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
 
@@ -7019,10 +7015,10 @@ class TestSiblingSupersedeRemoval:
 
     @pytest.mark.asyncio
     async def test_supersede_logs_a_folder_refusal_as_it_logs_a_refusal(self, make_downloads, caplog):
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(side_effect=refusal))
+        refusal = FolderRefused("no_rom_root", "RetroDECK names no ROM folder.")
+        downloads = make_downloads(rom_remover=AsyncMock(side_effect=refusal))
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
-        refusal = FolderRefused("no_rom_root", "RetroDECK names no ROM folder.")
 
         coro = downloads.service.supersede_sibling_installs(1)
         with caplog.at_level(logging.INFO), pytest.raises(FolderRefused):
@@ -7037,23 +7033,23 @@ class TestSiblingSupersedeHandOver:
 
     @pytest.mark.asyncio
     async def test_a_sibling_recorded_at_the_adopted_path_loses_only_its_record(self, make_downloads):
-        provider = MagicMock(side_effect=AssertionError("nothing may be removed"))
-        downloads = make_downloads(rom_remover=provider)
+        remover = MagicMock(side_effect=AssertionError("nothing may be removed"))
+        downloads = make_downloads(rom_remover=remover)
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
 
         await downloads.service.supersede_sibling_installs(1, adopted_path="/roms/n64/game_2.z64")
 
         assert downloads.uow.rom_installs.get(2) is None
-        provider.assert_not_called()
+        remover.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_a_sibling_at_another_path_is_still_removed(self, make_downloads):
-        downloads = make_downloads(rom_remover=lambda: remover)
+        remover = AsyncMock(return_value={"success": True, "message": "ROM removed"})
+        downloads = make_downloads(rom_remover=remover)
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
         _seed_group_member(downloads.uow, 3, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
-        remover = AsyncMock(return_value={"success": True, "message": "ROM removed"})
 
         await downloads.service.supersede_sibling_installs(1, adopted_path="/roms/n64/game_3.z64")
 
@@ -7113,11 +7109,11 @@ class TestResumeSupersede:
         # strips a conflicting sibling install first (same guard as start_download).
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: remover, loop=MagicMock())
+        remover = AsyncMock(return_value={"success": True, "message": "removed"})
+        downloads = make_downloads(rom_remover=remover, loop=MagicMock())
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=None, installed=False)  # resume target
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)  # to strip
         downloads.queue.enqueue(1, {"rom_id": 1, "status": "paused", "resumable": True})
-        remover = AsyncMock(return_value={"success": True, "message": "removed"})
         started = _stage_download_prologue(downloads)
 
         result = await downloads.service.resume_download(1)
@@ -7147,11 +7143,11 @@ class TestResumeSupersede:
         # S1 + B1: a removal failure aborts the resume and releases the in-progress claim.
         from unittest.mock import AsyncMock
 
-        downloads = make_downloads(rom_remover=lambda: AsyncMock(side_effect=boom), loop=MagicMock())
+        boom = Refused("uninstall_failed", "boom")
+        downloads = make_downloads(rom_remover=AsyncMock(side_effect=boom), loop=MagicMock())
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=None, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=True)
         downloads.queue.enqueue(1, {"rom_id": 1, "status": "paused"})
-        boom = Refused("uninstall_failed", "boom")
         started = _stage_download_prologue(downloads)
 
         coro = downloads.service.resume_download(1)
@@ -7210,15 +7206,15 @@ class TestResumeSupersede:
         # A non-paused entry returns not_paused without touching the supersede seam.
         from unittest.mock import MagicMock
 
-        provider = MagicMock(side_effect=AssertionError("supersede must not run for a non-paused resume"))
-        downloads = make_downloads(rom_remover=provider)
+        remover = MagicMock(side_effect=AssertionError("supersede must not run for a non-paused resume"))
+        downloads = make_downloads(rom_remover=remover)
         downloads.queue.enqueue(7, {"rom_id": 7, "status": "downloading"})
 
         coro = downloads.service.resume_download(7)
         with pytest.raises(Refused) as refused:
             await coro
         assert refused.value.reason == "not_paused"
-        provider.assert_not_called()
+        remover.assert_not_called()
 
 
 # ── The start and resume use cases: rules, the retained task, the lease ───────

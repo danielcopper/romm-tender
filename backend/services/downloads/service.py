@@ -43,10 +43,10 @@ if TYPE_CHECKING:
         ConflictRules,
         DownloadFileStore,
         DownloadTargetGateFn,
+        InstalledRomRemoverFn,
         PlatformSystems,
         RetroDeckFolders,
         RommRomReader,
-        RomRemoverProvider,
         UnitOfWorkFactory,
     )
 
@@ -80,10 +80,7 @@ class DownloadServiceConfig:
     retrodeck_folders: RetroDeckFolders
     target_gate: DownloadTargetGateFn
     uow_factory: UnitOfWorkFactory
-    # Deferred access to RomRemovalService.remove_rom_unchecked for the sibling
-    # supersede — the two services form a construction cycle, so the composition
-    # root binds it after both exist.
-    rom_remover: RomRemoverProvider
+    rom_remover: InstalledRomRemoverFn
     conflict_rules: ConflictRules
 
 
@@ -184,10 +181,9 @@ class DownloadService:
         sibling_ids = self._conflicting_sibling_install_ids(rom_id, adopted_path)
         if not sibling_ids:
             return
-        remove_rom = self._rom_remover()
         for sibling_id in sibling_ids:
             try:
-                await remove_rom(sibling_id)
+                await self._rom_remover(sibling_id)
             except NotInstalled:
                 continue  # raced clean — nothing to supersede
             except (Refused, FolderRefused) as refused:

@@ -174,8 +174,7 @@ class SiblingSupersedeProvider(Protocol):
 
     The supersede lives on DownloadService, which is constructed *after*
     RomAdoptionService (it consumes the adoption service's occupancy gate), so
-    the composition root binds this after both exist — the same two-phase shape
-    ``RomRemoverProvider`` uses for the remover.
+    the composition root binds this after both exist.
     """
 
     def __call__(self) -> SiblingSupersedeFn: ...
@@ -453,18 +452,6 @@ class InstalledRomFilesRemoverFn(Protocol):
     """
 
     def __call__(self, rom_id: int, claims: dict[str, SourceClaim] | None = None) -> InstalledContentRemoval: ...
-
-
-class RomRemoverProvider(Protocol):
-    """Deferred access to the installed-ROM remover consumed by DownloadService.
-
-    RomRemovalService is built after DownloadService, so the composition root
-    binds the remover after both exist and hands DownloadService this getter
-    (a ``LateBinding``). Each call returns the live
-    :class:`InstalledRomRemoverFn`; DownloadService awaits it per removal.
-    """
-
-    def __call__(self) -> InstalledRomRemoverFn: ...
 
 
 class SaveDirectoriesRecorderFn(Protocol):

@@ -2119,7 +2119,7 @@ def _dispatcher_over_adoption(world: _AdoptionWorld) -> CallDispatcher:
             retrodeck_folders=folders,
             target_gate=adoption.check_download_target,
             uow_factory=uow_factory,
-            rom_remover=lambda: _remove_nothing,
+            rom_remover=_remove_nothing,
             conflict_rules=download_rules,
         )
     )
