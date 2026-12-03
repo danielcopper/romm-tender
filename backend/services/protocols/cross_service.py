@@ -175,7 +175,7 @@ class SiblingSupersedeProvider(Protocol):
     The supersede lives on DownloadService, which is constructed *after*
     RomAdoptionService (it consumes the adoption service's occupancy gate), so
     the composition root binds this after both exist — the same two-phase shape
-    ``RomRemoverProvider`` uses for the download↔removal cycle.
+    ``RomRemoverProvider`` uses for the remover.
     """
 
     def __call__(self) -> SiblingSupersedeFn: ...
@@ -458,10 +458,9 @@ class InstalledRomFilesRemoverFn(Protocol):
 class RomRemoverProvider(Protocol):
     """Deferred access to the installed-ROM remover consumed by DownloadService.
 
-    DownloadService and RomRemovalService form a construction cycle
-    (RomRemovalService needs DownloadService's queue-cleanup seam), so the
-    composition root binds the remover after both exist and hands DownloadService
-    this getter (a ``LateBinding``). Each call returns the live
+    RomRemovalService is built after DownloadService, so the composition root
+    binds the remover after both exist and hands DownloadService this getter
+    (a ``LateBinding``). Each call returns the live
     :class:`InstalledRomRemoverFn`; DownloadService awaits it per removal.
     """
 
@@ -959,6 +958,28 @@ class TenderFolderRecordReader(Protocol):
     def recorded_folders(self) -> frozenset[str]: ...
 
     def forget_records_under(self, folder: str) -> None: ...
+
+
+class ForgetDownloadsUnderFn(Protocol):
+    """Forgets every download recorded under one Tender folder, as forgetting a download does; deletes no file.
+
+    Takes no removal claim. Called from a worker thread: the download-queue
+    entries are dropped on the event loop, which owns the queue.
+    """
+
+    def __call__(self, folder: str) -> None: ...
+
+
+class ForgetDownloadsUnderProvider(Protocol):
+    """Deferred read of :class:`ForgetDownloadsUnderFn`.
+
+    It lives on RomRemovalService, which is built after Tender's folder: its
+    install bounds ask Tender's folder, whose stores include the install
+    records this is handed to — so the composition root binds it after both
+    exist.
+    """
+
+    def __call__(self) -> ForgetDownloadsUnderFn: ...
 
 
 class TenderFolderRecordsRefusalFn(Protocol):

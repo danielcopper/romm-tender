@@ -276,6 +276,15 @@ class RomRemovalService:
         with self._uow_factory() as uow:
             uow.rom_installs.delete(rom_id)
 
+    def forget_downloads_under(self, folder: str) -> None:
+        with self._uow_factory() as uow:
+            forgotten = [install.rom_id for install in uow.rom_installs.iter_all() if install.folder == folder]
+            for rom_id in forgotten:
+                uow.rom_installs.delete(rom_id)
+        if self._download_queue_cleanup is not None:
+            for rom_id in forgotten:
+                self._loop.call_soon_threadsafe(self._download_queue_cleanup.evict, rom_id)
+
     def _remove_rom_io(self, rom_id: int, install: RomInstall) -> None:
         """Sync helper for remove_rom — file deletion (outside UoW), then the install record dropped.
 

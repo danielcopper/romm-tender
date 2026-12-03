@@ -382,7 +382,7 @@ async def make_downloads(emit, logger) -> MakeDownloads:
                     FakeUnitOfWorkFactory(uow),
                     unreachable=unreachable,
                 ),
-                download_queue_cleanup=service,
+                download_queue_cleanup=queue,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),
             ),

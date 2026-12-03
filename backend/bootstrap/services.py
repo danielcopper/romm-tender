@@ -91,6 +91,7 @@ if TYPE_CHECKING:
     from models.shortcut_launcher import ShortcutLauncher
     from services.library import LibraryService
     from services.protocols import (
+        ForgetDownloadsUnderFn,
         InstalledRomRemoverFn,
         ListingKeeper,
         RendererAboveCeilingFn,
@@ -306,20 +307,13 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         )
     )
 
-    downloads_state = DownloadsStateBox()
-    download_queue = DownloadQueue(
-        config=DownloadQueueConfig(
-            loop=cfg.runtime.loop,
-            emit=cfg.runtime.emit,
-            clock=cfg.runtime.clock,
-            logger=cfg.runtime.logger,
-        ),
-    )
+    # Tender's folder forgets the downloads under a folder through RomRemovalService,
+    # whose install bounds ask Tender's folder — bound once both exist.
+    forget_downloads_binding: LateBinding[ForgetDownloadsUnderFn] = LateBinding("forget_downloads")
     install_records = InstallRecords(
         config=InstallRecordsConfig(
             uow_factory=cfg.callbacks.uow_factory,
-            download_queue_cleanup=download_queue,
-            loop=cfg.runtime.loop,
+            forget_downloads_under=forget_downloads_binding.get,
         )
     )
 
@@ -355,8 +349,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # the NameError a bare forward-ref lambda would produce.
     pending_sync_binding: LateBinding[dict[int, dict[str, Any]]] = LateBinding("pending_sync")
     # DownloadService needs RomRemovalService.remove_rom_unchecked for the sibling
-    # supersede, but RomRemovalService needs DownloadService's queue-cleanup seam —
-    # a construction cycle. Bind the remover after both services exist.
+    # supersede and is built before it. Bind the remover after both services exist.
     rom_remover_binding: LateBinding[InstalledRomRemoverFn] = LateBinding("rom_remover")
     # RomAdoptionService needs DownloadService's sibling supersede (#1298), but
     # DownloadService needs the adoption service's occupancy gate — the same
@@ -624,6 +617,15 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
+    downloads_state = DownloadsStateBox()
+    download_queue = DownloadQueue(
+        config=DownloadQueueConfig(
+            loop=cfg.runtime.loop,
+            emit=cfg.runtime.emit,
+            clock=cfg.runtime.clock,
+            logger=cfg.runtime.logger,
+        ),
+    )
     download_unpacker = DownloadUnpacker(
         config=DownloadUnpackerConfig(
             download_file_store=cfg.adapters.download_file_store,
@@ -681,14 +683,13 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             emit=cfg.runtime.emit,
             rom_file_store=cfg.adapters.rom_file_store,
             install_bounds=install_bounds,
-            download_queue_cleanup=download_service,
+            download_queue_cleanup=download_queue,
             uow_factory=cfg.callbacks.uow_factory,
             conflict_rules=conflict_rules,
         ),
     )
-    # Close the download↔removal cycle: DownloadService's sibling supersede now
-    # resolves the live remover through this binding (#1298).
     rom_remover_binding.set(lambda: rom_removal_service.remove_rom_unchecked)
+    forget_downloads_binding.set(lambda: rom_removal_service.forget_downloads_under)
     sibling_supersede_binding.set(lambda: download_service.supersede_sibling_installs)
 
     firmware_service = FirmwareService(

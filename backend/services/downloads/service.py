@@ -609,13 +609,3 @@ class DownloadService:
             "installed_at": install.installed_at,
         }
         return entry
-
-    # ── DownloadQueueCleanup Protocol ──────────────────────────────
-
-    def evict(self, rom_id: int) -> None:
-        """``DownloadQueue.evict``."""
-        self._queue.evict(rom_id)
-
-    def clear(self) -> None:
-        """``DownloadQueue.clear``."""
-        self._queue.clear()

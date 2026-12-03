@@ -1901,6 +1901,7 @@ class _Library:
         rom_dir=None,
         platform_folder: str | None = "snes",
         in_library: bool = True,
+        folder: str | None = None,
     ) -> None:
         rom = Rom(
             rom_id=rom_id,
@@ -1919,7 +1920,7 @@ class _Library:
             system="n64" if not in_library else "snes",
             installed_at="2025-01-01T00:00:00",
             origin=InstallOrigin.DOWNLOADED,
-            folder=str(self.tender) if in_library else None,
+            folder=(folder or str(self.tender)) if in_library else None,
         )
         with self.uow:
             self.uow.roms.save(rom)
@@ -2076,6 +2077,26 @@ class TestWhileTheLibraryCannotBeReached:
         result = library.service.delete_rom_files(1)
 
         assert result == InstalledContentRemoval(changed=False, ambiguous=False, failure=_UNREACHABLE.message)
+        assert (library.platform / "Game.sfc").read_bytes() == b"rom"
+
+
+class TestForgettingTheDownloadsUnderAFolder:
+    async def test_drops_their_records_and_queue_entries_and_touches_no_file(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, loop=asyncio.get_running_loop())
+        sd = str(tmp_path / "SD" / "Tender")
+        (library.platform / "Game.sfc").write_bytes(b"rom")
+        library.seed(1, library.platform / "Game.sfc")
+        library.seed(2, library.retrodeck / "n64" / "Game.z64", in_library=False)
+        library.seed(3, f"{sd}/roms/snes/Game.sfc", folder=sd)
+
+        await asyncio.to_thread(library.service.forget_downloads_under, str(library.tender))
+        await asyncio.sleep(0)
+
+        assert library.uow.rom_installs.get(1) is None
+        assert library.uow.rom_installs.get(2) is not None
+        assert library.uow.rom_installs.get(3) is not None
+        assert library.uow.roms.get(1) is not None
+        assert library.queue_cleanup.evicted == [1]
         assert (library.platform / "Game.sfc").read_bytes() == b"rom"
 
 
