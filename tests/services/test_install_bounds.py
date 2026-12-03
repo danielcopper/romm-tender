@@ -33,7 +33,7 @@ class _Rig:
             )
         )
 
-    def install(self, rom_id: int, *, in_library: bool) -> RomInstall:
+    def install(self, rom_id: int, *, in_library: bool, platform_folder: str = "snes") -> RomInstall:
         with self.uow:
             self.uow.roms.save(
                 Rom(
@@ -43,7 +43,7 @@ class _Rig:
                     fs_name=f"game_{rom_id}.sfc",
                     shortcut_app_id=None,
                     last_synced_at="2026-01-01T00:00:00Z",
-                    platform_fs_slug="snes",
+                    platform_fs_slug=platform_folder,
                 )
             )
         place = self.tender / "roms" / "snes" if in_library else "/retrodeck/roms/snes"
@@ -99,3 +99,12 @@ def test_a_library_install_waits_with_its_folders_refusal(tmp_path):
     assert rig.bounds.refusal(install) is rig.refusal
     assert rig.bounds.bounds([install]) == {1: rig.refusal}
     assert rig.asked == [str(tmp_path / "Tender"), str(tmp_path / "Tender")]
+
+
+def test_a_platform_folder_no_path_can_hold_refuses_its_install(tmp_path):
+    rig = _Rig(tmp_path)
+
+    bound = rig.bounds.bounds([rig.install(1, in_library=True, platform_folder="sn\x00es")])[1]
+
+    assert isinstance(bound, Refused)
+    assert bound.reason == "path_traversal"

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from domain.retrodeck_folders import folder_of
 from domain.rom_install import LIBRARY_FOLDER
 from lib.errors import NamedRefused, Refused
-from lib.path_safety import PathTraversalError, safe_join
+from lib.path_safety import safe_join
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -78,5 +78,5 @@ def _library_bound(folder: str, platform_folder: str | None) -> str | Refused:
         return PlatformFolderUnknown(_PLATFORM_FOLDER_UNKNOWN_MESSAGE)
     try:
         return safe_join(safe_join(folder, LIBRARY_FOLDER), platform_folder)
-    except PathTraversalError as exc:
-        return Refused("path_traversal", f"The game's platform folder in RomM leaves the library: {exc}")
+    except ValueError as exc:
+        return Refused("path_traversal", f"The game's platform folder in RomM is no folder inside the library: {exc}")
