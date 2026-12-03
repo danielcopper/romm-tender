@@ -334,13 +334,14 @@ that system's downloads land, and the ROM root would put them outside the bound.
 bundle seals and the removal consumes a claim against that same folder
 ([#2285](https://github.com/danielcopper/romm-tender/issues/2285) D1).
 
-A game in the library is bounded by its platform's folder there instead, `<Tender's folder>/roms/<platform_fs_slug>/`
-(`InstallBounds`), and RetroDECK's state does not touch it. The planner asks for that bound for every version the group
-would remove, before any of the group moves: while the Tender folder the version lies under cannot be reached, or is not
-the one the settings name, the group is skipped with `folder_unreachable` and the folder's sentence, and while the game
-holds no platform folder yet — it has not been synced since the column was added — with `platform_folder_unknown`. Its
-files, saves and shortcut stay, the next scan offers it again, and the other groups of the run go on. A version the
-group keeps does not hold it back.
+A game in the library is bounded by its platform's folder there instead
+([`install_bounds.py`](backend-architecture.md#services-backendservices)), so a refusal of RetroDECK's folders refuses
+none of its versions, in a group beside a version in RetroDECK's folder too; the start's own refusal below still holds
+the whole run back. The planner asks for that bound for every version the group would remove, before any of the group
+moves: while the Tender folder the version lies under cannot be reached, or is not the one the settings name, the group
+is skipped with `folder_unreachable` and the folder's sentence, and while the game holds no platform folder yet — it has
+not been synced since the column was added — with `platform_folder_unknown`. Its files, saves and shortcut stay, the
+next scan offers it again, and the other groups of the run go on. A version the group keeps does not hold it back.
 
 What RetroDECK's state does to a run:
 

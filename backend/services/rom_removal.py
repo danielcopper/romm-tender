@@ -336,11 +336,12 @@ class RomRemovalService:
         Raises :class:`NotInstalled` for a ROM with nothing installed, the
         refusal that stands for its bound — ``folder_unreachable`` while the
         Tender folder it lies under cannot be reached,
-        ``platform_folder_unknown``, or RetroDECK's — before any file is
-        touched, and ``uninstall_failed`` for a removal that failed the ways a
-        removal can — an ``OSError`` from the file store, a path the guards
-        refuse (``ValueError``), or a removal the store reported as failed
-        (``RuntimeError``); anything else it raises is a bug.
+        ``platform_folder_unknown``, ``path_traversal``, or RetroDECK's —
+        before any file is touched, and ``uninstall_failed`` for a removal
+        that failed the ways a removal can — an ``OSError`` from the file
+        store, a path the guards refuse (``ValueError``), or a removal the
+        store reported as failed (``RuntimeError``); anything else it raises
+        is a bug.
         """
         rom_id_int = int(rom_id)
         install = self._admit_removal(rom_id_int, "This ROM is already being uninstalled")

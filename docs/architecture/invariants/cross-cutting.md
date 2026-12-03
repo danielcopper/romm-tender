@@ -203,7 +203,8 @@ name (D25). Both go through `FirmwareStore.do_back_up` and are pinned by `tests/
 (`services/saves/save_directory.py`) takes the same **backup** leg on a collision — detail:
 [Following a Moved Save Directory](../save-file-sync-architecture.md#following-a-moved-save-directory). The installer
 replaces the user's database and settings on two paths, and they are held to the rule differently. A **rollback by
-hand** (`install.sh --rollback`) takes the **backup** leg: it stops the unit and copies the database files and
+hand** (`install.sh
+--rollback`) takes the **backup** leg: it stops the unit and copies the database files and
 `settings.json` it is about to replace into `rollback-backup/` under the data root — put in place over the previous copy
 the same way as the update's backup, and never touched by an update — and a copy that cannot be made refuses the
 rollback with nothing changed. No prompt: the copy is what makes asking unnecessary. The **automatic rollback** of an
@@ -221,9 +222,9 @@ download** (`RomRemovalService.forget_download`, which deletes no file and refus
 recorded file or folder exists), a download or adoption of another version of the game (the sibling supersede through
 `remove_rom_unchecked`, or — for a sibling recorded at an adoption's own target path — the hand-over in
 `DownloadService._conflicting_sibling_install_ids`, which deletes no file), **Forget what is recorded there** for a
-Tender folder (`InstallRecords.forget_records_under`, which drops the installs recorded under that folder and deletes no
-file), and **Clean Up Removed RomM Games** (the `roms` row's delete cascades); never by the start-up step, which only
-reports it (`StartupHealingService.report_missing_installs`). Pinned by
+Tender folder (`RomRemovalService.forget_downloads_under`, which drops the installs recorded under that folder and
+deletes no file), and **Clean Up Removed RomM Games** (the `roms` row's delete cascades); never by the start-up step,
+which only reports it (`StartupHealingService.report_missing_installs`). Pinned by
 `tests/services/test_startup_healing.py::TestReportMissingInstalls` and `tests/contract/test_missing_download.py` for
 the start-up step and the forget; that the list of paths is complete is prompt-only — nothing fails when a new path that
 deletes `rom_installs` rows is not one the user starts
@@ -232,6 +233,6 @@ deletes `rom_installs` rows is not one the user starts
 
 The rule — a path component supplied by the server passes `safe_join` (`lib/path_safety.py`) — stands in `CLAUDE.md`'s
 register section, which says why it stands there. Its tier is test + prompt-only: each path builder has traversal tests
-of its own, and a new call site is held by review alone. The bound of a game in the library joins RomM's
-`platform_fs_slug` onto `<Tender's folder>/roms/` through it (`services/install_bounds.py`;
-`tests/services/test_rom_removal.py::TestAGameInTheLibrary::test_a_platform_folder_that_leaves_the_library_is_refused`).
+of its own, and a new call site is held by review alone. The bound of a game in the library
+([`install_bounds.py`](../backend-architecture.md#services-backendservices)) passes RomM's platform folder through it
+(`tests/services/test_rom_removal.py::TestAGameInTheLibrary::test_a_platform_folder_that_leaves_the_library_is_refused`).

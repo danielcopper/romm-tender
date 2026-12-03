@@ -280,8 +280,7 @@ and the adoption's replace ask `rom_folders` for the systems they touch, and a p
 system's folder (`lib/path_safety.is_inside_folder`). A system's folder may be a link to another drive, where its
 downloads land; resolved, it is the bound those downloads are removed by, where the ROM root would leave them outside
 it. Nothing falls back to the ROM root ([#2285](https://github.com/danielcopper/romm-tender/issues/2285) D1). This is
-the bound of a game in RetroDECK's folder; a game in the library is bounded by its platform's folder there, and no
-RetroDECK folder is asked for it
+the bound of a game in RetroDECK's folder; no RetroDECK folder is asked for a game in the library
 ([Which folder bounds a game's files](removed-game-cleanup.md#which-folder-bounds-a-games-files-and-when-retrodeck-cannot-say)).
 
 **A root the resolver only assumed is used for nothing.** The roots answer gives each root a provenance: `read` where

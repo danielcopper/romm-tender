@@ -233,7 +233,6 @@ class GroupPlanner:
 
         waiting = await self._loop.run_in_executor(None, self._library_refusal, delete_ids)
         if waiting is not None:
-            # Its files, saves and shortcut all stay; the next scan offers it again.
             return self._results.group_result(rows, "skipped", waiting.reason, waiting.message)
 
         unsynced = await self._stranding_refusal(rows, bound_row, proof, whole_game_action, options)

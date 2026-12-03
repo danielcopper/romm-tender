@@ -4,7 +4,6 @@ from enum import StrEnum
 
 from domain._aggregate import cosmic_aggregate
 
-# The library's folder inside Tender's folder; each platform's games lie in the platform's folder in RomM below it.
 LIBRARY_FOLDER = "roms"
 
 

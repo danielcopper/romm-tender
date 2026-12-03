@@ -853,23 +853,23 @@ To remove a downloaded ROM file:
 
 This only removes the ROM file — the Steam shortcut, artwork, and metadata are preserved.
 
-Tender deletes only inside the ROM folder RetroDECK names for the game's system, whether RetroDECK is switched on or off
-— where that folder is a link to another drive, on that drive — so an uninstall needs RetroDECK: without it,
-**Uninstall** says **Uninstalling needs RetroDECK, which is not installed.**, and where RetroDECK names no ROM folder,
-**RetroDECK names no ROM folder, so Tender cannot uninstall this game.** The same holds for **Uninstall all ROM files**
-and for replacing a copy already on your device. Where finding RetroDECK, or asking it about its folders, failed with an
-error, they say **RetroDECK's folders could not be established, so Tender downloads into and removes from none of
-them.** Where only the question about one system's folder failed, that sentence stops the uninstall of that system's
-games alone; **Uninstall all ROM files** removes every other system's. A file recorded outside its system's folder is
-never deleted.
+A game in RetroDECK's folder is deleted only inside the ROM folder RetroDECK names for its system, whether RetroDECK is
+switched on or off — where that folder is a link to another drive, on that drive — so uninstalling it needs RetroDECK:
+without it, **Uninstall** says **Uninstalling needs RetroDECK, which is not installed.**, and where RetroDECK names no
+ROM folder, **RetroDECK names no ROM folder, so Tender cannot uninstall this game.** The same holds for such a game
+under **Uninstall all ROM files**, which still removes the games kept in Tender's library, and for replacing a copy
+already on your device. Where finding RetroDECK, or asking it about its folders, failed with an error, they say
+**RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.** Where only the
+question about one system's folder failed, that sentence stops the uninstall of that system's games alone; **Uninstall
+all ROM files** removes every other system's. A file recorded outside its system's folder is never deleted.
 
 A game kept in Tender's own library is deleted only inside its platform's folder there,
-`<Tender's folder>/roms/<the platform's folder in RomM>/`, and needs no RetroDECK. While that folder cannot be reached —
-its drive not connected, the folder missing or not writable — or your settings name another folder as Tender's,
-**Uninstall** says why and deletes nothing; **Uninstall all ROM files** removes the other games and names the ones that
-wait. A game in the library that has not been synced since Tender started recording each game's platform folder says
-**Tender does not know this game's platform folder in RomM yet, so it cannot tell where its files may be removed. Sync
-the library, then try again.** A file recorded outside its platform's folder is never deleted.
+`<Tender's folder>/roms/<the platform's folder in RomM>/`, and needs no RetroDECK. While Tender's folder cannot be
+reached — its drive not connected, the folder missing or not writable — or your settings name another folder as
+Tender's, **Uninstall** says why and deletes nothing; **Uninstall all ROM files** removes the other games and names the
+ones that wait. A game in the library that has not been synced since Tender started recording each game's platform
+folder says **Tender does not know this game's platform folder in RomM yet, so it cannot tell where its files may be
+removed. Sync the library, then try again.** A file recorded outside its platform's folder is never deleted.
 
 This applies to files you told Tender to [use from your device](#when-the-game-is-already-on-your-device) as well: once
 they are the installed copy, **Uninstall** deletes them exactly as it would a downloaded one. Tender has one kind of
