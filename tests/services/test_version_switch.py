@@ -1803,3 +1803,14 @@ class TestWhileTheLibraryCannotBeReached:
         result = _run(event_loop, service.switch_version(_APP_ID, 2, False))
 
         _assert_success(result, rom_id=2, installed=False)
+
+    def test_a_switch_from_a_version_in_a_library_that_can_be_reached_goes_on_with_no_platform_folder_yet(
+        self, event_loop, service, uow
+    ):
+        _seed_rom(uow, rom_id=1, app_id=_APP_ID)
+        _seed_rom(uow, rom_id=2, app_id=None)
+        _seed_install(uow, 1, folder=_TENDER)
+
+        result = _run(event_loop, service.switch_version(_APP_ID, 2, False))
+
+        _assert_success(result, rom_id=2, installed=False)

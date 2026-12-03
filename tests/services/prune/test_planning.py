@@ -470,3 +470,11 @@ async def test_a_game_in_the_library_with_no_platform_folder_yet_is_left_until_a
 
     assert not isinstance(result, GroupPlan)
     assert result["reason"] == "platform_folder_unknown"
+
+
+async def test_a_group_removing_a_game_in_a_library_that_can_be_reached_goes_on():
+    rows = [_rom(1, app_id=0x8001)]
+    plan, _ = await _plan(rows, {1: "vanished"}, installs=(_install(1),))
+
+    assert isinstance(plan, GroupPlan)
+    assert plan.delete_ids == {1}
