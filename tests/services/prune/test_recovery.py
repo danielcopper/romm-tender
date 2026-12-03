@@ -9,7 +9,7 @@ from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.system_time import FakeClock, FakeUuidGen
 
 from domain.playtime import Playtime
-from domain.retrodeck_folders import EveryFolderRefused, unanswered_refusal
+from domain.retrodeck_folders import EveryFolderRefused, unanswered_refusal, uninstall_not_installed
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_metadata import RomMetadata
@@ -235,6 +235,17 @@ def test_while_retrodecks_folders_cannot_be_established_a_group_only_in_them_is_
         coordinator._installed_rom_artifacts(snapshot, {1, 2})
 
     assert refused.value is refusal
+
+
+def test_where_retrodeck_is_not_installed_a_group_only_in_its_folders_bundles_no_installed_content(tmp_path) -> None:
+    uow = FakeUnitOfWork()
+    _recorded_group(uow, tmp_path, in_library=(False, False))
+    coordinator = _coordinator(
+        uow, _make_install_bounds(FakeRetroDeckFolders(refusal=uninstall_not_installed()), FakeUnitOfWorkFactory(uow))
+    )
+    snapshot = coordinator.snapshot_state([1, 2], None)
+
+    assert coordinator._installed_rom_artifacts(snapshot, {1, 2}) == []
 
 
 def test_while_retrodecks_folders_cannot_be_established_a_game_in_the_library_beside_them_is_bundled(
