@@ -75,10 +75,12 @@ def test_a_library_install_is_bounded_while_retrodecks_folders_are_refused(tmp_p
     assert rig.bounds.bounds([rig.install(1, in_library=True)]) == {1: str(tmp_path / "Tender" / "roms" / "snes")}
 
 
-def test_retrodecks_refusal_stands_whole_where_an_install_lies_in_its_folder(tmp_path):
+def test_retrodecks_refusal_stands_only_for_the_installs_in_its_folder(tmp_path):
     rig = _Rig(tmp_path, retrodeck=FakeRetroDeckFolders(refusal=_WHOLE))
 
-    assert rig.bounds.bounds([rig.install(1, in_library=True), rig.install(2, in_library=False)]) is _WHOLE
+    assert rig.bounds.bounds(
+        [rig.install(1, in_library=True), rig.install(2, in_library=False), rig.install(3, in_library=False)]
+    ) == {1: str(tmp_path / "Tender" / "roms" / "snes"), 2: _WHOLE, 3: _WHOLE}
 
 
 def test_an_install_in_retrodecks_folder_never_asks_tenders_folder(tmp_path):

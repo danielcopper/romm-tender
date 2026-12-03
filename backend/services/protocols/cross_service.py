@@ -23,7 +23,6 @@ if TYPE_CHECKING:
     from domain.emulator_sources import SourcesReading
     from domain.platform_system import PlatformKeys
     from domain.refusal import DomainRefused
-    from domain.retrodeck_folders import FolderRefused
     from domain.rom_install import InstallOrigin, RomInstall
     from domain.update_release import LatestRelease
     from lib.errors import Refused
@@ -977,16 +976,16 @@ class InstallBoundReader(Protocol):
     ``refusal`` answers why a change to *install* waits for the Tender folder
     it lies under, and ``None`` for an install in an emulator source's folder.
     ``bounds`` answers, per ``rom_id``, the folder a removal of each install
-    stays inside, or the refusal that stands in for it; it answers a
-    RetroDECK refusal that stands for every system whole, as
-    ``RetroDeckFolders.rom_folders`` does, only where an install among them
-    lies in RetroDECK's folder. Both look at folders and read the database,
-    so they are called from a worker thread outside any Unit of Work.
+    stays inside, or the refusal that stands in for it; a refusal of
+    RetroDECK's that stands for every system stands in for each install in
+    RetroDECK's folder, as one object. Both look at folders, and ``bounds``
+    also reads the database in its own Unit of Work, so they are called from
+    a worker thread outside any.
     """
 
     def refusal(self, install: RomInstall) -> Refused | None: ...
 
-    def bounds(self, installs: Sequence[RomInstall]) -> dict[int, str | Refused | DomainRefused] | FolderRefused: ...
+    def bounds(self, installs: Sequence[RomInstall]) -> dict[int, str | Refused | DomainRefused]: ...
 
 
 class PrepareTenderFolderFn(Protocol):

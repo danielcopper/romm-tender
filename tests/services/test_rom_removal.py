@@ -28,6 +28,7 @@ sys.path.insert(0, os.path.dirname(__file__))
 from adapters.recovery_bundle import RecoveryBundleAdapter
 from adapters.rom_files import RomFileAdapter
 from domain.prune import BundleReadmeContext
+from domain.retrodeck_folders import FolderRefused, uninstall_not_installed
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from lib.errors import NotInstalled, Refused
@@ -1863,7 +1864,9 @@ _UNREACHABLE = Refused(
 class _Library:
     """A Tender folder and a RetroDECK ROM folder on real disk, with a removal service over both."""
 
-    def __init__(self, tmp_path, logger, *, unreachable: bool = False, loop=None) -> None:
+    def __init__(
+        self, tmp_path, logger, *, unreachable: bool = False, retrodeck_refusal: FolderRefused | None = None, loop=None
+    ) -> None:
         self.tender = tmp_path / "Tender"
         self.platform = self.tender / "roms" / "snes"
         self.platform.mkdir(parents=True)
@@ -1880,7 +1883,7 @@ class _Library:
                 emit=RecordingEmitter(),
                 rom_file_store=RomFileAdapter(),
                 install_bounds=_make_install_bounds(
-                    FakeRetroDeckFolders(roms=str(self.retrodeck)),
+                    FakeRetroDeckFolders(roms=str(self.retrodeck), refusal=retrodeck_refusal),
                     FakeUnitOfWorkFactory(self.uow),
                     unreachable={str(self.tender): _UNREACHABLE} if unreachable else None,
                 ),
@@ -1981,6 +1984,15 @@ class TestAGameInTheLibrary:
         assert (library.platform / "Game.sfc").read_bytes() == b"rom"
         assert library.uow.rom_installs.get(1) is not None
 
+    async def test_forgetting_a_download_whose_file_is_gone_drops_its_record(self, tmp_path, logger):
+        library = _Library(tmp_path, logger)
+        library.seed(1, library.platform / "Gone.sfc")
+
+        result = await library.service.forget_download(1)
+
+        assert result["success"] is True
+        assert library.uow.rom_installs.get(1) is None
+
     async def test_a_platform_folder_that_leaves_the_library_is_refused(self, tmp_path, logger):
         library = _Library(tmp_path, logger)
         outside = tmp_path / "outside.sfc"
@@ -2065,3 +2077,37 @@ class TestWhileTheLibraryCannotBeReached:
 
         assert result == InstalledContentRemoval(changed=False, ambiguous=False, failure=_UNREACHABLE.message)
         assert (library.platform / "Game.sfc").read_bytes() == b"rom"
+
+
+class TestWhileRetroDecksFoldersAreRefused:
+    async def test_a_bulk_uninstall_removes_the_games_in_the_library_and_reports_the_others(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, retrodeck_refusal=uninstall_not_installed())
+        (library.platform / "Game.sfc").write_bytes(b"rom")
+        library.seed(1, library.platform / "Game.sfc")
+        rom = library.retrodeck / "n64" / "Game.z64"
+        rom.write_bytes(b"rom")
+        library.seed(2, rom, in_library=False)
+
+        result = await library.service.uninstall_all_roms()
+
+        assert isinstance(result, UninstallIncomplete)
+        assert result.removed_count == 1
+        assert result.errors == [{"rom_id": "2", "error": uninstall_not_installed().message}]
+        assert not (library.platform / "Game.sfc").exists()
+        assert rom.read_bytes() == b"rom"
+        assert library.uow.rom_installs.get(1) is None
+        assert library.uow.rom_installs.get(2) is not None
+
+    async def test_a_bulk_uninstall_of_games_only_in_retrodecks_folder_is_refused_whole(self, tmp_path, logger):
+        library = _Library(tmp_path, logger, retrodeck_refusal=uninstall_not_installed())
+        for rom_id in (2, 3):
+            rom = library.retrodeck / "n64" / f"Game {rom_id}.z64"
+            rom.write_bytes(b"rom")
+            library.seed(rom_id, rom, in_library=False)
+
+        with pytest.raises(FolderRefused) as refused:
+            await library.service.uninstall_all_roms()
+
+        assert refused.value.reason == "retrodeck_not_installed"
+        assert library.uow.rom_installs.get(2) is not None
+        assert library.uow.rom_installs.get(3) is not None

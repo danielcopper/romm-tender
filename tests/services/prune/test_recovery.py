@@ -2,12 +2,14 @@ from __future__ import annotations
 
 from typing import Any, cast
 
+import pytest
 from _factories import _make_install_bounds
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.system_time import FakeClock, FakeUuidGen
 
 from domain.playtime import Playtime
+from domain.retrodeck_folders import EveryFolderRefused, unanswered_refusal
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_metadata import RomMetadata
@@ -188,3 +190,63 @@ def test_a_bundle_holds_a_game_in_the_library_bounded_by_its_platforms_folder_an
             "rom_id": 1,
         }
     ]
+
+
+def _recorded_group(uow: FakeUnitOfWork, tmp_path, *, in_library: tuple[bool, ...]) -> None:
+    tender = tmp_path / "Tender"
+    with uow:
+        for rom_id, library in enumerate(in_library, start=1):
+            place = tender / "roms" / "gba" if library else tmp_path / "retrodeck" / "roms" / "gba"
+            uow.roms.save(
+                Rom.synced(
+                    rom_id=rom_id,
+                    platform_slug="gba",
+                    platform_fs_slug="gba",
+                    name=f"Game {rom_id}",
+                    fs_name=f"Game {rom_id}.gba",
+                    shortcut_app_id=None,
+                    synced_at="2026-01-01T00:00:00Z",
+                )
+            )
+            uow.rom_installs.save(
+                RomInstall.mark_installed(
+                    rom_id=rom_id,
+                    file_path=str(place / f"Game {rom_id}.gba"),
+                    rom_dir=None,
+                    platform_slug="gba",
+                    system="gba",
+                    installed_at="2026-01-01T00:00:00Z",
+                    origin=InstallOrigin.DOWNLOADED,
+                    folder=str(tender) if library else None,
+                )
+            )
+
+
+def test_while_retrodecks_folders_cannot_be_established_a_group_only_in_them_is_refused(tmp_path) -> None:
+    uow = FakeUnitOfWork()
+    _recorded_group(uow, tmp_path, in_library=(False, False))
+    refusal = unanswered_refusal()
+    coordinator = _coordinator(
+        uow, _make_install_bounds(FakeRetroDeckFolders(refusal=refusal), FakeUnitOfWorkFactory(uow))
+    )
+    snapshot = coordinator.snapshot_state([1, 2], None)
+
+    with pytest.raises(EveryFolderRefused) as refused:
+        coordinator._installed_rom_artifacts(snapshot, {1, 2})
+
+    assert refused.value is refusal
+
+
+def test_while_retrodecks_folders_cannot_be_established_a_game_in_the_library_beside_them_is_bundled(
+    tmp_path,
+) -> None:
+    uow = FakeUnitOfWork()
+    _recorded_group(uow, tmp_path, in_library=(True, False))
+    coordinator = _coordinator(
+        uow, _make_install_bounds(FakeRetroDeckFolders(refusal=unanswered_refusal()), FakeUnitOfWorkFactory(uow))
+    )
+    snapshot = coordinator.snapshot_state([1, 2], None)
+
+    artifacts = coordinator._installed_rom_artifacts(snapshot, {1, 2})
+
+    assert [artifact.get("rom_id") for artifact in artifacts] == [1]

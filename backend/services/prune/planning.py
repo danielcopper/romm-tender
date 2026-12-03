@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 from domain.prune import selected_prune_ids
-from domain.retrodeck_folders import FolderRefused
 from domain.save_stranding import STRANDING_NONE, STRANDING_UNCHECKED
 from services.prune.liveness import UNCONFIRMED_REASON
 
@@ -286,8 +285,6 @@ class GroupPlanner:
         removal answers for its own bound, as it always has.
         """
         bounds = self._install_bounds.bounds(self._registry.library_installs(delete_ids))
-        if isinstance(bounds, FolderRefused):
-            return bounds
         return next((bound for bound in bounds.values() if not isinstance(bound, str)), None)
 
     def _nothing_to_do(self, rows: list[Rom], uncertain_ids: set[int], *, spared_bound: bool) -> dict[str, Any]:

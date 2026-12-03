@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from domain.fetch_generation import gone_from_romm_ids, rows_with_their_stamp
-from domain.retrodeck_folders import FolderRefused
 from domain.sibling_resolution import fs_name_stem, group_rows
 from lib.url_host import romm_namespace
 from services.prune._models import PrunePreview
@@ -97,7 +96,7 @@ class PreviewBuilder:
         self._settings = config.settings
 
     def _installed_size(
-        self, install: RomInstall | None, bounds: dict[int, str | Refused | DomainRefused] | FolderRefused
+        self, install: RomInstall | None, bounds: dict[int, str | Refused | DomainRefused]
     ) -> tuple[int | None, str | None]:
         """Measured bytes of a row's installed content, or why they could not be read.
 
@@ -109,7 +108,7 @@ class PreviewBuilder:
         """
         if install is None:
             return None, None
-        folder = bounds if isinstance(bounds, FolderRefused) else bounds[install.rom_id]
+        folder = bounds[install.rom_id]
         if not isinstance(folder, str):
             return None, None
         try:

@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from domain.retrodeck_folders import FolderRefused
+from domain.retrodeck_folders import refused_for_all
 from lib.background_tasks import BackgroundTasks
 from lib.errors import NamedRefused, NotInstalled, Refused
 from lib.partial_failure import PartialFailure
@@ -118,19 +118,20 @@ class RomRemovalService:
     def _bounds(self, installs: Sequence[RomInstall]) -> dict[int, str | Refused | DomainRefused]:
         """Each install's bound, or the refusal that stands for it.
 
-        Raises the refusal that stands for every system of an install in
-        RetroDECK's folder — RetroDECK not detected, naming no ROM folder,
-        reporting that its folders are defaults, or failing to answer — so a
-        removal never runs against a guessed bound.
+        Raises the refusal of RetroDECK's that stands for every install —
+        RetroDECK not detected, naming no ROM folder, reporting that its
+        folders are defaults, or failing to answer — where none of them can
+        be bounded, so a removal never runs against a guessed bound.
         """
         bounds = self._install_bounds.bounds(installs)
-        if isinstance(bounds, FolderRefused):
-            raise bounds
+        whole = refused_for_all(bounds)
+        if whole is not None:
+            raise whole
         return bounds
 
     def _bound(self, install: RomInstall) -> str:
         """The folder a removal of *install* stays inside; raises the refusal that stands for it where there is none."""
-        bound = self._bounds([install])[install.rom_id]
+        bound = self._install_bounds.bounds([install])[install.rom_id]
         if not isinstance(bound, str):
             raise bound
         return bound
@@ -252,8 +253,7 @@ class RomRemovalService:
         if install is None:
             return InstalledContentRemoval(changed=False, ambiguous=False)
         # No bound, so nothing was touched: a refusal, never an ambiguity.
-        bounds = self._install_bounds.bounds([install])
-        folder = bounds if isinstance(bounds, FolderRefused) else bounds[install.rom_id]
+        folder = self._install_bounds.bounds([install])[install.rom_id]
         if not isinstance(folder, str):
             return InstalledContentRemoval(changed=False, ambiguous=False, failure=folder.message)
         try:

@@ -1,17 +1,11 @@
-"""InstallBounds — the folder a removal of an install's content stays inside, and what holds a change to it back.
-
-An install in RetroDECK's folder is bounded by its system's own ROM folder; an
-install in the library by its platform's folder there,
-``<Tender's folder>/roms/<the platform's folder in RomM>/``, and it waits
-while that Tender folder cannot be reached.
-"""
+"""InstallBounds — the folder a removal of an install's content stays inside, and what holds a change to it back."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from domain.retrodeck_folders import FolderRefused
+from domain.retrodeck_folders import folder_of
 from domain.rom_install import LIBRARY_FOLDER
 from lib.errors import NamedRefused, Refused
 from lib.path_safety import PathTraversalError, safe_join
@@ -56,13 +50,11 @@ class InstallBounds:
     def refusal(self, install: RomInstall) -> Refused | None:
         return None if install.folder is None else self._records_refusal(install.folder)
 
-    def bounds(self, installs: Sequence[RomInstall]) -> dict[int, str | Refused | DomainRefused] | FolderRefused:
+    def bounds(self, installs: Sequence[RomInstall]) -> dict[int, str | Refused | DomainRefused]:
         retrodeck = [install for install in installs if install.folder is None]
         folders = self._retrodeck_folders.rom_folders(install.system for install in retrodeck) if retrodeck else {}
-        if isinstance(folders, FolderRefused):
-            return folders
         answer: dict[int, str | Refused | DomainRefused] = {
-            install.rom_id: folders[install.system] for install in retrodeck
+            install.rom_id: folder_of(folders, install.system) for install in retrodeck
         }
         library = [(install.rom_id, install.folder) for install in installs if install.folder is not None]
         if not library:
