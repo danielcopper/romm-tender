@@ -36,38 +36,23 @@ import { platformSystemNotes } from "../utils/emulatorSourceWording";
 import { activeEmulatorNote, isNotEstablished } from "../utils/emulatorInstallation";
 import { useTriggerHandler } from "./emulatorStepping";
 import { useBumperHandler, usePlayRowRef } from "./tabStepping";
-import { applyAutomaticArtwork, applyTabSlotImage, cancelArtworkApply } from "../utils/artwork";
+import { cancelArtworkApply } from "../utils/artwork";
 import { settleArtworkGame } from "../utils/artworkGameChange";
-import { isKnownWithoutSgdbGame, loadArtworkSlots, useArtworkSlotsChanges } from "../utils/artworkSlotsStore";
+import { isKnownWithoutSgdbGame, useArtworkSlotsChanges } from "../utils/artworkSlotsStore";
 import { CHOOSE_GAME_FIRST } from "../utils/artworkTabWording";
 import { useAutoArtwork } from "../utils/autoArtwork";
-import { artworkApplyMessage } from "../utils/artworkApplyMessage";
-import { transportFailureSentence } from "../utils/transportFailureWording";
 import { hasAnySaveConflict } from "../utils/saveStatus";
 import { scrollToTop } from "../utils/scrollHelpers";
 import { getEventTarget } from "../utils/events";
-import {
-  testConnection,
-  probeReachability,
-  getSgdbResolution,
-  getRomMetadata,
-  isEndpointFailure,
-  refreshCoverArtwork,
-  setArtworkSlotAutomatic,
-  refreshSgdbArtwork,
-  debugLog,
-} from "../api/backend";
+import { testConnection, probeReachability, debugLog } from "../api/backend";
 import { isStrandedPanelFailure } from "../api/host";
 import { executeManualSaveSync } from "../utils/manualSaveSync";
 import { executeDeleteLocalSaves } from "../utils/saveSlotFlow";
 import { DELETE_LOCAL_SAVES_DESCRIPTION, DELETE_LOCAL_SAVES_TITLE } from "../utils/saveSlotWording";
 import { executeRomUninstall } from "../utils/romUninstall";
-import {
-  capturePruneLeaseAdmission,
-  isPruneLeaseCancellation,
-  mountPruneLeaseOwner,
-  releasePruneLeasesByOwner,
-} from "../utils/pruneLease";
+import { executeRefreshArtwork } from "../utils/artworkRefresh";
+import { executeRefreshMetadata } from "../utils/metadataRefresh";
+import { mountPruneLeaseOwner, releasePruneLeasesByOwner } from "../utils/pruneLease";
 import { executeGameCoreChange } from "../utils/coreOverride";
 import {
   frontendChoiceSentence,
@@ -89,9 +74,6 @@ import { getGameDetail, refreshCoreAndBios, refreshSaveStatus, useGameDetail } f
  *  worth a log line. It is NOT a deadline after which the server counts as
  *  unreachable — see the check below. */
 const CONNECTION_CHECK_DEADLINE_MS = 5000;
-
-/** What Refresh Artwork says where it failed without a reason of its own. */
-const REFRESH_ARTWORK_FAILED = "Failed to refresh artwork";
 
 /** Source of connection-check ids, in start order. Ids are handed out at module
  *  level rather than per component because the state they order is module-level
@@ -141,88 +123,6 @@ async function readAndBroadcastSaveStatus(appId: number, isCancelled: () => bool
   }
 }
 
-/** What reloading the cover came to: why it failed, `null` once reloaded, and whether it is Tender's SteamGridDB pick. */
-interface CoverReload {
-  failure: string | null;
-  steamGridDb: boolean;
-}
-
-/**
- * Reload RomM's cover for *romId* and hand it to Steam — where RomM has none, Tender's pick from SteamGridDB's covers,
- * downloaded anew and set (#2381 D23, D25) — and tell the game info panel.
- */
-async function refreshRommCover(romId: number, appId: number): Promise<CoverReload> {
-  // Re-download the RomM cover, rename to {app_id}p.png, and patch
-  // cover_path on the registry row so the game info panel can render the
-  // refreshed image.
-  const coverResult = await refreshCoverArtwork(romId).catch(
-    (
-      e,
-    ): {
-      success: boolean;
-      reason?: WireReason | "exception";
-      message: string;
-      cover_path?: string;
-      prune_lease_token?: string;
-    } => {
-      detach(debugLog(`refreshCoverArtwork rejected: ${e}`));
-      return { success: false, reason: "exception", message: "the request did not complete" };
-    },
-  );
-  let steamGridDb = false;
-  if (coverResult.success) {
-    await setRommCoverInSteam(romId, appId, coverResult.prune_lease_token);
-  } else {
-    detach(debugLog(`refreshCoverArtwork failed: ${coverResult.reason} — ${coverResult.message}`));
-    if (coverResult.reason !== "no_cover") return { failure: coverResult.message, steamGridDb };
-    const failure = await setSteamGridDbCover(romId, appId);
-    if (failure !== null) return { failure: failure ?? coverResult.message, steamGridDb };
-    steamGridDb = true;
-  }
-  // Notify the game info panel so it can re-render the cover image.
-  globalThis.dispatchEvent(
-    new CustomEvent("romm_data_changed", {
-      detail: { type: "cover_refreshed", rom_id: romId },
-    }),
-  );
-  return { failure: null, steamGridDb };
-}
-
-/**
- * Hand Steam the RomM cover the backend just reloaded, under the lease the reload answered with, as the ARTWORK tab's
- * Automatic sets RomM's cover: the grid file alone shows only after Steam restarts. A write that fails is logged; the
- * reload stands.
- */
-async function setRommCoverInSteam(romId: number, appId: number, leaseToken: string | undefined): Promise<void> {
-  if (!leaseToken) return;
-  const outcome = await applyTabSlotImage(
-    romId,
-    appId,
-    "cover",
-    { status: "cover", prune_lease_token: leaseToken },
-    false,
-  ).catch((e: unknown) => {
-    detach(debugLog(`Refresh Artwork: RomM's cover for appId ${appId} was not handed to Steam: ${e}`));
-    return null;
-  });
-  if (outcome === "refused") detach(debugLog(`Refresh Artwork: Steam refused RomM's cover for appId ${appId}`));
-}
-
-/**
- * Set the cover back to automatic for a game RomM has no cover for, which serves Tender's pick from SteamGridDB, and
- * hand it to Steam. `null` once Steam took it; why not otherwise, `undefined` where no answer came.
- */
-async function setSteamGridDbCover(romId: number, appId: number): Promise<string | null | undefined> {
-  const answer = await setArtworkSlotAutomatic(romId, "cover").catch((e: unknown) => {
-    detach(debugLog(`Refresh Artwork: the SteamGridDB cover for rom ${romId} was not served: ${e}`));
-    return null;
-  });
-  if (!answer) return undefined;
-  if (isEndpointFailure(answer)) return answer.message;
-  const outcome = await applyTabSlotImage(romId, appId, "cover", answer, false);
-  return outcome === "set" ? null : "Steam did not take the cover from SteamGridDB";
-}
-
 interface RomMPlaySectionProps {
   appId: number;
 }
@@ -238,7 +138,6 @@ import { registerConnectionHeartbeat } from "../utils/connectionHeartbeat";
 import { useMigrationStatus } from "../utils/migrationStore";
 import { useStrandedAnswer } from "../utils/strandedPanelStore";
 import { detach } from "../utils/detach";
-import type { WireReason } from "../types/reasons";
 import { announceCoreChange } from "../utils/coreChangedEvent";
 
 // S3776 is raised on the declaration line, so its NOSONAR must stay there. prettier-ignore stops
@@ -505,78 +404,15 @@ export const RomMPlaySection: FC<RomMPlaySectionProps> = ({ appId }) => { // NOS
     }
     const romId = detail.romId;
     setActionPending("artwork");
-    const admission = capturePruneLeaseAdmission(`game-detail:${appId}`);
-    let coverFailure: string | null = null;
-    let coverFromSteamGridDb = false;
-    const say = (sgdbResult: string) => {
-      if (!coverFailure || coverFailure === sgdbResult) {
-        showToast(sgdbResult);
-        return;
-      }
-      showToast(`${sgdbResult.replace(/\.$/, "")}. The RomM cover could not be updated: ${coverFailure}`);
-    };
     try {
-      // What each slot is decides what Refresh Artwork may replace: the cover
-      // only on automatic, the SteamGridDB slots only on automatic, never a
-      // slot the user chose or one set in Steam (#2381 D6).
-      const slots = await loadArtworkSlots(appId, romId);
-      if (!slots) {
-        showToast(REFRESH_ARTWORK_FAILED);
-        return;
-      }
-      if (slots.game.sgdb_id === null) {
-        showToast(CHOOSE_GAME_FIRST);
-        return;
-      }
-      if (slots.slots.some((row) => row.slot === "cover" && row.state === "automatic")) {
-        const reload = await refreshRommCover(romId, appId);
-        coverFailure = reload.failure;
-        coverFromSteamGridDb = reload.steamGridDb;
-      }
-
-      const resolution = await getSgdbResolution(romId).catch((e): null => {
-        detach(debugLog(`getSgdbResolution rejected: ${e}`));
-        return null;
+      await executeRefreshArtwork({
+        romId,
+        appId,
+        leaseOwner: `game-detail:${appId}`,
+        tag: "handleRefreshArtwork",
       });
-      if (!resolution) {
-        say(REFRESH_ARTWORK_FAILED);
-        return;
-      }
-      if (isEndpointFailure(resolution)) {
-        say(resolution.message);
-        return;
-      }
-
-      switch (resolution.decision) {
-        case "no_api_key":
-          say("Set a SteamGridDB API key in Settings first");
-          break;
-        case "resolved": {
-          const refreshed = await refreshSgdbArtwork(romId, resolution.sgdb_id);
-          if (isEndpointFailure(refreshed)) {
-            say(refreshed.message);
-            break;
-          }
-          say(artworkApplyMessage(await applyAutomaticArtwork(romId, appId), coverFromSteamGridDb));
-          break;
-        }
-        case "needs_pick":
-          // The game is chosen in the ARTWORK tab alone (#2381 D3).
-          say(CHOOSE_GAME_FIRST);
-          break;
-      }
-    } catch (e) {
-      // Leaving the game page cancels the artwork continuation mid-apply — that is
-      // teardown, not a refresh failure, so it must not toast at the next surface.
-      if (isPruneLeaseCancellation(e, admission)) {
-        detach(debugLog(`handleRefreshArtwork: continuation was cancelled: ${e}`));
-        return;
-      }
-      detach(debugLog(`handleRefreshArtwork: the refresh failed: ${e}`));
-      say(transportFailureSentence(REFRESH_ARTWORK_FAILED, e) ?? REFRESH_ARTWORK_FAILED);
     } finally {
       setActionPending(null);
-      detach(loadArtworkSlots(appId, romId));
     }
   };
 
@@ -584,13 +420,7 @@ export const RomMPlaySection: FC<RomMPlaySectionProps> = ({ appId }) => { // NOS
     if (actionPending || !detail.romId) return;
     setActionPending("metadata");
     try {
-      await getRomMetadata(detail.romId);
-      showToast("Metadata refreshed");
-      globalThis.dispatchEvent(
-        new CustomEvent("romm_data_changed", { detail: { type: "metadata", rom_id: detail.romId } }),
-      );
-    } catch {
-      showToast("Failed to refresh metadata");
+      await executeRefreshMetadata(detail.romId);
     } finally {
       setActionPending(null);
     }
