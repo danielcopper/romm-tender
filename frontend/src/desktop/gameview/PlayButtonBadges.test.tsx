@@ -972,7 +972,12 @@ describe("PlayButtonBadges", () => {
   }
 
   it.each([
-    ["SAVE SYNC and BIOS alone when achievements are absent", null, 5, ["tender-desktop-save-sync", "tender-desktop-bios"]],
+    [
+      "SAVE SYNC and BIOS alone when achievements are absent",
+      null,
+      5,
+      ["tender-desktop-save-sync", "tender-desktop-bios"],
+    ],
     [
       "SAVE SYNC, BIOS, and ACHIEVEMENTS alone when raId is set",
       1234,

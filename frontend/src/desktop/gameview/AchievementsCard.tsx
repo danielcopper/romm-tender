@@ -1,8 +1,3 @@
-/**
- * The Achievements card of the desktop game view: recent unlocks and progress
- * loaded through `useAchievements`, with a modal showing the full list.
- */
-
 import { useEffect, useMemo, useState, type CSSProperties, type FC } from "react";
 import type { Achievement, EarnedAchievement } from "../../types";
 import {

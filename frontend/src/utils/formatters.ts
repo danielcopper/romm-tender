@@ -147,7 +147,7 @@ export function formatCheevoDate(dateStr: string): string {
  * when parsing fails.
  */
 export function formatModalUnlockDate(dateStr: string): string {
-  const normalized = dateStr.includes("T") ? dateStr : dateStr.replace(" ", "T");
+  const normalized = dateStr.replace(" ", "T");
   const hasZone = normalized.endsWith("Z") || /[+-]\d{2}(?::?\d{2})?$/.test(normalized);
   const d = new Date(hasZone ? normalized : `${normalized}Z`);
   if (!Number.isNaN(d.getTime())) {

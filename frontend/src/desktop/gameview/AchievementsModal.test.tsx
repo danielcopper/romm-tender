@@ -3,35 +3,12 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { Window as HappyWindow } from "happy-dom";
 import { AchievementsModal } from "./AchievementsModal";
+import { CORE_ACHIEVEMENTS, makeAchievement } from "../../test-utils/achievementFixtures";
 import type { Achievement, AchievementProgress } from "../../types";
 
-function makeCheevo(
-  raId: number,
-  title: string,
-  description: string,
-  points: number,
-  displayOrder: number,
-  numAwarded: number,
-): Achievement {
-  return {
-    ra_id: raId,
-    badge_id: `badge_${raId}`,
-    title,
-    description,
-    points,
-    badge_url: `https://retroachievements.org/Badge/${raId}.png`,
-    badge_url_lock: `https://retroachievements.org/Badge/${raId}_lock.png`,
-    display_order: displayOrder,
-    type: "",
-    num_awarded: numAwarded,
-    num_awarded_hardcore: Math.floor(numAwarded / 2),
-  };
-}
-
 const SAMPLE_ACHIEVEMENTS: Achievement[] = [
-  makeCheevo(101, "You Will Get The Power!", "Hit Klepto", 5, 1, 575),
-  makeCheevo(102, "Smoking Joe", "Beat Joe in singles and unlock him as a playable character", 10, 2, 900),
-  makeCheevo(103, "Club Slots Champion", "Win every Club Slots challenge", 25, 3, 0),
+  ...CORE_ACHIEVEMENTS,
+  makeAchievement(103, "Club Slots Champion", "Win every Club Slots challenge", 25, 3, 0),
 ];
 
 const SAMPLE_PROGRESS: AchievementProgress = {
@@ -53,8 +30,8 @@ const SAMPLE_PROGRESS: AchievementProgress = {
   ],
 };
 
-function renderModal(overrides: Partial<Parameters<typeof AchievementsModal>[0]> = {}) {
-  return render(
+function modalElement(overrides: Partial<Parameters<typeof AchievementsModal>[0]> = {}) {
+  return (
     <AchievementsModal
       isOpen={true}
       onClose={vi.fn()}
@@ -65,8 +42,12 @@ function renderModal(overrides: Partial<Parameters<typeof AchievementsModal>[0]>
       loading={false}
       isOffline={false}
       {...overrides}
-    />,
+    />
   );
+}
+
+function renderModal(overrides: Partial<Parameters<typeof AchievementsModal>[0]> = {}) {
+  return render(modalElement(overrides));
 }
 
 describe("AchievementsModal", () => {
@@ -110,6 +91,7 @@ describe("AchievementsModal", () => {
     expect(imgs[3]).toHaveStyle({ width: "52px", height: "52px", filter: "grayscale(0.85) opacity(0.4)" });
 
     expect(screen.getByText("Smoking Joe")).toBeInTheDocument();
+    expect(screen.getByText("Beat Joe in singles and unlock him as a playable character")).toBeInTheDocument();
     expect(screen.getByText("You Will Get The Power!")).toBeInTheDocument();
     expect(screen.getByText("Club Slots Champion")).toBeInTheDocument();
     expect(screen.getByText("575 players have this achievement")).toBeInTheDocument();
@@ -137,21 +119,18 @@ describe("AchievementsModal", () => {
     expect(screen.getByText("(33%)")).toBeInTheDocument();
     expect(screen.getByText("1 OF 3 ACHIEVEMENTS EARNED")).toBeInTheDocument();
 
-    const extra = makeCheevo(104, "Bonus Star", "Find the star", 15, 4, 12);
+    const extra = makeAchievement(104, "Bonus Star", "Find the star", 15, 4, 12);
+    const expandedAchievements = [...SAMPLE_ACHIEVEMENTS, extra];
     rerender(
-      <AchievementsModal
-        isOpen={true}
-        onClose={secondClose}
-        title="Mario Golf"
-        covers={[]}
-        achievements={[...SAMPLE_ACHIEVEMENTS, extra]}
-        progress={SAMPLE_PROGRESS}
-        loading={false}
-        isOffline={false}
-      />,
+      modalElement({ onClose: secondClose, covers: [], achievements: expandedAchievements, progress: initialProgress }),
     );
-
     expect(screen.getByText("Bonus Star")).toBeInTheDocument();
+
+    rerender(
+      modalElement({ onClose: secondClose, covers: [], achievements: expandedAchievements, progress: SAMPLE_PROGRESS }),
+    );
+    const titles = screen.getAllByText(/Smoking Joe|You Will Get The Power!/);
+    expect(titles.map((el) => el.textContent)).toEqual(["Smoking Joe", "You Will Get The Power!"]);
     expect(screen.getByText("HC")).toBeInTheDocument();
 
     const ownView = screen.getByRole("dialog").ownerDocument.defaultView!;
@@ -239,30 +218,8 @@ describe("AchievementsModal", () => {
     fireEvent.click(closeBtn);
     expect(handleClose).toHaveBeenCalledTimes(1);
 
-    rerender(
-      <AchievementsModal
-        isOpen={false}
-        onClose={handleClose}
-        title="Mario Golf"
-        covers={[]}
-        achievements={SAMPLE_ACHIEVEMENTS}
-        progress={SAMPLE_PROGRESS}
-        loading={false}
-        isOffline={false}
-      />,
-    );
-    rerender(
-      <AchievementsModal
-        isOpen={true}
-        onClose={handleClose}
-        title="Mario Golf"
-        covers={[]}
-        achievements={SAMPLE_ACHIEVEMENTS}
-        progress={SAMPLE_PROGRESS}
-        loading={false}
-        isOffline={false}
-      />,
-    );
+    rerender(modalElement({ isOpen: false, onClose: handleClose, covers: [] }));
+    rerender(modalElement({ isOpen: true, onClose: handleClose, covers: [] }));
     expect((screen.getByPlaceholderText("Search") as HTMLInputElement).value).toBe("");
   });
 
@@ -300,19 +257,7 @@ describe("AchievementsModal", () => {
     otherDoc.body.appendChild(host);
 
     try {
-      const { unmount } = render(
-        <AchievementsModal
-          isOpen={true}
-          onClose={handleClose}
-          title="Mario Golf"
-          covers={[]}
-          achievements={SAMPLE_ACHIEVEMENTS}
-          progress={SAMPLE_PROGRESS}
-          loading={false}
-          isOffline={false}
-        />,
-        { container: host },
-      );
+      const { unmount } = render(modalElement({ onClose: handleClose, covers: [] }), { container: host });
 
       expect(otherDoc.body.querySelector("dialog")).not.toBeNull();
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));

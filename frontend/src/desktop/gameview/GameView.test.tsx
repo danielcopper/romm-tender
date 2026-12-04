@@ -113,7 +113,9 @@ describe("GameView", () => {
     rerender(<GameView appId={APP_ID} />);
 
     const achievementsCard = screen.getByTestId("desktop-achievements-card");
-    expect(columnsGrid.children[1]).toContainElement(achievementsCard);
+    const rightColumn = columnsGrid.children[1]!;
+    expect(rightColumn.children[0]).toBe(savesCard);
+    expect(rightColumn.children[1]).toBe(achievementsCard);
     expect(backend.getAchievements).toHaveBeenCalledWith(42);
   });
 

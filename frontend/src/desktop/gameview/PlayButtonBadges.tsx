@@ -142,9 +142,8 @@ interface AchievementCountsOverride {
 }
 
 /**
- * Live achievement counts broadcast by `AchievementsCard` for `romId`, overlaid
- * onto `gameDetailStore`'s cached counts and tagged by `romId` so a version
- * switch never carries the previous ROM's counts.
+ * Live achievement counts broadcast by `AchievementsCard` for `romId`, tagged
+ * by `romId` so a version switch never carries the previous ROM's counts.
  */
 function useAchievementCountsOverride(romId: number | null, wanted: boolean): { earned: number; total: number } | null {
   const [override, setOverride] = useState<AchievementCountsOverride | null>(null);

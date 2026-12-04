@@ -29,7 +29,8 @@ whose confirmation copy (`frontend/src/utils/biosConfirmWording.ts`) opens in th
 `appId` through `frontend/src/api/sharedReads.ts`, calls `getBiosStatus` (`frontend/src/api/backend.ts`) directly on
 later reads (version switches, newly recorded `platformFolder`, core picks, action re-reads, and matching external
 `romm_data_changed` events), tags its held answer by `romId` and orders reads for the same ROM by sequence, and draws
-nothing before the ROM identity is known or on a stranded panel ([invariant register](invariants/panel.md)). The right column holds Saves (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, with
+nothing before the ROM identity is known or on a stranded panel ([invariant register](invariants/panel.md)). The right
+column holds Saves (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, with
 `frontend/src/desktop/gameview/DesktopSlotPanel.tsx` and `frontend/src/desktop/gameview/DesktopVersionHistory.tsx`,
 backed by the shared hooks `frontend/src/utils/useSlotPanelState.ts` and `frontend/src/utils/useFileVersionHistory.ts`),
 which draws what Big Picture's **SAVES** tab (`frontend/src/bigpicture/SavesTab.tsx`,

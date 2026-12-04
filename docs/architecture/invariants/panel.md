@@ -95,7 +95,8 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   `frontend/src/index.test.tsx`, `frontend/src/bigpicture/RomMGameInfoPanel.test.tsx`,
   `frontend/src/bigpicture/RomMPlaySection.test.tsx`, `frontend/src/bigpicture/CustomPlayButton.test.tsx`,
   `frontend/src/utils/launchInterceptor.test.ts`, `frontend/src/boot/FallbackActions.test.tsx` and, in the desktop dev
-  build, `frontend/src/desktop/gameview/PlayButton.test.tsx`, `frontend/src/desktop/gameview/EmulationSettings.test.tsx`,
+  build, `frontend/src/desktop/gameview/PlayButton.test.tsx`,
+  `frontend/src/desktop/gameview/EmulationSettings.test.tsx`,
   `frontend/src/desktop/gameview/SaveManagementCard.test.tsx` and
   `frontend/src/desktop/gameview/AchievementsCard.test.tsx`, each in its stranded-panel `describe` block (or
   `"gates before mounting content"` in `SaveManagementCard.test.tsx`). They pin the six shells a shipped bundle has that

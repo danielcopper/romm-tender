@@ -1,9 +1,3 @@
-/**
- * Full-list RetroAchievements modal for the desktop game view, portalled into
- * the desktop client window's body with search filtering and recent-first
- * ordering.
- */
-
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from "react";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../../types";
 import { achievementProgressCounts, earnedByBadgeId, orderEarnedRecentFirst } from "../../utils/achievements";
@@ -204,7 +198,6 @@ const BADGE_BASE_STYLE: CSSProperties = {
   flexShrink: 0,
 };
 
-/** Style for an achievement badge icon at `size` px across earned, hardcore, and locked states. */
 function achievementBadgeStyle(size: number, isEarned: boolean, isHardcore: boolean): CSSProperties {
   const dim = `${size}px`;
   if (isHardcore) {
@@ -312,7 +305,6 @@ const EARNED_BAR_STYLE: CSSProperties = {
   boxShadow: "0 0 6px rgba(0, 162, 255, 0.5)",
 };
 
-/** Status sentence shown when no achievement list is on hand yet. */
 export function achievementStatusSentence(loading: boolean, isOffline: boolean): string {
   if (loading) return "Loading achievements…";
   if (isOffline) return "RomM offline — achievements unavailable.";
@@ -410,8 +402,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
     dialogRef.current?.focus();
   }, []);
 
-  // Bind Escape on the dialog's own window rather than SharedJSContext's global
-  // window (`docs/architecture/desktop-dom-architecture.md`, "Two windows, two realms").
+  // Bind Escape on the dialog's own window (docs/architecture/desktop-dom-architecture.md, "Two windows, two realms").
   useEffect(() => {
     const view = dialogRef.current?.ownerDocument.defaultView;
     if (!view) return;
