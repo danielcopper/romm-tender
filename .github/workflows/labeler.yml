@@ -1,5 +1,6 @@
 name: PR labeler
 
+# Runs with write access, also on PRs from forks: never check out or run the PR's code here.
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]
