@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FC } from "react";
+import { useMemo, useState, type CSSProperties, type FC } from "react";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../../types";
-import { achievementProgressCounts, earnedByBadgeId, orderEarnedRecentFirst } from "../../utils/achievements";
-import { formatModalUnlockDate } from "../../utils/formatters";
+import {
+  achievementBadgeSrc,
+  achievementProgressCounts,
+  earnedByBadgeId,
+  orderEarnedRecentFirst,
+} from "../../utils/achievements";
+import { achievementStatusSentence } from "../../utils/achievementsWording";
+import { formatCheevoUnlockDate } from "../../utils/formatters";
+import { useDialogFocusAndEscape } from "./dialogs/DesktopDialog";
 import { DialogPortal } from "./dialogs/useDialogHost";
-import { BACKDROP_BUTTON_STYLE, MODAL_CONTAINER_STYLE } from "./styles";
+import { BACKDROP_BUTTON_STYLE, DIALOG_BOX_BASE_STYLE, MODAL_CONTAINER_STYLE } from "./styles";
 
 interface AchievementsModalProps {
   isOpen: boolean;
@@ -17,23 +24,12 @@ interface AchievementsModalProps {
 }
 
 const DIALOG_BOX_STYLE: CSSProperties = {
+  ...DIALOG_BOX_BASE_STYLE,
   width: "720px",
-  maxWidth: "92vw",
-  maxHeight: "88vh",
-  background: "linear-gradient(180deg, #243547 0%, #17212b 40%, #0e141b 100%)",
-  backgroundColor: "#161e27",
-  border: "1px solid rgba(255, 255, 255, 0.15)",
-  borderRadius: "6px",
-  boxShadow: "0 16px 48px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.12)",
   display: "flex",
   flexDirection: "column",
-  position: "relative",
-  zIndex: 1,
-  color: "#c7d5e0",
-  fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   overflow: "hidden",
   padding: 0,
-  outline: "none",
 };
 
 const HEADER_SECTION_STYLE: CSSProperties = {
@@ -220,10 +216,6 @@ function achievementBadgeStyle(size: number, isEarned: boolean, isHardcore: bool
   };
 }
 
-function achievementBadgeSrc(a: Achievement, isEarned: boolean): string {
-  return isEarned ? a.badge_url : a.badge_url_lock || a.badge_url;
-}
-
 const MIDDLE_COL_STYLE: CSSProperties = {
   flex: 1,
   minWidth: 0,
@@ -305,12 +297,6 @@ const EARNED_BAR_STYLE: CSSProperties = {
   boxShadow: "0 0 6px rgba(0, 162, 255, 0.5)",
 };
 
-export function achievementStatusSentence(loading: boolean, isOffline: boolean): string {
-  if (loading) return "Loading achievements…";
-  if (isOffline) return "RomM offline — achievements unavailable.";
-  return "No achievements found for this game.";
-}
-
 const ModalCover: FC<{ sources: readonly string[] }> = ({ sources }) => {
   const [failed, setFailed] = useState(0);
   const src = sources[failed];
@@ -350,6 +336,7 @@ const ModalAchievementRow: FC<{
 }> = ({ achievement: a, earnedData }) => {
   const isEarned = earnedData !== undefined;
   const isHardcore = Boolean(earnedData?.date_hardcore);
+  const unlockDateLabel = earnedData?.date ? `Unlocked ${formatCheevoUnlockDate(earnedData.date)}` : "Unlocked";
 
   return (
     <div style={isEarned ? ROW_EARNED_STYLE : ROW_LOCKED_STYLE}>
@@ -365,11 +352,9 @@ const ModalAchievementRow: FC<{
       <div style={RIGHT_COL_STYLE}>
         {isEarned ? (
           <>
-            <div style={UNLOCK_DATE_STYLE}>
-              {earnedData.date ? `Unlocked ${formatModalUnlockDate(earnedData.date)}` : "Unlocked"}
-            </div>
+            <div style={UNLOCK_DATE_STYLE}>{unlockDateLabel}</div>
             {isHardcore && earnedData.date_hardcore && (
-              <HardcoreDateTag date={formatModalUnlockDate(earnedData.date_hardcore)} fontSize="10px" />
+              <HardcoreDateTag date={formatCheevoUnlockDate(earnedData.date_hardcore)} fontSize="10px" />
             )}
             <div style={MODAL_POINTS_EARNED_STYLE}>{`${a.points} pts`}</div>
             <div style={EARNED_BAR_STYLE} />
@@ -396,24 +381,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
   const [searchQuery, setSearchQuery] = useState("");
   const [closeHovered, setCloseHovered] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
-  const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    dialogRef.current?.focus();
-  }, []);
-
-  // Bind Escape on the dialog's own window (docs/architecture/desktop-dom-architecture.md, "Two windows, two realms").
-  useEffect(() => {
-    const view = dialogRef.current?.ownerDocument.defaultView;
-    if (!view) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.preventDefault();
-      onClose();
-    };
-    view.addEventListener("keydown", handleKeyDown);
-    return () => view.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  const dialogRef = useDialogFocusAndEscape(onClose);
 
   const { earned, total, pct } = achievementProgressCounts(achievements, progress);
   const earnedMap = useMemo(() => earnedByBadgeId(progress), [progress]);
@@ -438,7 +406,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
         ref={dialogRef}
         open
         aria-modal="true"
-        aria-labelledby="achievements-modal-title"
+        aria-labelledby="tender-desktop-achievements-title"
         tabIndex={-1}
         style={DIALOG_BOX_STYLE}
       >
@@ -446,7 +414,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
           <div style={TOP_ROW_STYLE}>
             <div style={TITLE_GROUP_STYLE}>
               <ModalCover key={covers.join("|")} sources={covers} />
-              <h2 id="achievements-modal-title" style={MODAL_TITLE_STYLE}>
+              <h2 id="tender-desktop-achievements-title" style={MODAL_TITLE_STYLE}>
                 {title}
               </h2>
             </div>

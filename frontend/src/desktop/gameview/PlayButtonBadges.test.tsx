@@ -834,6 +834,11 @@ describe("PlayButtonBadges", () => {
       rerender(draw(detail({ romId: ROM_ID + 1, raId: 1234, achievementEarned: 2, achievementTotal: 8 })));
       expect(screen.getByText("2/8")).toBeInTheDocument();
 
+      // Switching back before the other version broadcasts must not resurrect the old override.
+      rerender(draw(detail({ romId: ROM_ID, raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
+      expect(screen.getByText("1/10")).toBeInTheDocument();
+
+      rerender(draw(detail({ romId: ROM_ID + 1, raId: 1234, achievementEarned: 2, achievementTotal: 8 })));
       act(() => {
         globalThis.dispatchEvent(
           new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID + 1, earned: 5, total: 8 } }),

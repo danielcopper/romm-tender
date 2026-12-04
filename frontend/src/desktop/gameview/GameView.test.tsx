@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { _resetArtworkSlotsForTests, loadArtworkSlots, noteArtworkWritten } from "../../utils/artworkSlotsStore";
+import { requestOpenAchievementsModal } from "./AchievementsCard";
 import { GameView } from "./GameView";
 import * as backend from "../../api/backend";
 import * as gameDetailStore from "../../utils/gameDetailStore";
@@ -117,6 +118,16 @@ describe("GameView", () => {
     expect(rightColumn.children[0]).toBe(savesCard);
     expect(rightColumn.children[1]).toBe(achievementsCard);
     expect(backend.getAchievements).toHaveBeenCalledWith(42);
+
+    act(() => {
+      requestOpenAchievementsModal(42);
+    });
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector("h2")).toHaveTextContent("Mario Golf: Advance Tour");
+    expect(dialog.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringMatching(/^https:\/\/steamloopback\.host\/customimages\/12345p\.jpg\?v=9&t=/),
+    );
   });
 
   it("signs the cover by the ARTWORK read held for the page's ROM", async () => {

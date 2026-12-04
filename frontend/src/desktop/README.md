@@ -33,8 +33,9 @@ page, and the rules every change to that page follows, are in
   card's conflict prompt (`desktopSlotConflictDialog`), Delete Local Saves confirmation (`desktopDeleteLocalSavesDialog`
   / `DesktopDeleteLocalSavesDialog`), new slot dialog (`DesktopNewSlotDialog`), copy-to-slot picker
   (`desktopCopySlotDialog` / `DesktopCopySlotDialog`) and Delete Slot confirmation (`desktopDeleteSlotDialog` /
-  `DesktopDeleteSlotDialog`), the frame they are drawn in (`DesktopDialog`), `AskDialog`, the shape of one question, and
-  `useDialogHost`, which asks one from inside a component.
+  `DesktopDeleteSlotDialog`), the frame prompt dialogs are drawn in (`DesktopDialog`, plus `useDialogFocusAndEscape`),
+  `AskDialog`, the shape of one question, and `useDialogHost` / `DialogPortal`, which ask one from inside a component
+  and portal dialogs into the desktop window's body.
 - `gameview/styles.ts` — the play bar's glass and pinned colours, which `stickyPlayBarController.ts` applies, the cards'
   styles, the dialog frame's backdrop and buttons, the shapes the Play button's group and buttons start from, and the
   panel and entries of the menus that open under them, the game menu's and the selector's.

@@ -119,6 +119,10 @@ describe("AchievementsModal", () => {
     expect(screen.getByText("(33%)")).toBeInTheDocument();
     expect(screen.getByText("1 OF 3 ACHIEVEMENTS EARNED")).toBeInTheDocument();
 
+    const ownView = screen.getByRole("dialog").ownerDocument.defaultView!;
+    const addKeySpy = vi.spyOn(ownView, "addEventListener");
+    const removeKeySpy = vi.spyOn(ownView, "removeEventListener");
+
     const extra = makeAchievement(104, "Bonus Star", "Find the star", 15, 4, 12);
     const expandedAchievements = [...SAMPLE_ACHIEVEMENTS, extra];
     rerender(
@@ -133,7 +137,9 @@ describe("AchievementsModal", () => {
     expect(titles.map((el) => el.textContent)).toEqual(["Smoking Joe", "You Will Get The Power!"]);
     expect(screen.getByText("HC")).toBeInTheDocument();
 
-    const ownView = screen.getByRole("dialog").ownerDocument.defaultView!;
+    expect(addKeySpy.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(0);
+    expect(removeKeySpy.mock.calls.filter(([type]) => type === "keydown")).toHaveLength(0);
+
     ownView.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", cancelable: true }));
     expect(firstClose).not.toHaveBeenCalled();
     expect(secondClose).toHaveBeenCalledTimes(1);
@@ -172,7 +178,7 @@ describe("AchievementsModal", () => {
   });
 
   it("steps through cover candidates on error and hides the header image once exhausted", () => {
-    renderModal({
+    const { rerender } = renderModal({
       covers: [
         "https://steamloopback.host/customimages/12345p.jpg",
         "https://steamloopback.host/customimages/12345p.png",
@@ -188,6 +194,12 @@ describe("AchievementsModal", () => {
 
     fireEvent.error(header.querySelector("img")!);
     expect(header.querySelector("img")).toBeNull();
+
+    rerender(modalElement({ covers: ["https://steamloopback.host/customimages/12345p.jpg?v=2"] }));
+    expect(header.querySelector("img")).toHaveAttribute(
+      "src",
+      "https://steamloopback.host/customimages/12345p.jpg?v=2",
+    );
   });
 
   it("filters achievements by title or description and resets search when closed", () => {

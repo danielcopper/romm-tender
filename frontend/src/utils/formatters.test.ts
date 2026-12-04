@@ -2,8 +2,8 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   formatBytes,
   formatCheevoDate,
+  formatCheevoUnlockDate,
   formatLastPlayed,
-  formatModalUnlockDate,
   formatPlaytime,
   formatSteamPlaytime,
   formatReleaseDate,
@@ -331,7 +331,7 @@ describe("formatCheevoDate", () => {
   });
 });
 
-describe("formatModalUnlockDate", () => {
+describe("formatCheevoUnlockDate", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -346,7 +346,7 @@ describe("formatModalUnlockDate", () => {
       return Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(this);
     });
 
-    expect(formatModalUnlockDate("2025-02-22 12:48:00")).toBe("Feb 22, 2025, 12:48 PM");
+    expect(formatCheevoUnlockDate("2025-02-22 12:48:00")).toBe("Feb 22, 2025, 12:48 PM");
     expect(spy).toHaveBeenCalledTimes(1);
   });
 
@@ -355,11 +355,11 @@ describe("formatModalUnlockDate", () => {
       return Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(this);
     });
 
-    expect(formatModalUnlockDate("2025-02-22T12:48:00Z")).toBe("Feb 22, 2025, 12:48 PM");
-    expect(formatModalUnlockDate("2025-02-22T14:48:00+02:00")).toBe("Feb 22, 2025, 12:48 PM");
+    expect(formatCheevoUnlockDate("2025-02-22T12:48:00Z")).toBe("Feb 22, 2025, 12:48 PM");
+    expect(formatCheevoUnlockDate("2025-02-22T14:48:00+02:00")).toBe("Feb 22, 2025, 12:48 PM");
   });
 
   it("falls back to stripping seconds when parsing fails", () => {
-    expect(formatModalUnlockDate("invalid-date 12:34:56")).toBe("invalid-date 12:34");
+    expect(formatCheevoUnlockDate("invalid-date 12:34:56")).toBe("invalid-date 12:34");
   });
 });

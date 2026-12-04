@@ -6,6 +6,7 @@
 import { useEffect, useReducer, useState, type CSSProperties, type FC, type ReactNode } from "react";
 import { getSaveSetupInfo, getSaveSyncAvailability, isSaveTrackingConfigured } from "../../api/backend";
 import type { SaveSetupInfo, SaveStatus } from "../../types";
+import type { RommAchievementsUpdatedDetail } from "../../types/events";
 import { BIOS_MISSING_RED } from "../../utils/biosColor";
 import { formatBytes } from "../../utils/formatters";
 import type { GameDetailState } from "../../utils/gameDetailStore";
@@ -135,19 +136,9 @@ function useMinuteTick(active: boolean): void {
   }, [active]);
 }
 
-interface AchievementCountsOverride {
-  romId: number;
-  earned: number;
-  total: number;
-}
-
-/**
- * Live achievement counts broadcast by `AchievementsCard` for `romId`, tagged
- * by `romId` so a version switch never carries the previous ROM's counts.
- */
 function useAchievementCountsOverride(romId: number | null, wanted: boolean): { earned: number; total: number } | null {
-  const [override, setOverride] = useState<AchievementCountsOverride | null>(null);
-  if (!wanted && override !== null) setOverride(null);
+  const [override, setOverride] = useState<RommAchievementsUpdatedDetail | null>(null);
+  if (override !== null && (!wanted || override.romId !== romId)) setOverride(null);
 
   useEffect(() => {
     if (romId === null || !wanted) return;

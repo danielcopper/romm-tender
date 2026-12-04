@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState, type CSSProperties, type FC } from "react";
 import type { Achievement, EarnedAchievement } from "../../types";
+import type { RommAchievementsUpdatedDetail, RommOpenAchievementsModalDetail } from "../../types/events";
 import {
   achievementProgressCounts,
   earnedByBadgeId,
   orderEarnedRecentFirst,
   useAchievements,
 } from "../../utils/achievements";
+import { achievementStatusSentence } from "../../utils/achievementsWording";
 import { formatCheevoDate } from "../../utils/formatters";
 import { useStrandedAnswer } from "../../utils/strandedPanelStore";
 import {
@@ -14,7 +16,6 @@ import {
   HardcoreDateTag,
   POINTS_EARNED_STYLE,
   POINTS_LOCKED_STYLE,
-  achievementStatusSentence,
 } from "./AchievementsModal";
 import { CARD_STYLE } from "./styles";
 
@@ -39,15 +40,14 @@ let pendingOpenModalRomId: number | null = null;
 /** Open the Achievements modal for `romId` immediately if mounted, or on next mount. */
 export function requestOpenAchievementsModal(romId: number): void {
   pendingOpenModalRomId = romId;
-  globalThis.dispatchEvent(new CustomEvent("romm_open_achievements_modal", { detail: { romId } }));
+  const detail: RommOpenAchievementsModalDetail = { romId };
+  globalThis.dispatchEvent(new CustomEvent("romm_open_achievements_modal", { detail }));
 }
 
 function consumeOpenAchievementsModal(romId: number): boolean {
-  if (pendingOpenModalRomId === romId) {
-    pendingOpenModalRomId = null;
-    return true;
-  }
-  return false;
+  const matched = pendingOpenModalRomId === romId;
+  pendingOpenModalRomId = null;
+  return matched;
 }
 
 const EMPTY_STATE_TEXT_STYLE: CSSProperties = {
@@ -246,8 +246,8 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
     const handleOpen = ({ detail }: WindowEventMap["romm_open_achievements_modal"]) => {
       if (detail.romId === romId) {
         setModalOpen(true);
-        consumeOpenAchievementsModal(romId);
       }
+      pendingOpenModalRomId = null;
     };
     globalThis.addEventListener("romm_open_achievements_modal", handleOpen);
     return () => globalThis.removeEventListener("romm_open_achievements_modal", handleOpen);
@@ -258,11 +258,8 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
 
   useEffect(() => {
     if (!hasAchievementData) return;
-    globalThis.dispatchEvent(
-      new CustomEvent("romm_achievements_updated", {
-        detail: { romId, earned, total },
-      }),
-    );
+    const detail: RommAchievementsUpdatedDetail = { romId, earned, total };
+    globalThis.dispatchEvent(new CustomEvent("romm_achievements_updated", { detail }));
   }, [romId, hasAchievementData, earned, total]);
 
   const earnedMap = useMemo(() => earnedByBadgeId(progress), [progress]);

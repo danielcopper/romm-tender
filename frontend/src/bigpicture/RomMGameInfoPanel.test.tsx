@@ -2847,6 +2847,50 @@ describe("RomMGameInfoPanel", () => {
       // Date strips the seconds.
       expect(container.textContent).toContain("2025-02-14 15:45");
       expect(container.textContent).not.toContain("2025-02-14 15:45:38");
+      const badgeSrcs = Array.from(container.querySelectorAll(".romm-cheevo-list img"), (el) => el.getAttribute("src"));
+      expect(badgeSrcs).toEqual(["http://example/b1.png", "http://example/b2.png", "http://example/b3-lock.png"]);
+    });
+
+    it("achievements tab: falls back to achievements.length when progress is absent", async () => {
+      vi.mocked(cachedStore.getCachedGameDetail).mockResolvedValue({
+        found: true,
+        rom_id: 88,
+        ra_id: 42,
+        metadata: makeMetadata(),
+        stale_fields: [],
+      });
+      vi.mocked(backend.getAchievements).mockResolvedValue({
+        success: true,
+        total: 1,
+        achievements: [
+          {
+            ra_id: 1,
+            badge_id: "b1",
+            title: "First Steps",
+            description: "Did the thing",
+            points: 5,
+            badge_url: "http://example/b1.png",
+            badge_url_lock: "http://example/b1-lock.png",
+            display_order: 1,
+            type: "win",
+            num_awarded: 0,
+            num_awarded_hardcore: 0,
+          },
+        ],
+      });
+      vi.mocked(backend.getAchievementProgress).mockResolvedValue({
+        success: false,
+        reason: "server_unreachable",
+        message: "down",
+      });
+      const { container } = render(<RomMGameInfoPanel appId={testAppId} />);
+      await flushAsync();
+      await act(async () => {
+        globalThis.dispatchEvent(new CustomEvent("romm_tab_switch", { detail: { tab: "achievements" } }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(container.textContent).toContain("0 / 1 Achievements");
     });
 
     it("achievements tab: empty list → 'No achievements found' message", async () => {

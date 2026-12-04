@@ -210,20 +210,43 @@ describe("AchievementsCard", () => {
   });
 
   it("opens modal on romm_open_achievements_modal only for matching romId and honors pre-mount request", async () => {
-    const { unmount } = renderCard();
+    const first = renderCard();
 
     await waitFor(() => expect(screen.getByText("Achievements")).toBeInTheDocument());
 
     act(() => {
-      globalThis.dispatchEvent(new CustomEvent("romm_open_achievements_modal", { detail: { romId: 99 } }));
+      requestOpenAchievementsModal(99);
     });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    first.unmount();
 
+    // Mismatched request 99 was cleared by the mounted card, so mounting 99 does not auto-open.
+    const remount99 = renderCard({ romId: 99 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    remount99.unmount();
+
+    const second = renderCard({ romId: 42 });
+    await waitFor(() => expect(screen.getByText("Achievements")).toBeInTheDocument());
     act(() => {
-      globalThis.dispatchEvent(new CustomEvent("romm_open_achievements_modal", { detail: { romId: 42 } }));
+      requestOpenAchievementsModal(42);
     });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    unmount();
+    second.unmount();
+
+    // Mounted open consumed pending 42, so remounting 42 does not auto-open.
+    const remount42 = renderCard({ romId: 42 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    remount42.unmount();
+
+    // Unconsumed pre-mount request for 42 is discarded when another ROM mounts instead.
+    requestOpenAchievementsModal(42);
+    const otherMount = renderCard({ romId: 88 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    otherMount.unmount();
+
+    const later42 = renderCard({ romId: 42 });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    later42.unmount();
 
     requestOpenAchievementsModal(77);
     renderCard({ romId: 77 });

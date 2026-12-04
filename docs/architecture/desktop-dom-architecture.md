@@ -66,9 +66,10 @@ the most recently earned first (`orderEarnedRecentFirst`, `frontend/src/utils/ac
 counts over `romm_achievements_updated`, and opens the searchable full list in `AchievementsModal`
 (`frontend/src/desktop/gameview/AchievementsModal.tsx`), portalled via `DialogPortal`
 (`frontend/src/desktop/gameview/dialogs/useDialogHost.tsx`) into the desktop window's body with Steam's cover
-(`steamsCover`), localized unlock timestamps (`formatModalUnlockDate`, `frontend/src/utils/formatters.ts`), and Escape
-bound on the dialog's own window. While `GameView` is drawn it holds two things `RomMPlaySection` holds on Big Picture's
-game page: the connection heartbeat, and the automatic artwork, whose apply in flight it cancels on leaving.
+(`steamsCover`), localized unlock timestamps (`formatCheevoUnlockDate`, `frontend/src/utils/formatters.ts`), and Escape
+bound on the dialog's own window (`useDialogFocusAndEscape`, `frontend/src/desktop/gameview/dialogs/DesktopDialog.tsx`).
+While `GameView` is drawn it holds two things `RomMPlaySection` holds on Big Picture's game page: the connection
+heartbeat, and the automatic artwork, whose apply in flight it cancels on leaving.
 
 While a RetroDECK migration is pending it draws the migration card
 (`frontend/src/desktop/gameview/MigrationBlockedCard.tsx`) in place of the columns, as the game page's section does on

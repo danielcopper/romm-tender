@@ -1,11 +1,12 @@
 /**
  * A ROM's RetroAchievements list and progress: the lazy load of both, the map of
- * what is earned, and the earned-first order a list is drawn in.
+ * what is earned, badge-icon resolution, progress counts, and the earned-first
+ * orderings a list is drawn in.
  *
  * The hook binds what it holds to the ROM it was read for, and shows it only while
  * that ROM is the one asked about (`docs/architecture/invariants/panel.md`, the entry on
- * per-rom detail state): the game page calls it from the panel, which a version
- * switch does not remount.
+ * per-rom detail state) so a caller that a version switch does not remount never
+ * shows a previous version's achievements.
  */
 
 import { useState, useEffect, useRef } from "react";
@@ -197,6 +198,10 @@ interface AchievementProgressCounts {
   pct: number;
 }
 
+export function achievementBadgeSrc(achievement: Achievement, isEarned: boolean): string {
+  return isEarned ? achievement.badge_url : achievement.badge_url_lock || achievement.badge_url;
+}
+
 /**
  * Summary counts and clamped completion percentage (`0..100`) from an
  * achievement list and its progress answer. Falls back to `achievements.length`
@@ -209,6 +214,6 @@ export function achievementProgressCounts(
   const earned = progress?.earned ?? 0;
   const total = progress && progress.total > 0 ? progress.total : achievements.length;
   const earnedHardcore = progress?.earned_hardcore ?? 0;
-  const pct = total > 0 ? Math.min(100, (earned / total) * 100) : 0;
+  const pct = total > 0 ? Math.min(100, Math.max(0, (earned / total) * 100)) : 0;
   return { earned, total, earnedHardcore, pct };
 }

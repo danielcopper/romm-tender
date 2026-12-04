@@ -10,6 +10,7 @@ import {
   setServerRetryProgress,
 } from "./connectionState";
 import {
+  achievementBadgeSrc,
   achievementProgressCounts,
   earnedByBadgeId,
   orderEarnedFirst,
@@ -438,8 +439,19 @@ describe("achievementProgressCounts", () => {
     });
   });
 
-  it("clamps percentage to 100 and handles empty lists", () => {
+  it("clamps percentage to 0..100 and handles empty lists", () => {
     expect(achievementProgressCounts(LIST.achievements, { ...PROGRESS, earned: 5, total: 2 }).pct).toBe(100);
+    expect(achievementProgressCounts(LIST.achievements, { ...PROGRESS, earned: -1, total: 2 }).pct).toBe(0);
     expect(achievementProgressCounts([], null)).toEqual({ earned: 0, total: 0, earnedHardcore: 0, pct: 0 });
+  });
+});
+
+describe("achievementBadgeSrc", () => {
+  it("returns badge_url when earned, badge_url_lock when locked, and falls back to badge_url when lock URL is empty", () => {
+    const withLock = { ...cheevo(1, "b1", 1), badge_url: "https://ra/1.png", badge_url_lock: "https://ra/1_lock.png" };
+    const withoutLock = { ...withLock, badge_url_lock: "" };
+    expect(achievementBadgeSrc(withLock, true)).toBe("https://ra/1.png");
+    expect(achievementBadgeSrc(withLock, false)).toBe("https://ra/1_lock.png");
+    expect(achievementBadgeSrc(withoutLock, false)).toBe("https://ra/1.png");
   });
 });

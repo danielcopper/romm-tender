@@ -131,6 +131,7 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   `showContextMenu` everywhere one is opened, and Stop Game in a menu opened before the strand says at once that it
   cannot stop the game; a Play press on a game already running passes the interceptor, whose running-game guard comes
   before the cancel. Detail: `docs/architecture/loading-the-panel.md` → What the stranded panel is told
+
 - **Every write into per-rom detail state that crosses an `await` is bound to a rom identity** — test + prompt-only
 
   The store (`frontend/src/utils/gameDetailStore.ts`) via `writerForRom`, or the answer's own `rom_id` in
@@ -139,12 +140,14 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   (`bindRom`, `bindRomInState`); `useAchievements` (`frontend/src/utils/achievements.ts`) by tagging each answer with
   the rom it was read for (`forRom`) and showing it only while that rom shows, and `useRomMetadata`
   (`frontend/src/utils/useRomMetadata.ts`), `EmulationSettings` (`frontend/src/desktop/gameview/EmulationSettings.tsx`,
-  in the desktop dev build) and `SaveManagementCard` (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, in the
+  in the desktop dev build), `SaveManagementCard` (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, in the
   desktop dev build — keyed by `detail.romId` on `SaveManagementCardContent` so a version switch tears down its subtree
   alongside `isCancelled()` and `mountedRef` guards across `SaveManagementCard.tsx`, `DesktopSlotPanel`
   (`frontend/src/desktop/gameview/DesktopSlotPanel.tsx` / `frontend/src/utils/useSlotPanelState.ts`) and
   `DesktopVersionHistory` (`frontend/src/desktop/gameview/DesktopVersionHistory.tsx` /
-  `frontend/src/utils/useFileVersionHistory.ts`)) the same way. Both disc selectors
+  `frontend/src/utils/useFileVersionHistory.ts`)) and `AchievementsCard`
+  (`frontend/src/desktop/gameview/AchievementsCard.tsx`, in the desktop dev build — keyed by `romId` on
+  `AchievementsCardContent` over `useAchievements`) the same way. Both disc selectors
   (`frontend/src/bigpicture/DiscSelector.tsx`, `frontend/src/desktop/gameview/DiscSelector.tsx`) read and pick through
   `useDiscSelection` (`frontend/src/utils/useDiscSelection.ts`), which compares the rom a disc read or a pick was issued
   for with the rom it holds bound (`romIdRef`) and drops the answer where the two differ; the detail read that sets that
@@ -164,20 +167,21 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   The panel component itself holds none of these writes. `RomBinding` is built by `bindRom` for a read a run of the
   `[appId]` effect issued and by `bindRomInState` for the active tab's panes, whose writer is built during render; the
   achievements load's tagging means its state cannot outlive the identity it was read for; `useRomMetadata`,
-  `EmulationSettings` and `SaveManagementCard` are the desktop game view's metadata, BIOS / launch-verdict and save-sync
-  reads. A version switch changes the rom without closing, so neither the store's generation counter nor the panel's
-  `[appId]` effect sees this class. Binding answers the wrong-rom question only; the ordering of two answers for the
-  SAME rom is #1717. Five writes are unbound. Four are ordered: the two identity writes and `useDiscSelection`'s detail
-  read (one write, which both selectors share) install what a binding would compare against, so ordering is all they can
-  have, and the fourth is the panel's lazy SAVES-tab slot load, ordered by the `slots` ticket. The fifth, the store's
-  `cached.bios_status` fold, has neither — it runs in the same synchronous run as its guard. The event lane's
-  `rereadBiosAnswer` re-reads `get_bios_status` for the rom it shows, whose emulator is resolved per ROM — a per-game
-  pin over the platform's pick — and takes the `bios` ticket the panel's other BIOS re-reads take (#1718). The play
-  button's exclusion is #1714. The panel's fourteen bound sites each carry a version-switch test
-  (`frontend/src/bigpicture/RomMGameInfoPanel.test.tsx`), `useRomMetadata`'s, `EmulationSettings`'s and
-  `SaveManagementCard`'s bindings are pinned by `frontend/src/utils/useRomMetadata.test.ts`,
-  `frontend/src/desktop/gameview/EmulationSettings.test.tsx` and
-  `frontend/src/desktop/gameview/SaveManagementCard.test.tsx`, `useDiscSelection`'s by the version-switch tests of both
+  `EmulationSettings`, `SaveManagementCard` and `AchievementsCard` are the desktop game view's metadata, BIOS /
+  launch-verdict, save-sync and achievements reads. A version switch changes the rom without closing, so neither the
+  store's generation counter nor the panel's `[appId]` effect sees this class. Binding answers the wrong-rom question
+  only; the ordering of two answers for the SAME rom is #1717. Five writes are unbound. Four are ordered: the two
+  identity writes and `useDiscSelection`'s detail read (one write, which both selectors share) install what a binding
+  would compare against, so ordering is all they can have, and the fourth is the panel's lazy SAVES-tab slot load,
+  ordered by the `slots` ticket. The fifth, the store's `cached.bios_status` fold, has neither — it runs in the same
+  synchronous run as its guard. The event lane's `rereadBiosAnswer` re-reads `get_bios_status` for the rom it shows,
+  whose emulator is resolved per ROM — a per-game pin over the platform's pick — and takes the `bios` ticket the panel's
+  other BIOS re-reads take (#1718). The play button's exclusion is #1714. The panel's fourteen bound sites each carry a
+  version-switch test (`frontend/src/bigpicture/RomMGameInfoPanel.test.tsx`), `useRomMetadata`'s, `EmulationSettings`'s,
+  `SaveManagementCard`'s and `AchievementsCard`'s bindings are pinned by `frontend/src/utils/useRomMetadata.test.ts`,
+  `frontend/src/desktop/gameview/EmulationSettings.test.tsx`,
+  `frontend/src/desktop/gameview/SaveManagementCard.test.tsx` and
+  `frontend/src/desktop/gameview/AchievementsCard.test.tsx`, `useDiscSelection`'s by the version-switch tests of both
   selectors in `frontend/src/bigpicture/DiscSelector.test.tsx` and
   `frontend/src/desktop/gameview/DiscSelector.test.tsx`, and the Saves tab's keys by
   `frontend/src/bigpicture/SavesTab.panelState.test.tsx` and
