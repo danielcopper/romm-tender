@@ -1,8 +1,3 @@
-/**
- * Per-game Refresh Metadata flow: reads cached ROM metadata from the backend,
- * toasts the outcome, and broadcasts `romm_data_changed`.
- */
-
 import { getRomMetadata } from "../api/backend";
 import { showToast } from "./toast";
 

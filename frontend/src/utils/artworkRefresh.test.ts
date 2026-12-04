@@ -9,16 +9,13 @@ import { showToast } from "./toast";
 import * as pruneLease from "./pruneLease";
 import { executeRefreshArtwork } from "./artworkRefresh";
 
-vi.mock("../api/backend", () => ({
+vi.mock("../api/backend", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../api/backend")>()),
   refreshCoverArtwork: vi.fn(),
   getSgdbResolution: vi.fn(),
   refreshSgdbArtwork: vi.fn(),
   setArtworkSlotAutomatic: vi.fn(),
   debugLog: vi.fn(),
-  isEndpointFailure: vi.fn(
-    (x: unknown) =>
-      typeof x === "object" && x !== null && "success" in x && (x as { success: boolean }).success === false,
-  ),
 }));
 
 vi.mock("./artwork", () => ({
@@ -34,14 +31,7 @@ vi.mock("./toast", () => ({
   showToast: vi.fn(),
 }));
 
-const FAKE_ADMISSION: pruneLease.PruneLeaseAdmission = { owner: "game-detail:999", ownerGeneration: 7 };
-
-vi.mock("./pruneLease", () => ({
-  capturePruneLeaseAdmission: vi.fn(() => FAKE_ADMISSION),
-  isPruneLeaseCancellation: vi.fn(() => false),
-}));
-
-const BASE_OPTS = { romId: 42, appId: 999, leaseOwner: "game-detail:999", tag: "handleRefreshArtwork" };
+const BASE_OPTS = { romId: 42, appId: 999, leaseOwner: "desktop:7", tag: "handleRefreshArtwork" };
 
 const SGDB_COVER_IMAGE: ArtworkSlotImage = {
   status: "image",
@@ -87,8 +77,7 @@ async function captureCoverRefreshedEvents(run: () => Promise<void>): Promise<Cu
 describe("executeRefreshArtwork", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(pruneLease.capturePruneLeaseAdmission).mockReturnValue(FAKE_ADMISSION);
-    vi.mocked(pruneLease.isPruneLeaseCancellation).mockReturnValue(false);
+    pruneLease.mountPruneLeaseOwner(BASE_OPTS.leaseOwner);
     vi.mocked(loadArtworkSlots).mockResolvedValue(slots());
     vi.mocked(applyTabSlotImage).mockResolvedValue("set");
   });
@@ -104,7 +93,6 @@ describe("executeRefreshArtwork", () => {
 
     const events = await captureCoverRefreshedEvents(() => executeRefreshArtwork(BASE_OPTS));
 
-    expect(pruneLease.capturePruneLeaseAdmission).toHaveBeenCalledExactlyOnceWith("game-detail:999");
     expect(loadArtworkSlots).toHaveBeenNthCalledWith(1, 999, 42);
     expect(backend.refreshCoverArtwork).toHaveBeenCalledExactlyOnceWith(42);
     expect(applyTabSlotImage).toHaveBeenCalledExactlyOnceWith(
@@ -389,12 +377,13 @@ describe("executeRefreshArtwork", () => {
     vi.mocked(backend.refreshCoverArtwork).mockResolvedValue({ success: true, message: "ok" });
     vi.mocked(backend.getSgdbResolution).mockResolvedValue({ decision: "resolved", sgdb_id: 101 });
     vi.mocked(backend.refreshSgdbArtwork).mockResolvedValue({ success: true });
-    vi.mocked(applyAutomaticArtwork).mockRejectedValueOnce(err);
-    vi.mocked(pruneLease.isPruneLeaseCancellation).mockReturnValue(true);
+    vi.mocked(applyAutomaticArtwork).mockImplementationOnce(async () => {
+      await pruneLease.releasePruneLeasesByOwner(BASE_OPTS.leaseOwner);
+      throw err;
+    });
 
     await executeRefreshArtwork({ ...BASE_OPTS, tag: "TestTag" });
 
-    expect(pruneLease.isPruneLeaseCancellation).toHaveBeenCalledExactlyOnceWith(err, FAKE_ADMISSION);
     expect(backend.debugLog).toHaveBeenCalledExactlyOnceWith(
       "TestTag: continuation was cancelled: Error: lease cancelled",
     );

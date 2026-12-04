@@ -1,8 +1,3 @@
-/**
- * Per-game Refresh Artwork flow: reloads an automatic RomM cover, refreshes
- * automatic SteamGridDB artwork, and toasts the outcome.
- */
-
 import {
   refreshCoverArtwork,
   getSgdbResolution,
@@ -41,12 +36,9 @@ interface CoverReload {
 
 /**
  * Reload RomM's cover for *romId* and hand it to Steam — where RomM has none, Tender's pick from SteamGridDB's covers,
- * downloaded anew and set — and notify mounted views.
+ * downloaded anew and set (#2381 D23, D25) — and notify mounted views.
  */
 async function refreshRommCover(romId: number, appId: number): Promise<CoverReload> {
-  // Re-download the RomM cover, rename to {app_id}p.png, and patch
-  // cover_path on the registry row so mounted views can render the refreshed
-  // image.
   const coverResult = await refreshCoverArtwork(romId).catch(
     (
       e,
@@ -124,8 +116,9 @@ function toastArtworkResult(sgdbResult: string, coverFailure: string | null): vo
 }
 
 /**
- * Re-reads the artwork slots in `finally` regardless of outcome, and suppresses
- * the error toast when teardown cancels the continuation under `leaseOwner`.
+ * `leaseOwner` must be an owner the caller has mounted with `mountPruneLeaseOwner`; under one that is not mounted,
+ * `isPruneLeaseAdmissionCurrent` is false, so every thrown failure (transport loss included) is logged as a cancelled
+ * continuation and never toasted. Re-reads the artwork slots in `finally` regardless of outcome.
  */
 export async function executeRefreshArtwork(options: RefreshArtworkOptions): Promise<void> {
   const { romId, appId, leaseOwner, tag } = options;
@@ -136,7 +129,7 @@ export async function executeRefreshArtwork(options: RefreshArtworkOptions): Pro
   try {
     // What each slot is decides what Refresh Artwork may replace: the cover
     // only on automatic, the SteamGridDB slots only on automatic, never a
-    // slot the user chose or one set in Steam.
+    // slot the user chose or one set in Steam (#2381 D6).
     const slots = await loadArtworkSlots(appId, romId);
     if (!slots) {
       showToast(REFRESH_ARTWORK_FAILED);
@@ -182,13 +175,11 @@ export async function executeRefreshArtwork(options: RefreshArtworkOptions): Pro
         break;
       }
       case "needs_pick":
-        // The game is chosen in the ARTWORK tab alone.
+        // The game is chosen in the ARTWORK tab alone (#2381 D3).
         toastArtworkResult(CHOOSE_GAME_FIRST, coverFailure);
         break;
     }
   } catch (e) {
-    // Leaving the game page cancels the artwork continuation mid-apply — that is
-    // teardown, not a refresh failure, so it must not toast at the next surface.
     if (isPruneLeaseCancellation(e, admission)) {
       detach(debugLog(`${tag}: continuation was cancelled: ${e}`));
       return;
