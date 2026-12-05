@@ -572,6 +572,14 @@ folder RetroDECK names now, and Tender says why where it leaves one:
 
 A file that is already gone is forgotten without a word.
 
+A file Tender keeps in its firmware store under another Tender folder than the one **Settings › Tender folder** names —
+after your settings were reset, for instance — stays where it is with its links, while **Delete downloads** removes the
+rest, and the line under the section says why: _Left dc_boot.bin where it is: Tender's files are recorded under
+/run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's folder._ A download of it — **Download
+all** included — and its **Replace…** are refused with the same sentence, so it is not fetched a second time into the
+other folder. [When the folder cannot be reached](where-your-data-lives.md#when-the-folder-cannot-be-reached) has the
+ways out.
+
 **It only ever deletes its own downloads and links.** A file is removed when Tender has a record of downloading it, a
 link when it points at a file of Tender's firmware store that Tender has a record of, and for no other reason.
 Everything else in the BIOS folder is left alone, including:

@@ -1906,7 +1906,11 @@ in each of their folders, so no link points into another platform's folder. A fi
 no record of Tender's is taken over where its MD5 matches and otherwise moved to the backup folder first (#2191 D25).
 The store is the first store that records something under Tender's folder (#2385 D2): `FirmwareStore` answers
 `TenderFolderRecordReader`, every write into the store goes through `do_prepare_for_write`, and every use case that
-writes into the store or links into it names the folder rule.
+writes into the store or links into it names the folder rule. A store file is deleted or replaced only where
+`TenderFolderService.records_refusal` lets the records under its folder change
+([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D2, after #2223 D18): one recorded under another
+folder than the settings name, or under theirs while it cannot be reached, stays with its links and its record. A
+download or "Replace…" of it refuses `folder_unreachable` before anything is written; a delete is answered below.
 
 **The platform's folder in RomM is its `fs_slug`** ([#2219](https://github.com/danielcopper/romm-tender/issues/2219)
 D11, [#2223](https://github.com/danielcopper/romm-tender/issues/2223) D8, D25). It names one platform where two share a
@@ -3524,7 +3528,11 @@ folder, the file keeps its record and stays counted, so its row keeps its Delete
 it; outside the BIOS folder RetroDECK names now, the file stays and its record goes, so it is counted no more. The
 answer names each under `kept` with its kind, place, folder and source — an older download also with its file name and
 `why` (`settings_unreadable`, `not_installed`, `no_bios_folder`, `outside_bios_folder`) — and the status line words each
-(D27, D29).
+(D27, D29). A store file stays for Tender's folder rather than for a place: one whose folder's records may not change
+(`FirmwareStore.do_remove` asks `records_refusal` for each record's folder) stays with its links and its record while
+the rest goes, and the delete answers `delete_incomplete` with the first such refusal's sentence — "Left `<file name>`
+where it is: …" for a row, "Left `<N>` file(s) where they are: …" for the platform
+([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D2).
 
 **Two buttons reach that one loop**, and they differ only in which names they select: the platform-wide
 `Delete downloads (N)` (every record, #2190 D24) and a row's Delete (`delete_bios_file`, the records naming the row's
