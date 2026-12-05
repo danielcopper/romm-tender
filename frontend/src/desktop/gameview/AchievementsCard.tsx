@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type CSSProperties, type FC } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type FC } from "react";
 import type { Achievement, EarnedAchievement } from "../../types";
 import type { RommAchievementsUpdatedDetail, RommOpenAchievementsModalDetail } from "../../types/events";
 import {
@@ -238,11 +238,12 @@ const PreviewRow: FC<{
 
 const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId, title, covers }) => {
   const { achievements, progress, loading, isOffline } = useAchievements(romId, raId, true);
-  const [modalOpen, setModalOpen] = useState(() => consumeOpenAchievementsModal(romId));
+  const [modalOpen, setModalOpen] = useState(() => pendingOpenModalRomId === romId);
   const [hoveredRowId, setHoveredRowId] = useState<number | null>(null);
   const [showAllHovered, setShowAllHovered] = useState(false);
 
-  useEffect(() => {
+  // `useLayoutEffect` keeps state initialization pure and closes the commit-to-passive-effect window.
+  useLayoutEffect(() => {
     const handleOpen = ({ detail }: WindowEventMap["romm_open_achievements_modal"]) => {
       if (detail.romId === romId) {
         setModalOpen(true);
@@ -250,6 +251,10 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
       pendingOpenModalRomId = null;
     };
     globalThis.addEventListener("romm_open_achievements_modal", handleOpen);
+    if (consumeOpenAchievementsModal(romId)) {
+      const detail: RommOpenAchievementsModalDetail = { romId };
+      globalThis.dispatchEvent(new CustomEvent("romm_open_achievements_modal", { detail }));
+    }
     return () => globalThis.removeEventListener("romm_open_achievements_modal", handleOpen);
   }, [romId]);
 

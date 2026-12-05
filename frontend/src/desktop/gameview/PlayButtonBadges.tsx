@@ -151,7 +151,7 @@ function useAchievementCountsOverride(romId: number | null, wanted: boolean): { 
     return () => globalThis.removeEventListener("romm_achievements_updated", onUpdated);
   }, [romId, wanted]);
 
-  return override !== null && override.romId === romId ? override : null;
+  return wanted && override !== null && override.romId === romId ? override : null;
 }
 
 export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, saveStatus, isOffline }) => {

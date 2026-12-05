@@ -1,3 +1,4 @@
+import { useLayoutEffect } from "react";
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
@@ -249,9 +250,26 @@ describe("AchievementsCard", () => {
     later42.unmount();
 
     requestOpenAchievementsModal(77);
-    renderCard({ romId: 77 });
+    const preMount = renderCard({ romId: 77 });
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByText("Achievements")).toBeInTheDocument());
+    preMount.unmount();
+
+    // Commit-to-passive-effect handoff: a layout-effect request during the same mount opens the modal.
+    function LayoutOpener() {
+      useLayoutEffect(() => {
+        requestOpenAchievementsModal(78);
+      }, []);
+      return null;
+    }
+    const { unmount: unmountRace } = render(
+      <>
+        <LayoutOpener />
+        <AchievementsCard romId={78} raId={999} title="Mario Golf" covers={[]} />
+      </>,
+    );
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    unmountRace();
   });
 
   it("removes its modal-open listener on unmount and broadcasts updates across partial and reconnected loads", async () => {
