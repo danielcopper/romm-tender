@@ -50,8 +50,10 @@ from domain.platform_system import (
     system_key,
 )
 from domain.source_roots import SourceRoot, SourceRoots
+from domain.tender_folder import FOLDER_NOT_CURRENT, not_current_message
 from lib.errors import Refused
 from services.firmware import FirmwareService, FirmwareServiceConfig
+from services.firmware.deletion import FirmwareDeletionIncomplete
 from services.firmware.store import FirmwareStore, FirmwareStoreConfig
 
 if TYPE_CHECKING:
@@ -122,6 +124,29 @@ class _LaunchReadingResolver(FakeFirmwareResolver):
 
 
 @dataclass
+class _TenderFolder:
+    """The Tender folder the settings name, and the refusal it answers while it cannot be reached."""
+
+    named: Path
+    unreachable: Refused | None = None
+
+    def prepare(self) -> str:
+        if self.unreachable is not None:
+            raise self.unreachable
+        return str(self.named)
+
+    def records_refusal(self, folder: str) -> Refused | None:
+        if os.path.realpath(folder) != os.path.realpath(self.named):
+            return Refused(
+                "folder_unreachable",
+                not_current_message(folder, str(self.named)),
+                folder=folder,
+                state=FOLDER_NOT_CURRENT,
+            )
+        return self.unreachable
+
+
+@dataclass
 class _Machine:
     """One home under ``tmp_path`` and the service over it."""
 
@@ -135,6 +160,7 @@ class _Machine:
     bios: Path
     tender: Path
     data: Path
+    folder: _TenderFolder
 
     def store_path(self, platform: str, name: str) -> Path:
         return self.tender / "bios" / platform / name
@@ -179,13 +205,15 @@ def machine(tmp_path) -> _Machine:
     clock = FakeClock(now=datetime(2026, 10, 21, 20, 0, 0, tzinfo=UTC))
     logger = logging.getLogger("test")
     platform_systems = FakePlatformSystems()
+    folder = _TenderFolder(tender)
     store = FirmwareStore(
         config=FirmwareStoreConfig(
             romm_api=romm,
             firmware_file_store=files,
             platform_firmware_resolver=resolver,
             platform_systems=platform_systems,
-            prepare_folder=lambda: str(tender),
+            prepare_folder=folder.prepare,
+            records_refusal=folder.records_refusal,
             uow_factory=uows,
             clock=clock,
             data_dir=str(data),
@@ -214,7 +242,7 @@ def machine(tmp_path) -> _Machine:
             refiling=FakeListingRefiler(),
         )
     )
-    return _Machine(service, store, resolver, romm, uow, core_info, platform_systems, bios, tender, data)
+    return _Machine(service, store, resolver, romm, uow, core_info, platform_systems, bios, tender, data, folder)
 
 
 _SATURN = b"saturn bios bytes"
@@ -1416,6 +1444,105 @@ class TestTendersFolderRecords:
         assert not os.path.lexists(machine.bios / "saturn_bios.bin")
         assert machine.store_path("saturn", "sega_101.bin").exists()
         assert machine.links() == {}
+
+
+class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
+    async def _recorded_elsewhere(self, machine) -> Path:
+        """Saturn's BIOS in the store under Tender's folder, then the settings naming a folder on a drive."""
+        _saturn(machine)
+        machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
+        await machine.service.download_all_firmware("saturn", "saturn")
+        elsewhere = machine.tender.parent / "SD" / "Tender"
+        elsewhere.mkdir(parents=True)
+        machine.folder.named = elsewhere
+        return elsewhere
+
+    def _not_current(self, machine, elsewhere: Path) -> str:
+        return (
+            f"Tender's files are recorded under {machine.tender}, but the settings name {elsewhere} as Tender's folder."
+        )
+
+    async def test_a_rows_delete_leaves_the_file_its_links_and_its_record_and_says_why(self, machine):
+        elsewhere = await self._recorded_elsewhere(machine)
+
+        result = await machine.service.delete_bios_file("saturn", "saturn", "sega_101.bin")
+
+        assert result == FirmwareDeletionIncomplete(
+            reason="delete_incomplete",
+            message=f"Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
+            deleted_count=0,
+        )
+        assert machine.store_path("saturn", "sega_101.bin").read_bytes() == _SATURN
+        assert os.readlink(machine.bios / "saturn_bios.bin") == str(machine.store_path("saturn", "sega_101.bin"))
+        assert len(machine.links()) == 2
+        assert [s.folder for s in machine.uow.firmware_store.iter_all()] == [str(machine.tender)]
+
+    async def test_the_platforms_delete_removes_what_lies_under_the_named_folder_and_leaves_the_rest(self, machine):
+        elsewhere = await self._recorded_elsewhere(machine)
+        machine.romm.add(2, "saturn", "kronos_extra.bin", b"kronos only")
+        await machine.service.download_platform_firmware_file("saturn", "saturn", "kronos_extra.bin")
+
+        result = await machine.service.delete_platform_bios("saturn", "saturn")
+
+        assert result == FirmwareDeletionIncomplete(
+            reason="delete_incomplete",
+            message=f"Left 1 file(s) where they are: {self._not_current(machine, elsewhere)}",
+            deleted_count=1,
+        )
+        assert not (elsewhere / "bios" / "saturn" / "kronos_extra.bin").exists()
+        assert machine.store_path("saturn", "sega_101.bin").exists()
+        assert [s.file_name for s in machine.uow.firmware_store.iter_all()] == ["sega_101.bin"]
+
+    async def test_a_download_of_the_file_is_refused_with_the_reason_and_writes_nothing(self, machine):
+        elsewhere = await self._recorded_elsewhere(machine)
+
+        with pytest.raises(Refused) as refused:
+            await machine.service.download_platform_firmware_file("saturn", "saturn", "sega_101.bin")
+
+        assert refused.value.reason == "folder_unreachable"
+        assert refused.value.message == self._not_current(machine, elsewhere)
+        assert refused.value.details == {"folder": str(machine.tender), "state": FOLDER_NOT_CURRENT}
+        assert machine.romm.downloads == [1]
+        assert not (elsewhere / "bios").exists()
+        assert [s.folder for s in machine.uow.firmware_store.iter_all()] == [str(machine.tender)]
+
+    async def test_download_all_is_refused_with_the_reason_and_fetches_it_nowhere_else(self, machine):
+        elsewhere = await self._recorded_elsewhere(machine)
+
+        with pytest.raises(Refused) as refused:
+            await machine.service.download_all_firmware("saturn", "saturn")
+
+        assert refused.value.message == self._not_current(machine, elsewhere)
+        assert machine.romm.downloads == [1]
+        assert not (elsewhere / "bios").exists()
+
+    async def test_a_replace_with_the_file_is_refused_and_leaves_the_file_in_the_way(self, machine):
+        place = TestReplacingAWrongFile()._wrong(machine)
+        await machine.service.download_platform_firmware_file("saturn", "saturn", "sega_101.bin")
+        elsewhere = machine.tender.parent / "SD" / "Tender"
+        elsewhere.mkdir(parents=True)
+        machine.folder.named = elsewhere
+
+        with pytest.raises(Refused) as refused:
+            await machine.service.replace_bios_file("saturn", "saturn", str(place))
+
+        assert refused.value.message == self._not_current(machine, elsewhere)
+        assert place.read_bytes() == b"a wrong image"
+        assert not (machine.data / "backups").exists()
+        assert not (elsewhere / "bios").exists()
+
+    async def test_a_file_under_the_named_folder_stays_while_that_folder_cannot_be_reached(self, machine):
+        _saturn(machine)
+        machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
+        await machine.service.download_all_firmware("saturn", "saturn")
+        unreachable = Refused("folder_unreachable", "Tender's folder cannot be reached.")
+        machine.folder.unreachable = unreachable
+
+        outcome = machine.store.do_remove("saturn", None)
+
+        assert (outcome.deleted, outcome.held_back) == (0, [("sega_101.bin", unreachable)])
+        assert machine.store_path("saturn", "sega_101.bin").exists()
+        assert len(machine.links()) == 2
 
 
 class TestIdentifying:

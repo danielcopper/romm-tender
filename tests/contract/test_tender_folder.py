@@ -8,6 +8,7 @@ folder under ``harness.drives_root`` that a test connects through
 
 from __future__ import annotations
 
+import hashlib
 import os
 
 from domain.rom_install import InstallOrigin, RomInstall
@@ -190,3 +191,43 @@ async def test_forgetting_the_folder_forgets_the_games_in_it_and_deletes_no_file
         assert uow.rom_installs.get(7) is None
         assert uow.roms.get(7) is not None
     assert os.path.isfile(file_path)
+
+
+async def test_a_bios_file_recorded_under_another_folder_than_the_settings_name_is_neither_deleted_nor_replaced(
+    harness,
+):
+    harness.romm.seed_firmware(
+        "dc",
+        {"id": 1, "file_name": "dc_boot.bin", "file_size_bytes": 8, "md5_hash": hashlib.md5(b"bootbios").hexdigest()},
+    )
+    harness.romm.download_payloads["firmware:1:dc_boot.bin"] = b"bootbios"
+    await harness.endpoints.download_platform_firmware_file("dc", "dc", "dc_boot.bin")
+    with harness.uow_factory() as uow:
+        record = uow.firmware_store.get("dc", "dc_boot.bin")
+    assert record is not None
+    stored = os.path.join(record.folder, "bios", "dc", "dc_boot.bin")
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    why = (
+        f"Tender's files are recorded under {record.folder}, but the settings name {os.path.join(sd, 'Tender')} "
+        "as Tender's folder."
+    )
+
+    deleted = await harness.endpoints.delete_bios_file("dc", "dc", "dc_boot.bin")
+    downloaded = await harness.endpoints.download_platform_firmware_file("dc", "dc", "dc_boot.bin")
+
+    assert deleted == {
+        "success": False,
+        "reason": "delete_incomplete",
+        "message": f"Left dc_boot.bin where it is: {why}",
+        "deleted_count": 0,
+    }
+    assert downloaded == {
+        "success": False,
+        "reason": "folder_unreachable",
+        "message": why,
+        "folder": record.folder,
+        "state": "folder_not_current",
+    }
+    assert os.path.isfile(stored)
+    assert not os.path.exists(os.path.join(sd, "Tender", "bios"))

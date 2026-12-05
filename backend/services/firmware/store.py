@@ -15,7 +15,8 @@ Every method is blocking and is run off the event loop by its caller. Nothing
 here checks a conflict rule: the use cases in
 :class:`services.firmware.FirmwareService` do. A write into the store goes
 through Tender's folder made ready for it, which refuses where the folder cannot
-be reached.
+be reached, and a store file is deleted or replaced only where Tender's folder
+lets the records under its folder change (``records_refusal``).
 """
 
 from __future__ import annotations
@@ -54,6 +55,7 @@ if TYPE_CHECKING:
         PlatformSystems,
         PrepareTenderFolderFn,
         RommFirmwareApi,
+        TenderFolderRecordsRefusalFn,
         UnitOfWorkFactory,
     )
 
@@ -68,10 +70,10 @@ class FirmwareStoreConfig:
     Holds the RomM API the bytes come from, the file store every look and
     write goes through, the resolver seam that answers each enabled source's
     demand and roots, the seam that answers which platforms RomM listed and
-    the system each is, Tender's folder made ready for a write, the
-    Unit-of-Work factory the records are kept through, the clock a record and
-    a backup are stamped by, Tender's data folder the backups go under, and the
-    logger.
+    the system each is, Tender's folder made ready for a write and whether the
+    records under one of its folders may change, the Unit-of-Work factory the
+    records are kept through, the clock a record and a backup are stamped by,
+    Tender's data folder the backups go under, and the logger.
     """
 
     romm_api: RommFirmwareApi
@@ -79,6 +81,7 @@ class FirmwareStoreConfig:
     platform_firmware_resolver: FirmwarePlatformResolver
     platform_systems: PlatformSystems
     prepare_folder: PrepareTenderFolderFn
+    records_refusal: TenderFolderRecordsRefusalFn
     uow_factory: UnitOfWorkFactory
     clock: Clock
     data_dir: str
@@ -122,18 +125,20 @@ class LinkOutcome:
 
 @dataclass
 class RemovalOutcome:
-    """What removing store files did: how many went, the links kept, and what could not be removed.
+    """What removing store files did: how many went, the links kept, what could not be removed, and what was held back.
 
     A link is kept only because the root it lies under could not be read —
     one the resolver only assumed, or any of a source whose roots could not be
     asked. Each kept entry names its ``kind`` (``link``), its place, the
     folder it was kept in where one is known, and the source whose settings
-    could not be read.
+    could not be read. Each held-back entry is a store file's name and why the
+    records under its Tender folder may not change.
     """
 
     deleted: int = 0
     kept: list[dict[str, str | None]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    held_back: list[tuple[str, Refused]] = field(default_factory=list)
 
 
 class FirmwareStore:
@@ -145,6 +150,7 @@ class FirmwareStore:
         self._resolver = config.platform_firmware_resolver
         self._platform_systems = config.platform_systems
         self._prepare_folder = config.prepare_folder
+        self._records_refusal = config.records_refusal
         self._uow_factory = config.uow_factory
         self._clock = config.clock
         self._data_dir = config.data_dir
@@ -217,11 +223,13 @@ class FirmwareStore:
         again. A file lying there with no record is taken over where its bytes
         match the checksum, and otherwise moved to the backup folder first.
 
-        Refuses ``folder_unreachable`` (Tender's folder), ``no_checksum`` where
-        RomM states none, ``path_traversal`` for a name or a platform that
-        leaves the store, ``bios_download_failed`` where this device could not
-        write the file and :data:`DOWNLOAD_DAMAGED` where the bytes did not
-        match. A RomM error propagates as it was raised.
+        Refuses ``folder_unreachable`` for Tender's folder, and for a file
+        recorded under a Tender folder whose records may not change, before
+        anything is written; ``no_checksum`` where RomM states none,
+        ``path_traversal`` for a name or a platform that leaves the store,
+        ``bios_download_failed`` where this device could not write the file
+        and :data:`DOWNLOAD_DAMAGED` where the bytes did not match. A RomM
+        error propagates as it was raised.
         """
         name = firmware.get("file_name", "")
         md5 = str(firmware.get("md5_hash") or "").lower()
@@ -237,6 +245,8 @@ class FirmwareStore:
                 "path_traversal", "Server sent an unsafe firmware file name or platform — download aborted"
             ) from exc
         record = self._record_of(platform_folder, name)
+        if record is not None and (refusal := self._records_refusal(record.folder)) is not None:
+            raise refusal
         backup = None
         if self._files.exists(path):
             if record is not None and record.md5 == md5:
@@ -515,16 +525,25 @@ class FirmwareStore:
         A link is removed only while it still points at the store file, and
         only where its place may be touched: one under a root the resolver
         only assumed, or one whose source's roots could not be asked, stays
-        with its record, and the outcome names it. Only Tender's own files and
-        links are ever removed.
+        with its record, and the outcome names it. A file recorded under a
+        Tender folder whose records may not change stays with its links and
+        its record, and the outcome names it with the refusal. Only Tender's
+        own files and links are ever removed.
         """
         records = self.do_read_records()
         roots = self._resolver.source_roots()
         outcome = RemovalOutcome()
         removed_links: list[str] = []
         removed_files: list[tuple[str, str]] = []
+        refusals: dict[str, Refused | None] = {}
         for stored in records.stored:
             if stored.platform_folder != platform_folder or (names is not None and stored.file_name not in names):
+                continue
+            if stored.folder not in refusals:
+                refusals[stored.folder] = self._records_refusal(stored.folder)
+            refusal = refusals[stored.folder]
+            if refusal is not None:
+                outcome.held_back.append((stored.file_name, refusal))
                 continue
             path = self._path_or_none(stored)
             if path is None:

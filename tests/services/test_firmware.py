@@ -211,6 +211,7 @@ def _make_firmware_service(
             platform_firmware_resolver=resolver,
             platform_systems=platform_systems if platform_systems is not None else FakePlatformSystems(),
             prepare_folder=prepare_folder,
+            records_refusal=lambda folder: None,
             uow_factory=uows,
             clock=clock,
             data_dir=data_dir
