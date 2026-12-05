@@ -117,8 +117,8 @@ function toastArtworkResult(sgdbResult: string, coverFailure: string | null): vo
 
 /**
  * `leaseOwner` must be an owner the caller has mounted with `mountPruneLeaseOwner`; under one that is not mounted,
- * `isPruneLeaseAdmissionCurrent` is false, so every thrown failure (transport loss included) is logged as a cancelled
- * continuation and never toasted. Re-reads the artwork slots in `finally` regardless of outcome.
+ * `isPruneLeaseAdmissionCurrent` is false, so every failure that reaches its `catch` (transport loss included) is
+ * logged as a cancelled continuation and never toasted. Re-reads the artwork slots in `finally` regardless of outcome.
  */
 export async function executeRefreshArtwork(options: RefreshArtworkOptions): Promise<void> {
   const { romId, appId, leaseOwner, tag } = options;
