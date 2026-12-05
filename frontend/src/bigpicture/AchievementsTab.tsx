@@ -144,22 +144,17 @@ function renderCheevoList(achievements: Achievement[], progress: AchievementProg
   const earnedList = sorted.filter((a) => earnedMap.has(a.badge_id));
   const lockedList = sorted.filter((a) => !earnedMap.has(a.badge_id));
 
-  const cheevoChildren: ReactElement[] = [];
-
-  // Summary bar
-  cheevoChildren.push(
+  const cheevoChildren: ReactElement[] = [
+    // Summary bar
     <div key="summary" className="romm-cheevo-summary">
       <span className="romm-cheevo-summary-text">{`${earned} / ${total} Achievements`}</span>
       {earnedHardcore > 0 ? <span className="romm-cheevo-summary-sub">{`${earnedHardcore} hardcore`}</span> : null}
     </div>,
-  );
-
-  // Progress bar
-  cheevoChildren.push(
+    // Progress bar
     <div key="progress-bar" className="romm-cheevo-progress-bar">
       <div className="romm-cheevo-progress-fill" style={{ width: `${pct}%` }} />
     </div>,
-  );
+  ];
 
   if (earnedList.length > 0) {
     cheevoChildren.push(
