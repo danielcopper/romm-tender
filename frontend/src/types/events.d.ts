@@ -57,9 +57,8 @@ export interface RommPlaytimeChangedDetail {
 }
 
 /**
- * Live achievement counts read by the desktop Achievements card, forwarded so
- * the play bar's ACHIEVEMENTS badge reflects updated counts without issuing a
- * duplicate backend read.
+ * Achievement counts read by the desktop Achievements card
+ * (`docs/architecture/desktop-dom-architecture.md`).
  */
 export interface RommAchievementsUpdatedDetail {
   romId: number;
@@ -68,8 +67,8 @@ export interface RommAchievementsUpdatedDetail {
 }
 
 /**
- * Request to open the desktop Achievements modal for a ROM (dispatched by the
- * play bar's ACHIEVEMENTS badge).
+ * Request to open the desktop Achievements modal for a ROM (dispatched by
+ * `requestOpenAchievementsModal` in `desktop/gameview/achievementsModalRequest.ts`).
  */
 export interface RommOpenAchievementsModalDetail {
   romId: number;

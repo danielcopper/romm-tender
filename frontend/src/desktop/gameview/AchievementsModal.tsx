@@ -1,13 +1,16 @@
 import { useMemo, useState, type CSSProperties, type FC } from "react";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../../types";
-import {
-  achievementBadgeSrc,
-  achievementProgressCounts,
-  earnedByBadgeId,
-  orderEarnedRecentFirst,
-} from "../../utils/achievements";
-import { achievementStatusSentence } from "../../utils/achievementsWording";
+import { achievementProgressCounts, earnedByBadgeId, orderEarnedRecentFirst } from "../../utils/achievements";
+import { achievementEmptySentence } from "../../utils/achievementsWording";
+import type { ServerRetryProgress } from "../../utils/connectionState";
 import { formatCheevoUnlockDate } from "../../utils/formatters";
+import {
+  AchievementRowBody,
+  AchievementsLoadingRow,
+  HardcoreDateTag,
+  POINTS_EARNED_STYLE,
+  POINTS_LOCKED_STYLE,
+} from "./AchievementRowParts";
 import { useDialogFocusAndEscape } from "./dialogs/DesktopDialog";
 import { DialogPortal } from "./dialogs/useDialogHost";
 import { BACKDROP_BUTTON_STYLE, DIALOG_BOX_BASE_STYLE, MODAL_CONTAINER_STYLE } from "./styles";
@@ -21,6 +24,8 @@ interface AchievementsModalProps {
   progress: AchievementProgress | null;
   loading: boolean;
   isOffline: boolean;
+  loadFailed?: boolean;
+  retryProgress?: ServerRetryProgress | null;
 }
 
 const DIALOG_BOX_STYLE: CSSProperties = {
@@ -187,40 +192,6 @@ const ROW_LOCKED_STYLE: CSSProperties = {
   backgroundColor: "rgba(0, 0, 0, 0.2)",
 };
 
-const BADGE_BASE_STYLE: CSSProperties = {
-  borderRadius: "4px",
-  objectFit: "cover",
-  backgroundColor: "rgba(0, 0, 0, 0.4)",
-  flexShrink: 0,
-};
-
-function achievementBadgeStyle(size: number, isEarned: boolean, isHardcore: boolean): CSSProperties {
-  const dim = `${size}px`;
-  if (isHardcore) {
-    return {
-      ...BADGE_BASE_STYLE,
-      width: dim,
-      height: dim,
-      filter: "none",
-      boxShadow: "0 0 6px rgba(255, 215, 0, 0.4), 0 0 12px rgba(255, 215, 0, 0.2)",
-      border: "1px solid rgba(255, 215, 0, 0.4)",
-    };
-  }
-  return {
-    ...BADGE_BASE_STYLE,
-    width: dim,
-    height: dim,
-    filter: isEarned ? "none" : "grayscale(0.85) opacity(0.4)",
-    boxShadow: "none",
-    border: "none",
-  };
-}
-
-const MIDDLE_COL_STYLE: CSSProperties = {
-  flex: 1,
-  minWidth: 0,
-};
-
 const ROW_TITLE_STYLE: CSSProperties = {
   fontSize: "14px",
   fontWeight: 700,
@@ -233,11 +204,6 @@ const ROW_DESC_STYLE: CSSProperties = {
   color: "#8f98a0",
   lineHeight: 1.4,
   marginBottom: "4px",
-};
-
-const ROW_RARITY_STYLE: CSSProperties = {
-  fontSize: "11px",
-  color: "#677584",
 };
 
 const RIGHT_COL_STYLE: CSSProperties = {
@@ -254,34 +220,6 @@ const UNLOCK_DATE_STYLE: CSSProperties = {
   color: "#8f98a0",
   marginBottom: "2px",
   textAlign: "right",
-};
-
-const HC_ROW_STYLE: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: "4px",
-  marginBottom: "2px",
-};
-
-const HARDCORE_TAG_STYLE: CSSProperties = {
-  fontSize: "9px",
-  fontWeight: 700,
-  color: "#ffd700",
-  backgroundColor: "rgba(255, 215, 0, 0.15)",
-  padding: "1px 4px",
-  borderRadius: "2px",
-};
-
-export const POINTS_EARNED_STYLE: CSSProperties = {
-  fontSize: "12px",
-  fontWeight: 600,
-  color: "#e5a93c",
-};
-
-export const POINTS_LOCKED_STYLE: CSSProperties = {
-  fontSize: "12px",
-  fontWeight: 500,
-  color: "#677584",
 };
 
 const MODAL_POINTS_EARNED_STYLE: CSSProperties = {
@@ -303,32 +241,6 @@ const ModalCover: FC<{ sources: readonly string[] }> = ({ sources }) => {
   if (!src) return null;
   return <img src={src} alt="" onError={() => setFailed((n) => n + 1)} style={COVER_THUMB_STYLE} />;
 };
-
-export const HardcoreDateTag: FC<{ date: string; fontSize: string }> = ({ date, fontSize }) => (
-  <div style={HC_ROW_STYLE}>
-    <span style={HARDCORE_TAG_STYLE}>HC</span>
-    <span style={{ fontSize, color: "#8f98a0" }}>{date}</span>
-  </div>
-);
-
-export const AchievementRowBody: FC<{
-  achievement: Achievement;
-  isEarned: boolean;
-  isHardcore: boolean;
-  badgeSize: number;
-  titleStyle: CSSProperties;
-  descStyle: CSSProperties;
-  raritySuffix: string;
-}> = ({ achievement: a, isEarned, isHardcore, badgeSize, titleStyle, descStyle, raritySuffix }) => (
-  <>
-    <img src={achievementBadgeSrc(a, isEarned)} alt="" style={achievementBadgeStyle(badgeSize, isEarned, isHardcore)} />
-    <div style={MIDDLE_COL_STYLE}>
-      <div style={titleStyle}>{a.title}</div>
-      <div style={descStyle}>{a.description}</div>
-      {a.num_awarded > 0 && <div style={ROW_RARITY_STYLE}>{`${a.num_awarded.toLocaleString()} ${raritySuffix}`}</div>}
-    </div>
-  </>
-);
 
 const ModalAchievementRow: FC<{
   achievement: Achievement;
@@ -354,7 +266,7 @@ const ModalAchievementRow: FC<{
           <>
             <div style={UNLOCK_DATE_STYLE}>{unlockDateLabel}</div>
             {isHardcore && earnedData.date_hardcore && (
-              <HardcoreDateTag date={formatCheevoUnlockDate(earnedData.date_hardcore)} fontSize="10px" />
+              <HardcoreDateTag date={earnedData.date_hardcore} fontSize="10px" />
             )}
             <div style={MODAL_POINTS_EARNED_STYLE}>{`${a.points} pts`}</div>
             <div style={EARNED_BAR_STYLE} />
@@ -377,6 +289,8 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
   progress,
   loading,
   isOffline,
+  loadFailed = false,
+  retryProgress = null,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [closeHovered, setCloseHovered] = useState(false);
@@ -397,7 +311,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
   }, [achievements, earnedMap, searchQuery]);
 
   const emptyMessage =
-    achievements.length === 0 ? achievementStatusSentence(loading, isOffline) : "No achievements match your search.";
+    achievements.length === 0 ? achievementEmptySentence(isOffline, loadFailed) : "No achievements match your search.";
 
   return (
     <div className="tender-desktop-achievements-modal" style={MODAL_CONTAINER_STYLE}>
@@ -454,7 +368,13 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
 
         <div style={LIST_CONTAINER_STYLE}>
           {displayAchievements.length === 0 ? (
-            <div style={EMPTY_LIST_STYLE}>{emptyMessage}</div>
+            <div style={EMPTY_LIST_STYLE}>
+              {achievements.length === 0 && loading ? (
+                <AchievementsLoadingRow retryProgress={retryProgress} centered />
+              ) : (
+                emptyMessage
+              )}
+            </div>
           ) : (
             displayAchievements.map((a) => (
               <ModalAchievementRow

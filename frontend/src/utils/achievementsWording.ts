@@ -1,7 +1,9 @@
-export const ACHIEVEMENTS_OFFLINE_MESSAGE = "RomM offline — achievements unavailable.";
+const ACHIEVEMENTS_OFFLINE_MESSAGE = "RomM offline — achievements unavailable.";
+const ACHIEVEMENTS_EMPTY_MESSAGE = "No achievements found for this game.";
+const ACHIEVEMENTS_LOAD_ERROR_MESSAGE = "Couldn't load achievements from RomM.";
 
-export function achievementStatusSentence(loading: boolean, isOffline: boolean): string {
-  if (loading) return "Loading achievements…";
+export function achievementEmptySentence(isOffline: boolean, loadFailed: boolean): string {
   if (isOffline) return ACHIEVEMENTS_OFFLINE_MESSAGE;
-  return "No achievements found for this game.";
+  if (loadFailed) return ACHIEVEMENTS_LOAD_ERROR_MESSAGE;
+  return ACHIEVEMENTS_EMPTY_MESSAGE;
 }

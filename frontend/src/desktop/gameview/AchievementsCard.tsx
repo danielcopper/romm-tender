@@ -1,22 +1,25 @@
-import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type FC } from "react";
+import { useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type FC, type ReactNode } from "react";
 import type { Achievement, EarnedAchievement } from "../../types";
-import type { RommAchievementsUpdatedDetail, RommOpenAchievementsModalDetail } from "../../types/events";
+import type { RommAchievementsUpdatedDetail } from "../../types/events";
 import {
   achievementProgressCounts,
   earnedByBadgeId,
   orderEarnedRecentFirst,
   useAchievements,
 } from "../../utils/achievements";
-import { achievementStatusSentence } from "../../utils/achievementsWording";
-import { formatCheevoDate } from "../../utils/formatters";
+import { achievementEmptySentence } from "../../utils/achievementsWording";
+import { useServerRetryProgress } from "../../utils/connectionState";
+import { formatCheevoUnlockDate } from "../../utils/formatters";
 import { useStrandedAnswer } from "../../utils/strandedPanelStore";
 import {
   AchievementRowBody,
-  AchievementsModal,
+  AchievementsLoadingRow,
   HardcoreDateTag,
   POINTS_EARNED_STYLE,
   POINTS_LOCKED_STYLE,
-} from "./AchievementsModal";
+} from "./AchievementRowParts";
+import { AchievementsModal } from "./AchievementsModal";
+import { subscribeOpenAchievementsModal } from "./achievementsModalRequest";
 import { CARD_STYLE } from "./styles";
 
 interface AchievementsCardProps {
@@ -34,21 +37,6 @@ interface AchievementsCardContentProps {
 }
 
 const PREVIEW_LIMIT = 4;
-
-let pendingOpenModalRomId: number | null = null;
-
-/** Open the Achievements modal for `romId` immediately if mounted, or on next mount. */
-export function requestOpenAchievementsModal(romId: number): void {
-  pendingOpenModalRomId = romId;
-  const detail: RommOpenAchievementsModalDetail = { romId };
-  globalThis.dispatchEvent(new CustomEvent("romm_open_achievements_modal", { detail }));
-}
-
-function consumeOpenAchievementsModal(romId: number): boolean {
-  const matched = pendingOpenModalRomId === romId;
-  pendingOpenModalRomId = null;
-  return matched;
-}
 
 const EMPTY_STATE_TEXT_STYLE: CSSProperties = {
   color: "#8f98a0",
@@ -69,6 +57,7 @@ const HEADER_LABEL_GROUP_STYLE: CSSProperties = {
 };
 
 const HEADER_TITLE_STYLE: CSSProperties = {
+  margin: 0,
   fontSize: "11px",
   fontWeight: 700,
   textTransform: "uppercase",
@@ -222,9 +211,9 @@ const PreviewRow: FC<{
       <div style={RIGHT_COL_STYLE}>
         {isEarned ? (
           <>
-            {earnedData.date && <span style={DATE_STYLE}>{formatCheevoDate(earnedData.date)}</span>}
+            {earnedData.date && <span style={DATE_STYLE}>{formatCheevoUnlockDate(earnedData.date)}</span>}
             {isHardcore && earnedData.date_hardcore && (
-              <HardcoreDateTag date={formatCheevoDate(earnedData.date_hardcore)} fontSize="11px" />
+              <HardcoreDateTag date={earnedData.date_hardcore} fontSize="11px" />
             )}
             <span style={POINTS_EARNED_STYLE}>{`${a.points} pts`}</span>
           </>
@@ -237,35 +226,24 @@ const PreviewRow: FC<{
 };
 
 const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId, title, covers }) => {
-  const { achievements, progress, loading, isOffline } = useAchievements(romId, raId, true);
-  const [modalOpen, setModalOpen] = useState(() => pendingOpenModalRomId === romId);
+  const { achievements, progress, loading, isOffline, loadFailed } = useAchievements(romId, raId, true);
+  const retryProgress = useServerRetryProgress();
+  const [modalOpen, setModalOpen] = useState(false);
   const [hoveredRowId, setHoveredRowId] = useState<number | null>(null);
   const [showAllHovered, setShowAllHovered] = useState(false);
 
-  // `useLayoutEffect` keeps state initialization pure and closes the commit-to-passive-effect window.
-  useLayoutEffect(() => {
-    const handleOpen = ({ detail }: WindowEventMap["romm_open_achievements_modal"]) => {
-      if (detail.romId === romId) {
-        setModalOpen(true);
-      }
-      pendingOpenModalRomId = null;
-    };
-    globalThis.addEventListener("romm_open_achievements_modal", handleOpen);
-    if (consumeOpenAchievementsModal(romId)) {
-      const detail: RommOpenAchievementsModalDetail = { romId };
-      globalThis.dispatchEvent(new CustomEvent("romm_open_achievements_modal", { detail }));
-    }
-    return () => globalThis.removeEventListener("romm_open_achievements_modal", handleOpen);
-  }, [romId]);
+  // `useLayoutEffect` detaches an outgoing ROM's listener synchronously on a
+  // version switch so it cannot clear a commit-timed request for the new ROM.
+  useLayoutEffect(() => subscribeOpenAchievementsModal(romId, () => setModalOpen(true)), [romId]);
 
   const { earned, total, earnedHardcore, pct } = achievementProgressCounts(achievements, progress);
-  const hasAchievementData = progress !== null || achievements.length > 0;
+  const hasProgress = progress !== null;
 
   useEffect(() => {
-    if (!hasAchievementData) return;
+    if (!hasProgress) return;
     const detail: RommAchievementsUpdatedDetail = { romId, earned, total };
     globalThis.dispatchEvent(new CustomEvent("romm_achievements_updated", { detail }));
-  }, [romId, hasAchievementData, earned, total]);
+  }, [romId, hasProgress, earned, total]);
 
   const earnedMap = useMemo(() => earnedByBadgeId(progress), [progress]);
   const previewItems = useMemo(
@@ -277,51 +255,62 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
   const summaryText =
     earnedHardcore > 0 ? `${earned} of ${total} · ${earnedHardcore} hardcore` : `${earned} of ${total}`;
 
+  let cardBody: ReactNode;
+  if (achievements.length === 0) {
+    cardBody = loading ? (
+      <AchievementsLoadingRow retryProgress={retryProgress} />
+    ) : (
+      <div style={EMPTY_STATE_TEXT_STYLE}>{achievementEmptySentence(isOffline, loadFailed)}</div>
+    );
+  } else {
+    cardBody = (
+      <>
+        <div style={PROGRESS_TRACK_STYLE}>
+          <div style={{ ...PROGRESS_BAR_FILL_STYLE, width: `${pct}%` }} />
+        </div>
+
+        <div style={PREVIEW_LIST_STYLE}>
+          {previewItems.map((a) => (
+            <PreviewRow
+              key={`preview-cheevo-${a.ra_id}`}
+              achievement={a}
+              earnedData={earnedMap.get(a.badge_id)}
+              isHovered={hoveredRowId === a.ra_id}
+              onHoverChange={setHoveredRowId}
+              onOpen={openModal}
+            />
+          ))}
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <div
         data-testid="desktop-achievements-card"
-        className="tender-desktop-achievements-card tender-desktop-info-card"
+        className="tender-desktop-card tender-desktop-achievements-card"
         style={CARD_STYLE}
       >
-        {achievements.length === 0 ? (
-          <div style={EMPTY_STATE_TEXT_STYLE}>{achievementStatusSentence(loading, isOffline)}</div>
-        ) : (
-          <>
-            <div style={HEADER_ROW_STYLE}>
-              <div style={HEADER_LABEL_GROUP_STYLE}>
-                <span style={HEADER_TITLE_STYLE}>Achievements</span>
-                <span style={HEADER_SUBTITLE_STYLE}>{summaryText}</span>
-              </div>
-              <button
-                type="button"
-                onClick={openModal}
-                style={showAllHovered ? SHOW_ALL_BUTTON_HOVER_STYLE : SHOW_ALL_BUTTON_STYLE}
-                onMouseEnter={() => setShowAllHovered(true)}
-                onMouseLeave={() => setShowAllHovered(false)}
-              >
-                {`Show all ${total}`}
-              </button>
-            </div>
+        <div style={HEADER_ROW_STYLE}>
+          <div style={HEADER_LABEL_GROUP_STYLE}>
+            <h2 style={HEADER_TITLE_STYLE}>Achievements</h2>
+            {achievements.length > 0 && <span style={HEADER_SUBTITLE_STYLE}>{summaryText}</span>}
+          </div>
+          {achievements.length > 0 && (
+            <button
+              type="button"
+              onClick={openModal}
+              style={showAllHovered ? SHOW_ALL_BUTTON_HOVER_STYLE : SHOW_ALL_BUTTON_STYLE}
+              onMouseEnter={() => setShowAllHovered(true)}
+              onMouseLeave={() => setShowAllHovered(false)}
+            >
+              {`Show all ${total}`}
+            </button>
+          )}
+        </div>
 
-            <div style={PROGRESS_TRACK_STYLE}>
-              <div style={{ ...PROGRESS_BAR_FILL_STYLE, width: `${pct}%` }} />
-            </div>
-
-            <div style={PREVIEW_LIST_STYLE}>
-              {previewItems.map((a) => (
-                <PreviewRow
-                  key={`preview-cheevo-${a.ra_id}`}
-                  achievement={a}
-                  earnedData={earnedMap.get(a.badge_id)}
-                  isHovered={hoveredRowId === a.ra_id}
-                  onHoverChange={setHoveredRowId}
-                  onOpen={openModal}
-                />
-              ))}
-            </div>
-          </>
-        )}
+        {cardBody}
       </div>
 
       <AchievementsModal
@@ -333,6 +322,8 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
         progress={progress}
         loading={loading}
         isOffline={isOffline}
+        loadFailed={loadFailed}
+        retryProgress={retryProgress}
       />
     </>
   );

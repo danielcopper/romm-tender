@@ -2,7 +2,8 @@ import { useLayoutEffect } from "react";
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
-import { AchievementsCard, requestOpenAchievementsModal } from "./AchievementsCard";
+import { AchievementsCard } from "./AchievementsCard";
+import { requestOpenAchievementsModal } from "./achievementsModalRequest";
 import * as backend from "../../api/backend";
 import { reportServerReachable, setRommConnectionState, setServerRetryProgress } from "../../utils/connectionState";
 import { CORE_ACHIEVEMENTS, makeAchievement } from "../../test-utils/achievementFixtures";
@@ -77,6 +78,7 @@ describe("AchievementsCard", () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it.each([
@@ -101,15 +103,22 @@ describe("AchievementsCard", () => {
     });
   });
 
-  it("renders header, progress, top 4 recent-first preview rows as buttons, and broadcasts counts", async () => {
+  it("renders header, progress, top 4 recent-first preview rows as buttons with localized dates, and broadcasts counts", async () => {
+    vi.stubEnv("TZ", "America/New_York");
+    const realToLocaleDateString = Date.prototype.toLocaleDateString;
+    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, locales, options) {
+      expect(locales).toBeUndefined();
+      return realToLocaleDateString.call(this, "en-US", options);
+    });
+
     await withAchievementUpdates(async (updates) => {
       renderCard({ covers: ["https://steamloopback.host/customimages/12345p.jpg"] });
 
       await waitFor(() => {
-        expect(screen.getByText("Achievements")).toBeInTheDocument();
+        expect(screen.getByText("2 of 5 · 2 hardcore")).toBeInTheDocument();
       });
 
-      expect(screen.getByText("2 of 5 · 2 hardcore")).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
       const showAllBtn = screen.getByRole("button", { name: "Show all 5" });
       expect(showAllBtn).toBeInTheDocument();
       fireEvent.mouseEnter(showAllBtn);
@@ -132,7 +141,7 @@ describe("AchievementsCard", () => {
       expect(rows[0]!.style.backgroundColor).toBe("rgba(255, 255, 255, 0.03)");
       expect(rows[2]!.style.backgroundColor).toBe("transparent");
 
-      expect(screen.getAllByText("2025-02-22 13:15")).toHaveLength(2);
+      expect(screen.getAllByText("Feb 22, 2025, 8:15 AM")).toHaveLength(2);
       expect(screen.getAllByText("HC")).toHaveLength(2);
       expect(screen.getByText("5 pts")).toBeInTheDocument();
       expect(screen.getByText("10 pts")).toBeInTheDocument();
@@ -166,15 +175,23 @@ describe("AchievementsCard", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });
 
-  it("shows loading state without broadcasting zero counts, and still opens modal when requested", async () => {
+  it("shows loading heading, throbber, and retry progress without broadcasting zero counts, and opens modal on request", async () => {
     vi.mocked(backend.getAchievements).mockReturnValue(new Promise(() => {}));
     vi.mocked(backend.getAchievementProgress).mockReturnValue(new Promise(() => {}));
 
     await withAchievementUpdates((updates) => {
       renderCard();
 
+      const card = screen.getByTestId("desktop-achievements-card");
+      expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
+      expect(card.querySelector("svg")).not.toBeNull();
       expect(screen.getByText("Loading achievements…")).toBeInTheDocument();
       expect(updates).toEqual([]);
+
+      act(() => {
+        setServerRetryProgress({ attempt: 2, maxAttempts: 3 });
+      });
+      expect(screen.getByText("Loading achievements… (attempt 2/3)")).toBeInTheDocument();
 
       act(() => {
         requestOpenAchievementsModal(42);
@@ -182,15 +199,17 @@ describe("AchievementsCard", () => {
 
       const dialog = screen.getByRole("dialog");
       expect(dialog).toBeInTheDocument();
-      expect(dialog).toHaveTextContent("Loading achievements…");
+      expect(dialog.querySelector("svg")).not.toBeNull();
+      expect(dialog).toHaveTextContent("Loading achievements… (attempt 2/3)");
     });
   });
 
-  it("shows offline fallback when RomM is offline and opens modal showing offline state on request", () => {
+  it("shows offline fallback under the heading when RomM is offline and opens modal showing offline state on request", () => {
     setRommConnectionState("offline");
 
     renderCard();
 
+    expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
     expect(screen.getByText("RomM offline — achievements unavailable.")).toBeInTheDocument();
     expect(backend.getAchievements).not.toHaveBeenCalled();
 
@@ -200,7 +219,27 @@ describe("AchievementsCard", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("RomM offline — achievements unavailable.");
   });
 
-  it("shows empty state when game has no achievements", async () => {
+  it("shows load error state when the list read fails without going offline", async () => {
+    vi.mocked(backend.getAchievements).mockResolvedValue({
+      success: false,
+      reason: "not_found",
+      message: "gone",
+    });
+
+    renderCard();
+
+    await waitFor(() => {
+      expect(screen.getByText("Couldn't load achievements from RomM.")).toBeInTheDocument();
+    });
+    expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
+
+    act(() => {
+      requestOpenAchievementsModal(42);
+    });
+    expect(screen.getByRole("dialog")).toHaveTextContent("Couldn't load achievements from RomM.");
+  });
+
+  it("shows empty state under the heading when game has no achievements", async () => {
     mockEmptyAchievements();
 
     renderCard();
@@ -208,6 +247,7 @@ describe("AchievementsCard", () => {
     await waitFor(() => {
       expect(screen.getByText("No achievements found for this game.")).toBeInTheDocument();
     });
+    expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
   });
 
   it("opens modal on romm_open_achievements_modal only for matching romId and honors pre-mount request", async () => {
@@ -255,29 +295,29 @@ describe("AchievementsCard", () => {
     await waitFor(() => expect(screen.getByText("Achievements")).toBeInTheDocument());
     preMount.unmount();
 
-    // Commit-to-passive-effect handoff: a layout-effect request during the same mount opens the modal.
-    function LayoutOpener() {
+    // Version-switch commit-window handoff: switching 42 -> 99 must detach 42's listener
+    // synchronously (via useLayoutEffect) before a commit-timed request for 99 fires,
+    // otherwise 42's stale listener would clear pendingOpenModalRomId before 99 subscribes.
+    function VersionSwitchHost({ romId }: { romId: number }) {
       useLayoutEffect(() => {
-        requestOpenAchievementsModal(78);
-      }, []);
-      return null;
+        if (romId === 99) {
+          requestOpenAchievementsModal(99);
+        }
+      }, [romId]);
+      return <AchievementsCard romId={romId} raId={999} title="Mario Golf" covers={[]} />;
     }
-    const { unmount: unmountRace } = render(
-      <>
-        <LayoutOpener />
-        <AchievementsCard romId={78} raId={999} title="Mario Golf" covers={[]} />
-      </>,
-    );
+    const switchRender = render(<VersionSwitchHost romId={42} />);
+    switchRender.rerender(<VersionSwitchHost romId={99} />);
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    unmountRace();
+    switchRender.unmount();
   });
 
-  it("removes its modal-open listener on unmount and broadcasts updates across partial and reconnected loads", async () => {
+  it("removes its modal-open listener on unmount and broadcasts updates only once progress is present", async () => {
     const addSpy = vi.spyOn(globalThis, "addEventListener");
     const removeSpy = vi.spyOn(globalThis, "removeEventListener");
 
     await withAchievementUpdates(async (updates) => {
-      // First load: list succeeds, progress unreachable (progress stays null, total=5, earned=0)
+      // First load: list succeeds, progress unreachable (progress stays null -> must not broadcast earned: 0)
       vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce({
         success: false,
         reason: "server_unreachable",
@@ -285,7 +325,8 @@ describe("AchievementsCard", () => {
       });
 
       const { unmount } = renderCard();
-      await waitFor(() => expect(updates).toEqual([{ romId: 42, earned: 0, total: 5 }]));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Show all 5" })).toBeInTheDocument());
+      expect(updates).toEqual([]);
 
       const reconnectWith = async (
         progress: AchievementProgress,
@@ -300,24 +341,31 @@ describe("AchievementsCard", () => {
         await waitFor(() => expect(updates).toEqual(expected));
       };
 
-      // Reconnect 1: earned increases (0 -> 2) while total stays 5
+      // Reconnect 1: progress lands (earned=2, total=5) -> first broadcast
       await reconnectWith(
         { ...SAMPLE_PROGRESS, earned: 2, total: 5 },
         { success: false, reason: "server_unreachable", message: "down" },
-        [
-          { romId: 42, earned: 0, total: 5 },
-          { romId: 42, earned: 2, total: 5 },
-        ],
+        [{ romId: 42, earned: 2, total: 5 }],
       );
 
       // Reconnect 2: total changes (5 -> 6) while earned stays 2
       await reconnectWith(
         { ...SAMPLE_PROGRESS, earned: 2, total: 6 },
-        { success: true, achievements: SAMPLE_ACHIEVEMENTS, total: 6 },
+        { success: false, reason: "server_unreachable", message: "down" },
         [
-          { romId: 42, earned: 0, total: 5 },
           { romId: 42, earned: 2, total: 5 },
           { romId: 42, earned: 2, total: 6 },
+        ],
+      );
+
+      // Reconnect 3: earned changes (2 -> 3) while total stays 6
+      await reconnectWith(
+        { ...SAMPLE_PROGRESS, earned: 3, total: 6 },
+        { success: true, achievements: SAMPLE_ACHIEVEMENTS, total: 6 },
+        [
+          { romId: 42, earned: 2, total: 5 },
+          { romId: 42, earned: 2, total: 6 },
+          { romId: 42, earned: 3, total: 6 },
         ],
       );
 

@@ -1,7 +1,5 @@
 /**
- * A ROM's RetroAchievements list and progress: the lazy load of both, the map of
- * what is earned, badge-icon resolution, progress counts, and the earned-first
- * orderings a list is drawn in.
+ * RetroAchievements loading and shaping for a ROM, shared across surfaces.
  *
  * The hook binds what it holds to the ROM it was read for, and shows it only while
  * that ROM is the one asked about (`docs/architecture/invariants/panel.md`, the entry on
@@ -10,7 +8,7 @@
  */
 
 import { useState, useEffect, useRef } from "react";
-import { getAchievements, getAchievementProgress, debugLog } from "../api/backend";
+import { getAchievements, getAchievementProgress, logError } from "../api/backend";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../types";
 import {
   beginServerLoad,
@@ -26,6 +24,7 @@ export interface AchievementsLoad {
   progress: AchievementProgress | null;
   loading: boolean;
   isOffline: boolean;
+  loadFailed: boolean;
 }
 
 /** One ROM's answers, tagged with the ROM they were read for. */
@@ -33,6 +32,7 @@ interface LoadedAchievements {
   romId: number;
   achievements: Achievement[];
   progress: AchievementProgress | null;
+  loadFailed: boolean;
 }
 
 const NO_ACHIEVEMENTS: Achievement[] = [];
@@ -106,18 +106,32 @@ export function useAchievements(romId: number | null, raId: number | null, isAct
         // emptying it on a transient blip.
         setLoaded((prev) => {
           const kept = prev?.romId === forRom ? prev : null;
+          const nextAchievements = listResult.success
+            ? listResult.achievements
+            : (kept?.achievements ?? NO_ACHIEVEMENTS);
           return {
             romId: forRom,
-            achievements: listResult.success ? listResult.achievements : (kept?.achievements ?? NO_ACHIEVEMENTS),
+            achievements: nextAchievements,
             progress: progressResult.success ? progressResult : (kept?.progress ?? null),
+            loadFailed: !listResult.success && !unreachable && nextAchievements.length === 0,
           };
         });
         setLoadingFor(null);
       } catch (e) {
-        detach(debugLog(`Failed to load achievements: ${e}`));
+        logError(`useAchievements: failed to load achievements for romId=${forRom}: ${e}`);
         if (!cancelled) {
           settled = true;
           loadedRef.current = null;
+          setLoaded((prev) => {
+            const kept = prev?.romId === forRom ? prev : null;
+            const keptAchievements = kept?.achievements ?? NO_ACHIEVEMENTS;
+            return {
+              romId: forRom,
+              achievements: keptAchievements,
+              progress: kept?.progress ?? null,
+              loadFailed: keptAchievements.length === 0,
+            };
+          });
           setLoadingFor(null);
         }
       } finally {
@@ -144,6 +158,7 @@ export function useAchievements(romId: number | null, raId: number | null, isAct
     progress: shown?.progress ?? null,
     loading: loadingFor !== null && loadingFor === romId,
     isOffline,
+    loadFailed: shown?.loadFailed ?? false,
   };
 }
 

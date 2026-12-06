@@ -21,7 +21,7 @@ import {
   orderEarnedFirst,
   type AchievementsLoad,
 } from "../utils/achievements";
-import { ACHIEVEMENTS_OFFLINE_MESSAGE } from "../utils/achievementsWording";
+import { achievementEmptySentence } from "../utils/achievementsWording";
 import { formatCheevoDate } from "../utils/formatters";
 import { ConnectingIndicator } from "./saves/ConnectingIndicator";
 
@@ -145,12 +145,10 @@ function renderCheevoList(achievements: Achievement[], progress: AchievementProg
   const lockedList = sorted.filter((a) => !earnedMap.has(a.badge_id));
 
   const cheevoChildren: ReactElement[] = [
-    // Summary bar
     <div key="summary" className="romm-cheevo-summary">
       <span className="romm-cheevo-summary-text">{`${earned} / ${total} Achievements`}</span>
       {earnedHardcore > 0 ? <span className="romm-cheevo-summary-sub">{`${earnedHardcore} hardcore`}</span> : null}
     </div>,
-    // Progress bar
     <div key="progress-bar" className="romm-cheevo-progress-bar">
       <div className="romm-cheevo-progress-fill" style={{ width: `${pct}%` }} />
     </div>,
@@ -177,7 +175,7 @@ function renderCheevoList(achievements: Achievement[], progress: AchievementProg
 }
 
 export const AchievementsTab: FC<{ state: AchievementsLoad }> = ({
-  state: { achievements, progress, loading, isOffline },
+  state: { achievements, progress, loading, isOffline, loadFailed },
 }) => {
   if (loading) {
     // The load pays the backend retry ladder — surface the shared
@@ -187,14 +185,7 @@ export const AchievementsTab: FC<{ state: AchievementsLoad }> = ({
   }
 
   if (achievements.length === 0) {
-    // No cached list to fall back on. When the server is known-offline this is
-    // the degraded state for the fast path (no ladder hang); otherwise it's the
-    // genuine "this game has none" case (#1345).
-    return (
-      <div className="romm-panel-muted">
-        {isOffline ? ACHIEVEMENTS_OFFLINE_MESSAGE : "No achievements found for this game"}
-      </div>
-    );
+    return <div className="romm-panel-muted">{achievementEmptySentence(isOffline, loadFailed)}</div>;
   }
 
   return renderCheevoList(achievements, progress);

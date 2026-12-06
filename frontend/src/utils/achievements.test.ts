@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import * as backend from "../api/backend";
 import type { Achievement, AchievementList, AchievementProgress } from "../types";
@@ -73,10 +73,30 @@ describe("useAchievements", () => {
     setServerRetryProgress(null);
     vi.mocked(backend.getAchievements).mockReset();
     vi.mocked(backend.getAchievementProgress).mockReset();
-    vi.mocked(backend.debugLog).mockClear();
     vi.mocked(backend.getAchievements).mockResolvedValue(LIST);
     vi.mocked(backend.getAchievementProgress).mockResolvedValue(PROGRESS);
   });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const LOADED = {
+    achievements: LIST.achievements,
+    progress: PROGRESS,
+    loading: false,
+    isOffline: false,
+    loadFailed: false,
+  };
+
+  async function mountWithCachedList() {
+    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(UNREACHABLE);
+    const hook = mount();
+    await settle();
+    expect(hook.result.current.achievements).toEqual(LIST.achievements);
+    expect(hook.result.current.progress).toBeNull();
+    return hook;
+  }
 
   it("loads nothing until it is first active, then both answers once, and keeps them while inactive", async () => {
     const hook = mount(88, 42, false);
@@ -88,29 +108,14 @@ describe("useAchievements", () => {
     await settle();
     expect(backend.getAchievements).toHaveBeenCalledExactlyOnceWith(88);
     expect(backend.getAchievementProgress).toHaveBeenCalledExactlyOnceWith(88);
-    expect(hook.result.current).toEqual({
-      achievements: LIST.achievements,
-      progress: PROGRESS,
-      loading: false,
-      isOffline: false,
-    });
+    expect(hook.result.current).toEqual(LOADED);
 
     hook.rerender({ isActive: false });
-    expect(hook.result.current).toEqual({
-      achievements: LIST.achievements,
-      progress: PROGRESS,
-      loading: false,
-      isOffline: false,
-    });
+    expect(hook.result.current).toEqual(LOADED);
     hook.rerender({ isActive: true });
     await settle();
     expect(backend.getAchievements).toHaveBeenCalledTimes(1);
-    expect(hook.result.current).toEqual({
-      achievements: LIST.achievements,
-      progress: PROGRESS,
-      loading: false,
-      isOffline: false,
-    });
+    expect(hook.result.current).toEqual(LOADED);
   });
 
   it("loads nothing without a RetroAchievements id", async () => {
@@ -145,7 +150,13 @@ describe("useAchievements", () => {
     const hook = mount();
     await settle();
     expect(backend.getAchievements).not.toHaveBeenCalled();
-    expect(hook.result.current).toEqual({ achievements: [], progress: null, loading: false, isOffline: true });
+    expect(hook.result.current).toEqual({
+      achievements: [],
+      progress: null,
+      loading: false,
+      isOffline: true,
+      loadFailed: false,
+    });
 
     await act(async () => {
       reportServerReachable(true);
@@ -159,19 +170,23 @@ describe("useAchievements", () => {
   it.each([
     ["the list", "getAchievements" as const],
     ["the progress", "getAchievementProgress" as const],
-  ])("an unreachable answer to %s reports offline and lets a reconnect load again", async (_what, call) => {
-    vi.mocked(backend[call]).mockResolvedValueOnce(UNREACHABLE);
-    mount();
-    await settle();
-    expect(getRommConnectionState()).toBe("offline");
+  ])(
+    "an unreachable answer to %s reports offline without loadFailed and lets a reconnect load again",
+    async (_what, call) => {
+      vi.mocked(backend[call]).mockResolvedValueOnce(UNREACHABLE);
+      const hook = mount();
+      await settle();
+      expect(getRommConnectionState()).toBe("offline");
+      expect(hook.result.current.loadFailed).toBe(false);
 
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-    expect(backend[call]).toHaveBeenCalledTimes(2);
-  });
+      await act(async () => {
+        reportServerReachable(true);
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(backend[call]).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it.each([
     ["a fresh list", { ...LIST, stale: false }, { ...PROGRESS, stale: true }],
@@ -223,11 +238,7 @@ describe("useAchievements", () => {
   });
 
   it("keeps the last-known list and progress where a later load fails", async () => {
-    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(UNREACHABLE);
-    const hook = mount();
-    await settle();
-    expect(hook.result.current.achievements).toEqual(LIST.achievements);
-    expect(hook.result.current.progress).toBeNull();
+    const hook = await mountWithCachedList();
 
     vi.mocked(backend.getAchievements).mockResolvedValueOnce(UNREACHABLE);
     await act(async () => {
@@ -249,18 +260,109 @@ describe("useAchievements", () => {
     expect(hook.result.current.progress).toEqual(PROGRESS);
   });
 
-  it("a call that throws is logged, ends loading, and lets the next activation load again", async () => {
+  it("a call that throws is logged, ends loading, marks loadFailed, and clears loadFailed when a retry succeeds", async () => {
+    const logSpy = vi.spyOn(backend, "logError").mockImplementation(() => {});
     vi.mocked(backend.getAchievements).mockRejectedValueOnce(new Error("net"));
     const hook = mount();
     await settle();
-    expect(backend.debugLog).toHaveBeenCalledExactlyOnceWith("Failed to load achievements: Error: net");
+    expect(logSpy).toHaveBeenCalledExactlyOnceWith(
+      "useAchievements: failed to load achievements for romId=88: Error: net",
+    );
     expect(hook.result.current.loading).toBe(false);
+    expect(hook.result.current.loadFailed).toBe(true);
 
     hook.rerender({ isActive: false });
     hook.rerender({ isActive: true });
     await settle();
     expect(backend.getAchievements).toHaveBeenCalledTimes(2);
     expect(hook.result.current.achievements).toEqual(LIST.achievements);
+    expect(hook.result.current.loadFailed).toBe(false);
+  });
+
+  it("marks loadFailed on a non-unreachable list failure with no cached list, and resets on ROM switch", async () => {
+    vi.mocked(backend.getAchievements).mockResolvedValueOnce({
+      success: false,
+      reason: "not_found",
+      message: "gone",
+    });
+    const hook = renderHook(({ romId }: { romId: number }) => useAchievements(romId, 42, true), {
+      initialProps: { romId: 88 },
+    });
+    await settle();
+    expect(hook.result.current.achievements).toEqual([]);
+    expect(hook.result.current.isOffline).toBe(false);
+    expect(hook.result.current.loadFailed).toBe(true);
+
+    // Switching ROM does not carry the prior ROM's failure over.
+    const next = deferred<ListAnswer>();
+    vi.mocked(backend.getAchievements).mockReturnValueOnce(next.promise);
+    hook.rerender({ romId: 99 });
+    expect(hook.result.current.loadFailed).toBe(false);
+    next.resolve(LIST);
+    await settle();
+    expect(hook.result.current.loadFailed).toBe(false);
+    expect(hook.result.current.achievements).toEqual(LIST.achievements);
+  });
+
+  it("keeps loadFailed false when a later non-unreachable list failure or throw retains an already-loaded list", async () => {
+    const hook = await mountWithCachedList();
+
+    vi.mocked(backend.getAchievements).mockRejectedValueOnce(new Error("blip"));
+    await act(async () => {
+      reportServerReachable(true);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(hook.result.current.achievements).toEqual(LIST.achievements);
+    expect(hook.result.current.loadFailed).toBe(false);
+
+    vi.mocked(backend.getAchievements).mockResolvedValueOnce({
+      success: false,
+      reason: "not_found",
+      message: "gone",
+    });
+    hook.rerender({ isActive: false });
+    hook.rerender({ isActive: true });
+    await settle();
+    expect(hook.result.current.achievements).toEqual(LIST.achievements);
+    expect(hook.result.current.loadFailed).toBe(false);
+  });
+
+  it("does not leak a prior ROM's achievements or progress when the incoming ROM's fetch throws", async () => {
+    const hook = renderHook(({ romId }: { romId: number }) => useAchievements(romId, 42, true), {
+      initialProps: { romId: 88 },
+    });
+    await settle();
+    expect(hook.result.current).toEqual(LOADED);
+
+    vi.mocked(backend.getAchievements).mockRejectedValueOnce(new Error("boom"));
+    hook.rerender({ romId: 99 });
+    await settle();
+    expect(hook.result.current).toEqual({
+      achievements: [],
+      progress: null,
+      loading: false,
+      isOffline: false,
+      loadFailed: true,
+    });
+  });
+
+  it("preserves already-loaded progress when a same-ROM retry throws with no cached list", async () => {
+    vi.mocked(backend.getAchievements).mockResolvedValueOnce(UNREACHABLE);
+    const hook = mount();
+    await settle();
+    expect(hook.result.current.achievements).toEqual([]);
+    expect(hook.result.current.progress).toEqual(PROGRESS);
+
+    vi.mocked(backend.getAchievements).mockRejectedValueOnce(new Error("boom"));
+    await act(async () => {
+      reportServerReachable(true);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(hook.result.current.achievements).toEqual([]);
+    expect(hook.result.current.progress).toEqual(PROGRESS);
+    expect(hook.result.current.loadFailed).toBe(true);
   });
 
   it("drops its retry progress when a call throws", async () => {

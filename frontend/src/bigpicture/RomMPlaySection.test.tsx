@@ -109,37 +109,41 @@ vi.mock("../utils/formatters", async (importOriginal) => {
   };
 });
 const realFormatters = await vi.importActual<typeof import("../utils/formatters")>("../utils/formatters");
-vi.mock("../utils/playSection", () => ({
-  applySaveSyncDisplay: vi.fn(() => ({ status: null, label: "" })),
-  // Must stay in sync with the beforeEach re-stub (resetAllMocks wipes this impl) —
-  // a fixed return folds a BIOS need into every mount that resolves a rom.
-  extractBiosInfo: vi.fn((status: unknown) =>
-    status
-      ? { biosNeeded: true, biosLabel: "OK", biosRequiredMissing: false }
-      : { biosNeeded: false, biosLabel: "", biosRequiredMissing: false },
-  ),
-  extractCoreInfo: vi.fn(
-    (c: {
-      active_core_label?: string | null;
-      platform_core_label?: string | null;
-      has_game_override?: boolean;
-      emulator_data_available?: boolean;
-      emulators?: unknown[];
-    }) => ({
-      activeCoreLabel: c.active_core_label ?? null,
-      activeCoreIsDefault: true,
-      emulators: c.emulators ?? [],
-      emulatorDataAvailable: c.emulator_data_available ?? true,
-      platformCoreLabel: c.platform_core_label ?? null,
-      hasGameOverride: c.has_game_override ?? false,
-    }),
-  ),
-  resolveSaveSyncLabel: vi.fn(() => "synced label"),
-  // timeoutMs returns a Promise that never resolves — Promise.race with
-  // testConnection always wins. Tests can override per-case to drive the
-  // timeout branch.
-  timeoutMs: vi.fn(() => new Promise(() => {})),
-}));
+vi.mock("../utils/playSection", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../utils/playSection")>();
+  return {
+    applySaveSyncDisplay: vi.fn(() => ({ status: null, label: "" })),
+    // Must stay in sync with the beforeEach re-stub (resetAllMocks wipes this impl) —
+    // a fixed return folds a BIOS need into every mount that resolves a rom.
+    extractBiosInfo: vi.fn((status: unknown) =>
+      status
+        ? { biosNeeded: true, biosLabel: "OK", biosRequiredMissing: false }
+        : { biosNeeded: false, biosLabel: "", biosRequiredMissing: false },
+    ),
+    extractCoreInfo: vi.fn(
+      (c: {
+        active_core_label?: string | null;
+        platform_core_label?: string | null;
+        has_game_override?: boolean;
+        emulator_data_available?: boolean;
+        emulators?: unknown[];
+      }) => ({
+        activeCoreLabel: c.active_core_label ?? null,
+        activeCoreIsDefault: true,
+        emulators: c.emulators ?? [],
+        emulatorDataAvailable: c.emulator_data_available ?? true,
+        platformCoreLabel: c.platform_core_label ?? null,
+        hasGameOverride: c.has_game_override ?? false,
+      }),
+    ),
+    formatAchievementCount: actual.formatAchievementCount,
+    resolveSaveSyncLabel: vi.fn(() => "synced label"),
+    // timeoutMs returns a Promise that never resolves — Promise.race with
+    // testConnection always wins. Tests can override per-case to drive the
+    // timeout branch.
+    timeoutMs: vi.fn(() => new Promise(() => {})),
+  };
+});
 vi.mock("../utils/sectionRefresh", () => ({
   refreshAchievementsInBackground: vi.fn(),
   refreshBiosInBackground: vi.fn(),

@@ -145,9 +145,11 @@ export function formatCheevoDate(dateStr: string): string {
 }
 
 /**
- * Format a RomM RetroAchievements unlock timestamp (`YYYY-MM-DD HH:MM:SS`,
- * UTC) as a localized date and time, falling back to {@link formatCheevoDate}
- * when parsing fails.
+ * Format an unlock timestamp from RomM's `/api/users/me` `ra_progression`
+ * (RetroAchievements `API_GetGameInfoAndUserProgress` `DateEarned` /
+ * `DateEarnedHardcore`, `YYYY-MM-DD HH:MM:SS` in UTC, passed through by
+ * `backend/domain/achievements.py`) in the client's locale and time zone,
+ * falling back to {@link formatCheevoDate} when parsing fails.
  */
 export function formatCheevoUnlockDate(dateStr: string): string {
   const d = new Date(normalizeUtcTimestamp(dateStr));

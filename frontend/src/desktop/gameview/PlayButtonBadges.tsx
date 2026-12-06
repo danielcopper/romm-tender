@@ -10,9 +10,11 @@ import type { RommAchievementsUpdatedDetail } from "../../types/events";
 import { BIOS_MISSING_RED } from "../../utils/biosColor";
 import { formatBytes } from "../../utils/formatters";
 import type { GameDetailState } from "../../utils/gameDetailStore";
+import { useMigrationStatus } from "../../utils/migrationStore";
+import { formatAchievementCount } from "../../utils/playSection";
 import { useGamePlaytime } from "../../utils/playtimeReconcile";
 import { saveSyncBadge, type SaveSyncBadgeTone } from "../../utils/saveSyncBadge";
-import { requestOpenAchievementsModal } from "./AchievementsCard";
+import { requestOpenAchievementsModal } from "./achievementsModalRequest";
 import { ATTENTION_AMBER, DOT_STYLE, PLAY_BAR_ROW_HEIGHT, SYNCED_GREEN } from "./styles";
 import { useRomAnswer } from "./useRomAnswer";
 
@@ -174,7 +176,8 @@ export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, sav
     owner: BADGES_LOG_OWNER,
     what: "save sync availability",
   });
-  const hasAchievements = Boolean(raId);
+  const migration = useMigrationStatus();
+  const hasAchievements = Boolean(raId) && !migration.pending;
   const achievementOverride = useAchievementCountsOverride(romId, hasAchievements);
   useMinuteTick(saveSyncEnabled);
   const saveSync = saveSyncBadge({
@@ -191,7 +194,7 @@ export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, sav
   const saveSyncColor = TONE_COLOR[saveSync.tone];
   const earned = achievementOverride ? achievementOverride.earned : achievementEarned;
   const total = achievementOverride && achievementOverride.total > 0 ? achievementOverride.total : achievementTotal;
-  const countLabel = total > 0 ? `${earned}/${total}` : `${earned}`;
+  const countLabel = formatAchievementCount(earned, total);
 
   return (
     <div className="tender-desktop-badges" style={ROW_STYLE}>

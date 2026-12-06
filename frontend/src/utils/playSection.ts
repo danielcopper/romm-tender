@@ -166,6 +166,10 @@ export function extractCoreInfo(coreInfo: CoreInfo): CoreInfoFields {
   };
 }
 
+export function formatAchievementCount(earned: number, total: number): string {
+  return total > 0 ? `${earned}/${total}` : `${earned}`;
+}
+
 /** Promise that rejects after `ms` milliseconds. Pair with `Promise.race` to
  *  enforce a timeout on an otherwise unbounded async call. */
 export function timeoutMs(ms: number): Promise<never> {

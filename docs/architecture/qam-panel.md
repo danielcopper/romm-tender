@@ -914,9 +914,12 @@ or an uninstall: on STARTING..., on UNINSTALLING... and in cancel's place while 
 (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, `frontend/src/desktop/gameview/DesktopSlotPanel.tsx`,
 `frontend/src/desktop/gameview/DesktopVersionHistory.tsx`, dev build only) shows it too when connecting to RomM, running
 a manual sync, deleting local saves, loading an inactive slot's saves, activating or deleting a slot, loading previous
-versions, and restoring a version. They draw it without that class: `frontend/src/desktop/gameview/SvgThrobber.tsx`
-turns an SVG with SMIL, because the class's keyframes would be a stylesheet on Steam's page outside the restoration
-ledger ([desktop-dom-architecture.md](desktop-dom-architecture.md)).
+versions, and restoring a version; its Achievements card and modal
+(`frontend/src/desktop/gameview/AchievementsCard.tsx`, `frontend/src/desktop/gameview/AchievementsModal.tsx`, via
+`frontend/src/desktop/gameview/AchievementRowParts.tsx`, dev build only) show it while loading achievements. They draw
+it without that class: `frontend/src/desktop/gameview/SvgThrobber.tsx` turns an SVG with SMIL, because the class's
+keyframes would be a stylesheet on Steam's page outside the restoration ledger
+([desktop-dom-architecture.md](desktop-dom-architecture.md)).
 
 The throbber puts its rules into the document it is drawn in (`Throbber.tsx`, with
 `frontend/src/utils/throbberStyle.ts`), because the panel's code runs in a different document from the ones it draws

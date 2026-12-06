@@ -53,6 +53,7 @@ function renderModal(overrides: Partial<Parameters<typeof AchievementsModal>[0]>
 describe("AchievementsModal", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
   });
 
   it("does not render when isOpen is false", () => {
@@ -61,9 +62,11 @@ describe("AchievementsModal", () => {
   });
 
   it("portals the native dialog into ownerDocument.body, focuses it, and renders header, progress, and rows", () => {
+    vi.stubEnv("TZ", "America/New_York");
+    const realToLocaleDateString = Date.prototype.toLocaleDateString;
     vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, locales, options) {
       expect(locales).toBeUndefined();
-      return Intl.DateTimeFormat("en-US", { ...options, timeZone: "UTC" }).format(this);
+      return realToLocaleDateString.call(this, "en-US", options);
     });
 
     const { container } = renderModal();
@@ -96,9 +99,9 @@ describe("AchievementsModal", () => {
     expect(screen.getByText("Club Slots Champion")).toBeInTheDocument();
     expect(screen.getByText("575 players have this achievement")).toBeInTheDocument();
     expect(screen.queryByText("0 players have this achievement")).not.toBeInTheDocument();
-    expect(screen.getByText("Unlocked Feb 22, 2025, 1:15 PM")).toBeInTheDocument();
+    expect(screen.getByText("Unlocked Feb 22, 2025, 8:15 AM")).toBeInTheDocument();
     expect(screen.getByText("HC")).toBeInTheDocument();
-    expect(screen.getByText("Feb 22, 2025, 1:15 PM")).toBeInTheDocument();
+    expect(screen.getByText("Feb 22, 2025, 8:15 AM")).toBeInTheDocument();
     expect(screen.getByText("5 pts")).toBeInTheDocument();
     expect(screen.getByText("10 pts")).toBeInTheDocument();
     expect(screen.getByText("25 pts")).toBeInTheDocument();
@@ -217,6 +220,11 @@ describe("AchievementsModal", () => {
     expect(screen.queryByText("Smoking Joe")).not.toBeInTheDocument();
     expect(screen.getByText("1 matching")).toBeInTheDocument();
 
+    fireEvent.change(searchInput, { target: { value: "Smoking" } });
+    expect(screen.getByText("Smoking Joe")).toBeInTheDocument();
+    expect(screen.queryByText("You Will Get The Power!")).not.toBeInTheDocument();
+    expect(screen.getByText("1 matching")).toBeInTheDocument();
+
     fireEvent.change(searchInput, { target: { value: "no-match-xyz" } });
     expect(screen.getByText("No achievements match your search.")).toBeInTheDocument();
     expect(screen.getByText("0 matching")).toBeInTheDocument();
@@ -290,11 +298,25 @@ describe("AchievementsModal", () => {
   });
 
   it.each([
-    ["loading", true, false, "Loading achievements…"],
-    ["offline", false, true, "RomM offline — achievements unavailable."],
-    ["empty", false, false, "No achievements found for this game."],
-  ])("renders %s state when opened with no achievements", (_label, loading, isOffline, expectedText) => {
-    renderModal({ achievements: [], progress: null, loading, isOffline });
-    expect(screen.getByText(expectedText)).toBeInTheDocument();
-  });
+    ["loading", true, false, false, null, "Loading achievements…"],
+    [
+      "loading with retry progress",
+      true,
+      false,
+      false,
+      { attempt: 2, maxAttempts: 3 },
+      "Loading achievements… (attempt 2/3)",
+    ],
+    ["offline", false, true, false, null, "RomM offline — achievements unavailable."],
+    ["load error", false, false, true, null, "Couldn't load achievements from RomM."],
+    ["empty", false, false, false, null, "No achievements found for this game."],
+  ])(
+    "renders %s state when opened with no achievements",
+    (_label, loading, isOffline, loadFailed, retryProgress, expectedText) => {
+      renderModal({ achievements: [], progress: null, loading, isOffline, loadFailed, retryProgress });
+      const dialog = screen.getByRole("dialog");
+      expect(screen.getByText(expectedText)).toBeInTheDocument();
+      expect(dialog.querySelector("svg") !== null).toBe(loading);
+    },
+  );
 });

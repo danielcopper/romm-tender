@@ -2851,7 +2851,7 @@ describe("RomMGameInfoPanel", () => {
       expect(badgeSrcs).toEqual(["http://example/b1.png", "http://example/b2.png", "http://example/b3-lock.png"]);
     });
 
-    it("achievements tab: falls back to achievements.length when progress is absent", async () => {
+    it("achievements tab: falls back to achievements.length when progress reports total 0 and clamps fill width", async () => {
       vi.mocked(cachedStore.getCachedGameDetail).mockResolvedValue({
         found: true,
         rom_id: 88,
@@ -2879,9 +2879,10 @@ describe("RomMGameInfoPanel", () => {
         ],
       });
       vi.mocked(backend.getAchievementProgress).mockResolvedValue({
-        success: false,
-        reason: "server_unreachable",
-        message: "down",
+        success: true,
+        earned: 1,
+        total: 0,
+        earned_achievements: [{ id: "b1", date: "2025-02-14 15:45:38", date_hardcore: null }],
       });
       const { container } = render(<RomMGameInfoPanel appId={testAppId} />);
       await flushAsync();
@@ -2890,7 +2891,38 @@ describe("RomMGameInfoPanel", () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(container.textContent).toContain("0 / 1 Achievements");
+      expect(container.textContent).toContain("1 / 1 Achievements");
+      const fill = container.querySelector<HTMLElement>(".romm-cheevo-progress-fill");
+      expect(fill?.style.width).toBe("100%");
+    });
+
+    it("achievements tab: failed list read (non-unreachable) → 'Couldn't load achievements from RomM.'", async () => {
+      vi.mocked(cachedStore.getCachedGameDetail).mockResolvedValue({
+        found: true,
+        rom_id: 88,
+        ra_id: 42,
+        metadata: makeMetadata(),
+        stale_fields: [],
+      });
+      vi.mocked(backend.getAchievements).mockResolvedValue({
+        success: false,
+        reason: "not_found",
+        message: "gone",
+      });
+      vi.mocked(backend.getAchievementProgress).mockResolvedValue({
+        success: true,
+        earned: 0,
+        total: 0,
+        earned_achievements: [],
+      });
+      const { container } = render(<RomMGameInfoPanel appId={testAppId} />);
+      await flushAsync();
+      await act(async () => {
+        globalThis.dispatchEvent(new CustomEvent("romm_tab_switch", { detail: { tab: "achievements" } }));
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(container.textContent).toContain("Couldn't load achievements from RomM.");
     });
 
     it("achievements tab: empty list → 'No achievements found' message", async () => {
@@ -3059,28 +3091,35 @@ describe("RomMGameInfoPanel", () => {
       expect(getRommConnectionState()).toBe("connected");
     });
 
-    it("achievements lazy-load: rejection → debugLog fires with 'Failed to load achievements'", async () => {
-      vi.mocked(cachedStore.getCachedGameDetail).mockResolvedValue({
-        found: true,
-        rom_id: 88,
-        ra_id: 42,
-        metadata: makeMetadata(),
-        stale_fields: [],
-      });
-      vi.mocked(backend.getAchievements).mockRejectedValue(new Error("net"));
-      render(<RomMGameInfoPanel appId={testAppId} />);
-      await flushAsync();
-      vi.mocked(backend.debugLog).mockClear();
-      await act(async () => {
-        globalThis.dispatchEvent(
-          new CustomEvent("romm_tab_switch", {
-            detail: { tab: "achievements" },
-          }),
+    it("achievements lazy-load: rejection → logError fires with romId and error", async () => {
+      const logSpy = vi.spyOn(backend, "logError").mockImplementation(() => {});
+      try {
+        vi.mocked(cachedStore.getCachedGameDetail).mockResolvedValue({
+          found: true,
+          rom_id: 88,
+          ra_id: 42,
+          metadata: makeMetadata(),
+          stale_fields: [],
+        });
+        vi.mocked(backend.getAchievements).mockRejectedValue(new Error("net"));
+        render(<RomMGameInfoPanel appId={testAppId} />);
+        await flushAsync();
+        logSpy.mockClear();
+        await act(async () => {
+          globalThis.dispatchEvent(
+            new CustomEvent("romm_tab_switch", {
+              detail: { tab: "achievements" },
+            }),
+          );
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+        expect(logSpy).toHaveBeenCalledExactlyOnceWith(
+          "useAchievements: failed to load achievements for romId=88: Error: net",
         );
-        await Promise.resolve();
-        await Promise.resolve();
-      });
-      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(expect.stringContaining("Failed to load achievements"));
+      } finally {
+        logSpy.mockRestore();
+      }
     });
 
     it("achievements tab: no refetch on second activation (achievementsLoadedRef guard)", async () => {

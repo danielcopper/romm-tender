@@ -2,7 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { _resetArtworkSlotsForTests, loadArtworkSlots, noteArtworkWritten } from "../../utils/artworkSlotsStore";
-import { requestOpenAchievementsModal } from "./AchievementsCard";
+import { requestOpenAchievementsModal } from "./achievementsModalRequest";
 import { GameView } from "./GameView";
 import * as backend from "../../api/backend";
 import * as gameDetailStore from "../../utils/gameDetailStore";

@@ -2,14 +2,15 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { PlayButtonBadges } from "./PlayButtonBadges";
-import * as achievementsCard from "./AchievementsCard";
+import * as achievementsModalRequest from "./achievementsModalRequest";
 import * as backend from "../../api/backend";
 import { BIOS_MISSING_RED } from "../../utils/biosColor";
+import { clearMigration, setMigrationStatus } from "../../utils/migrationStore";
 import * as playtimeReconcile from "../../utils/playtimeReconcile";
 import type { GameDetailState } from "../../utils/gameDetailStore";
 import type { SaveSetupInfo, SaveStatus, SaveSyncAvailability } from "../../types";
 
-vi.mock("./AchievementsCard", () => ({
+vi.mock("./achievementsModalRequest", () => ({
   requestOpenAchievementsModal: vi.fn(),
 }));
 
@@ -80,6 +81,7 @@ function dataChanged(romId?: number): void {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  clearMigration();
   vi.mocked(playtimeReconcile.useGamePlaytime).mockReturnValue({
     lastPlayed: "Yesterday",
     playtime: "2h 30m",
@@ -896,12 +898,38 @@ describe("PlayButtonBadges", () => {
       const { rerender } = render(draw(detail({ raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
 
       screen.getByRole("button", { name: /ACHIEVEMENTS/ }).click();
-      expect(achievementsCard.requestOpenAchievementsModal).toHaveBeenCalledExactlyOnceWith(ROM_ID);
+      expect(achievementsModalRequest.requestOpenAchievementsModal).toHaveBeenCalledExactlyOnceWith(ROM_ID);
 
-      vi.mocked(achievementsCard.requestOpenAchievementsModal).mockClear();
+      vi.mocked(achievementsModalRequest.requestOpenAchievementsModal).mockClear();
       rerender(draw(detail({ romId: null, raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
       screen.getByRole("button", { name: /ACHIEVEMENTS/ }).click();
-      expect(achievementsCard.requestOpenAchievementsModal).not.toHaveBeenCalled();
+      expect(achievementsModalRequest.requestOpenAchievementsModal).not.toHaveBeenCalled();
+    });
+
+    it("hides ACHIEVEMENTS and clears live overrides while a RetroDECK migration is pending", () => {
+      render(draw(detail({ raId: 1234, achievementEarned: 5, achievementTotal: 10 })));
+      expect(screen.getByText("5/10")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: 7, total: 24 } }),
+        );
+      });
+      expect(screen.getByText("7/24")).toBeInTheDocument();
+
+      act(() => setMigrationStatus({ pending: true }));
+      expect(screen.queryByText("ACHIEVEMENTS")).not.toBeInTheDocument();
+
+      // Updates arriving while migration is pending must be ignored.
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: 9, total: 24 } }),
+        );
+      });
+
+      act(() => clearMigration());
+      expect(screen.getByRole("button", { name: /ACHIEVEMENTS/ })).toBeInTheDocument();
+      expect(screen.getByText("5/10")).toBeInTheDocument();
     });
   });
 
@@ -965,14 +993,13 @@ describe("PlayButtonBadges", () => {
     );
     const expectedButtons = interactiveClasses.map((cls) => container.querySelector(`.${cls}`));
     expect(Array.from(controls)).toEqual(expectedButtons);
-    const nonInteractiveSelector = interactiveClasses.map((cls) => `:not(.${cls})`).join("");
-    for (const badge of container.querySelectorAll(`.tender-desktop-badge-item${nonInteractiveSelector}`)) {
-      for (const element of [badge, ...badge.querySelectorAll("*")]) {
-        const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps"));
-        expect(propsKey).toBeDefined();
-        const props = (element as unknown as Record<string, object>)[propsKey!]!;
-        expect(Object.keys(props).filter((name) => /^on[A-Z]/.test(name))).toEqual([]);
-      }
+    const buttonSet = new Set(expectedButtons);
+    for (const element of container.querySelectorAll("*")) {
+      if (buttonSet.has(element)) continue;
+      const propsKey = Object.keys(element).find((key) => key.startsWith("__reactProps"));
+      expect(propsKey).toBeDefined();
+      const props = (element as unknown as Record<string, object>)[propsKey!]!;
+      expect(Object.keys(props).filter((name) => /^on[A-Z]/.test(name))).toEqual([]);
     }
   }
 
