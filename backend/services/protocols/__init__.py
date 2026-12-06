@@ -81,6 +81,7 @@ from services.protocols.cross_service import (
     SiblingSupersedeProvider,
     TenderFolderRecordReader,
     TenderFolderRecordsRefusalFn,
+    TenderFolderRecordsRefusalProvider,
     UpdateInProgressFn,
     WorkInFlightFn,
 )
@@ -338,6 +339,7 @@ __all__ = [
     "TenderFolderPlace",
     "TenderFolderRecordReader",
     "TenderFolderRecordsRefusalFn",
+    "TenderFolderRecordsRefusalProvider",
     "TenderFolderStore",
     "TenderLogoFn",
     "TransientUnitControl",

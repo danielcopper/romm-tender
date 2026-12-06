@@ -55,7 +55,7 @@ if TYPE_CHECKING:
         PlatformSystems,
         PrepareTenderFolderFn,
         RommFirmwareApi,
-        TenderFolderRecordsRefusalFn,
+        TenderFolderRecordsRefusalProvider,
         UnitOfWorkFactory,
     )
 
@@ -81,7 +81,7 @@ class FirmwareStoreConfig:
     platform_firmware_resolver: FirmwarePlatformResolver
     platform_systems: PlatformSystems
     prepare_folder: PrepareTenderFolderFn
-    records_refusal: TenderFolderRecordsRefusalFn
+    records_refusal: TenderFolderRecordsRefusalProvider
     uow_factory: UnitOfWorkFactory
     clock: Clock
     data_dir: str
@@ -245,7 +245,7 @@ class FirmwareStore:
                 "path_traversal", "Server sent an unsafe firmware file name or platform — download aborted"
             ) from exc
         record = self._record_of(platform_folder, name)
-        if record is not None and (refusal := self._records_refusal(record.folder)) is not None:
+        if record is not None and (refusal := self._records_refusal()(record.folder)) is not None:
             raise refusal
         backup = None
         if self._files.exists(path):
@@ -540,7 +540,7 @@ class FirmwareStore:
             if stored.platform_folder != platform_folder or (names is not None and stored.file_name not in names):
                 continue
             if stored.folder not in refusals:
-                refusals[stored.folder] = self._records_refusal(stored.folder)
+                refusals[stored.folder] = self._records_refusal()(stored.folder)
             refusal = refusals[stored.folder]
             if refusal is not None:
                 outcome.held_back.append((stored.file_name, refusal))

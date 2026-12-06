@@ -978,6 +978,17 @@ class TenderFolderRecordsRefusalFn(Protocol):
     def __call__(self, folder: str) -> Refused | None: ...
 
 
+class TenderFolderRecordsRefusalProvider(Protocol):
+    """Deferred read of :class:`TenderFolderRecordsRefusalFn`, consumed by the firmware store.
+
+    Tender's folder asks the firmware store what is recorded under it, so the
+    store is built first; the composition root binds this once the folder
+    service exists.
+    """
+
+    def __call__(self) -> TenderFolderRecordsRefusalFn: ...
+
+
 class InstallBoundReader(Protocol):
     """Where an install's content may be removed, and what holds a change to an install back.
 

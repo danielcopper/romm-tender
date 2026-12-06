@@ -213,7 +213,7 @@ def machine(tmp_path) -> _Machine:
             platform_firmware_resolver=resolver,
             platform_systems=platform_systems,
             prepare_folder=folder.prepare,
-            records_refusal=folder.records_refusal,
+            records_refusal=lambda: folder.records_refusal,
             uow_factory=uows,
             clock=clock,
             data_dir=str(data),

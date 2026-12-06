@@ -302,7 +302,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             platform_firmware_resolver=cfg.adapters.platform_firmware_resolver,
             platform_systems=platform_systems,
             prepare_folder=prepare_folder_binding.get,
-            records_refusal=lambda folder: records_refusal_binding.get()(folder),
+            records_refusal=records_refusal_binding.get,
             uow_factory=cfg.callbacks.uow_factory,
             clock=cfg.runtime.clock,
             data_dir=cfg.directories.data_dir,
