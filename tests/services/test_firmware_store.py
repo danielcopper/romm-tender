@@ -1607,6 +1607,28 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert not (machine.data / "backups").exists()
         assert not (elsewhere / "bios").exists()
 
+    async def test_bringing_the_links_up_to_date_keeps_its_links_while_its_drive_is_gone(self, machine):
+        await self._recorded_elsewhere(machine)
+        links = machine.links()
+        machine.tender.rename(machine.tender.parent / "unmounted")
+
+        await machine.service.update_bios_links("saturn", "saturn")
+
+        assert machine.links() == links
+        for place, link in links.items():
+            assert os.readlink(place) == link.target
+
+    async def test_bringing_the_links_up_to_date_places_no_new_link_to_it_while_its_drive_is_there(self, machine):
+        await self._recorded_elsewhere(machine)
+        kronos = str(machine.bios / "kronos" / "saturn_bios.bin")
+        os.remove(kronos)
+        machine.uow.firmware_links.delete(kronos)
+
+        await machine.service.update_bios_links("saturn", "saturn")
+
+        assert not os.path.lexists(kronos)
+        assert list(machine.links()) == [str(machine.bios / "saturn_bios.bin")]
+
     async def test_a_file_under_the_named_folder_stays_while_that_folder_cannot_be_reached(self, machine):
         _saturn(machine)
         machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)

@@ -37,8 +37,11 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   store file it would delete or replace: one recorded under another folder than the settings name stays with its links
   and its record — a row's Delete that reaches nothing else refuses `folder_unreachable`, any other Delete answers
   `delete_incomplete` with the reason while the rest goes, a download or "Replace…" of it refuses `folder_unreachable`
-  before anything is written, and a batch download passes over it with the reason and fetches the rest
+  before anything is written, and a batch download passes over it with the reason and fetches the rest; bringing the
+  links up to date neither removes a link of Tender's to it nor drops that link's record, and places no new link to it,
+  whether that folder's drive is there or not (`domain/firmware_places.py::plan_link_update`'s `held`)
   (`tests/services/test_firmware_store.py::TestAStoreFileUnderAFolderWhoseRecordsMayNotChange`,
+  `tests/domain/test_firmware_places.py::TestALinkToAStoreFileWhoseRecordsMayNotChange`,
   `tests/contract/test_tender_folder.py`). That it makes every write ready through `do_prepare_for_write` is
   prompt-only: its tests hand it a stub in that function's place. The installs are the second store: `InstallRecords`
   answers `TenderFolderRecordReader` off `rom_installs.folder` and forgets a folder's installs through
@@ -55,9 +58,9 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   `tests/services/prune/test_planning.py::TestWhileTheLibraryCannotBeReached`). Prompt-only: a new store that writes
   there must call `do_prepare_for_write` first, answer `TenderFolderRecordReader` and join the `records` tuple in
   `bootstrap/services.py`; a use case that writes into the folder names the folder rule (`folder=True`), and every path
-  that deletes or replaces a recorded file asks `records_refusal` for that record's folder, since the folder rule alone
-  passes a record under another folder; a recovery bundle is never a record — Tender lists bundles from the folder and
-  keeps no record of them
+  that deletes or replaces a recorded file, or places or removes a link to one, asks `records_refusal` for that record's
+  folder, since the folder rule alone passes a record under another folder; a recovery bundle is never a record — Tender
+  lists bundles from the folder and keeps no record of them
 - **No link is placed at a place the resolver could not look at (`firmware-path-inaccessible`)** — test + prompt-only —
   nobody could see what lies there, so a link could not be judged against it, and a place the resolver cannot read is
   usually one the emulator cannot read either (#2190). The row's verdict is withheld, grey, and its sentence names the
@@ -127,7 +130,8 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   sync, and any kept since — or that Tender holds store files for; it keeps the link where no listing was ever kept or
   such a platform or its source could not be read, and the next update asks again; an installed emulator whose wants the
   resolver could not read wants no place, since the resolver states none; a link whose store file is gone goes wherever
-  its place may be touched
+  its place may be touched; none of this touches a link to a store file recorded under another Tender folder than the
+  settings name (the first entry)
 
   `tests/services/test_firmware_store.py::TestOnlyAnInstalledEmulatorIsLinkedFor` (no link for an emulator stated not
   installed; a link nobody wants removed; a link the user put there, one under a root only assumed, one in a source not

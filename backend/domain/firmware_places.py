@@ -18,8 +18,10 @@ removes such a link where none does. It removes a link of Tender's that no
 emulator of a source read whole wants any more on this platform, unless the
 caller found another platform that wants it or could not ask one. It records a
 link of Tender's found at a new place, and drops the record of a place it may
-touch where no link of Tender's to the recorded file lies any more. It
-downloads nothing.
+touch where no link of Tender's to the recorded file lies any more. A link to
+a store file whose records may not change — one recorded under another Tender
+folder than the settings name — it neither places, puts back, removes nor
+records, and that link's record stays. It downloads nothing.
 
 Pure compute — the caller looks at the places and carries the plan out.
 """
@@ -228,6 +230,7 @@ def plan_link_update(
     blocked: frozenset[str],
     judged: frozenset[str] = frozenset(),
     wanted_elsewhere: frozenset[tuple[str, str]] = frozenset(),
+    held: frozenset[str] = frozenset(),
 ) -> LinkUpdatePlan:
     """Bring *platform_folder*'s links up to date over every place an emulator wants a store file at.
 
@@ -241,18 +244,25 @@ def plan_link_update(
     any more, for this platform or for another. *wanted_elsewhere* holds, by
     source and place, every link another platform wants or could not be asked
     about. Such a link in any other source stays. A link of Tender's whose
-    store file is gone goes wherever its place may be touched.
+    store file is gone goes wherever its place may be touched. *held* are the
+    store paths whose records may not change: a place wanted for one, or where
+    a link to one lies, is left as it is, and so is a record naming one.
     """
     plan = _Plan()
     seen: set[str] = set()
     for want in wanted:
-        if want.place in seen or want.refusal is not None:
+        if (
+            want.place in seen
+            or want.refusal is not None
+            or want.target in held
+            or looks[want.place].link_target in held
+        ):
             seen.add(want.place)
             continue
         seen.add(want.place)
         _plan_wanted(plan, want, looks[want.place], store_targets, present, records)
     for place, record in records.items():
-        if place in seen or record.platform_folder != platform_folder or place in blocked:
+        if place in seen or record.platform_folder != platform_folder or place in blocked or record.target in held:
             continue
         unwanted = record.source in judged and (record.source, place) not in wanted_elsewhere
         _plan_recorded(plan, record, looks[place], present, unwanted=unwanted)

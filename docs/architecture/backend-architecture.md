@@ -1956,10 +1956,13 @@ link of Tender's that still points at its store file where no emulator of its so
 wants its place any more — only in a source whose list it read whole, never a sealed one, and whose roots it may touch,
 so such a link in a source switched off, not read or sealed stays (D36, D37, D40) — records a link of Tender's found at
 a new place, and drops the record of a place it may touch where no link of Tender's to the recorded file lies any more;
-it downloads nothing (D6). Beside it, "Replace…" places the one link at the place it cleared (`do_place_link`), and a
-delete and "Forget what is recorded there" remove the links of the files they take (`do_remove`,
-`forget_records_under`); nothing else places or removes a link. Every download ends with it; so does a replacement; and
-the panel asks for it (`update_bios_links`) when a platform page or a game's page opens and after an emulator switch.
+it downloads nothing (D6). A link to a store file whose folder's records may not change (`records_refusal`) it neither
+places, puts back, removes nor records, and that link's record stays, whether that folder's drive is there or not
+([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D3). Beside it, "Replace…" places the one link at the
+place it cleared (`do_place_link`), and a delete and "Forget what is recorded there" remove the links of the files they
+take (`do_remove`, `forget_records_under`); nothing else places or removes a link. Every download ends with it; so does
+a replacement; and the panel asks for it (`update_bios_links`) when a platform page or a game's page opens and after an
+emulator switch.
 
 **Before such a link goes, every other platform is asked whether it still wants the place** (D42): every platform whose
 ids are kept — each one RomM listed at the last sync, and any kept since, which `PlatformSystems.listed_platforms`

@@ -15,8 +15,9 @@ Every method is blocking and is run off the event loop by its caller. Nothing
 here checks a conflict rule: the use cases in
 :class:`services.firmware.FirmwareService` do. A write into the store goes
 through Tender's folder made ready for it, which refuses where the folder cannot
-be reached, and a store file is deleted or replaced only where Tender's folder
-lets the records under its folder change (``records_refusal``).
+be reached, and a store file is deleted or replaced, and a link to it placed or
+removed, only where Tender's folder lets the records under its folder change
+(``records_refusal``).
 """
 
 from __future__ import annotations
@@ -369,8 +370,23 @@ class FirmwareStore:
             blocked=frozenset(blocked),
             judged=judged,
             wanted_elsewhere=self._kept_for_others(platform_folder, system, records, unwanted),
+            held=self._held(records),
         )
         return self._carry_out(plan)
+
+    def _held(self, records: StoreRecords) -> frozenset[str]:
+        """The store paths of the files recorded under a Tender folder whose records may not change."""
+        refusals = self._refusals(records.stored)
+        return frozenset(
+            path
+            for stored in records.stored
+            if refusals[stored.folder] is not None and (path := self._path_or_none(stored)) is not None
+        )
+
+    def _refusals(self, stored: Iterable[StoredFirmware]) -> dict[str, Refused | None]:
+        """Why the records under each Tender folder *stored* names may not change, ``None`` where they may."""
+        refusal_of = self._records_refusal()
+        return {folder: refusal_of(folder) for folder in {each.folder for each in stored}}
 
     def _kept_for_others(
         self,
@@ -535,12 +551,13 @@ class FirmwareStore:
         outcome = RemovalOutcome()
         removed_links: list[str] = []
         removed_files: list[tuple[str, str]] = []
-        refusals: dict[str, Refused | None] = {}
-        for stored in records.stored:
-            if stored.platform_folder != platform_folder or (names is not None and stored.file_name not in names):
-                continue
-            if stored.folder not in refusals:
-                refusals[stored.folder] = self._records_refusal()(stored.folder)
+        taken = [
+            stored
+            for stored in records.stored
+            if stored.platform_folder == platform_folder and (names is None or stored.file_name in names)
+        ]
+        refusals = self._refusals(taken)
+        for stored in taken:
             refusal = refusals[stored.folder]
             if refusal is not None:
                 outcome.held_back.append((stored.file_name, refusal))

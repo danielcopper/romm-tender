@@ -12,6 +12,7 @@ from domain.firmware_places import (
     REFUSED_NO_PLACE,
     REFUSED_ROOT_ASSUMED,
     REFUSED_UNREADABLE,
+    LinkUpdatePlan,
     PlaceLook,
     PlaceRefusal,
     WantedLink,
@@ -271,3 +272,44 @@ class TestBringingTheLinksUpToDate:
         plan = self._plan([want, want], {want.place: _FREE})
 
         assert plan.place == (want,)
+
+
+class TestALinkToAStoreFileWhoseRecordsMayNotChange:
+    def _plan(self, wanted, looks, *, records=(), present=frozenset({_GBC_COPY})):
+        return plan_link_update(
+            "gbc",
+            wanted,
+            looks,
+            store_targets={_GBC_COPY: "gbc"},
+            present=present,
+            records={record.place: record for record in records},
+            blocked=frozenset(),
+            judged=frozenset({"retrodeck"}),
+            held=frozenset({_GBC_COPY}),
+        )
+
+    def test_no_link_to_it_is_placed_at_a_free_place(self):
+        want = _want(f"{_BIOS}/gb_bios.bin", _GBC_COPY)
+
+        assert self._plan([want], {want.place: _FREE}) == LinkUpdatePlan()
+
+    def test_its_link_that_points_at_nothing_stays_with_its_record(self):
+        place = f"{_BIOS}/gb_bios.bin"
+
+        plan = self._plan(
+            [_want(place, None)],
+            {place: PlaceLook(lexists=True, link_target=_GBC_COPY)},
+            records=[_record(place, _GBC_COPY)],
+            present=frozenset(),
+        )
+
+        assert plan == LinkUpdatePlan()
+
+    def test_its_link_no_emulator_wants_any_more_stays_with_its_record(self):
+        place = f"{_BIOS}/gb_bios.bin"
+
+        plan = self._plan(
+            [], {place: PlaceLook(lexists=True, link_target=_GBC_COPY)}, records=[_record(place, _GBC_COPY)]
+        )
+
+        assert plan == LinkUpdatePlan()
