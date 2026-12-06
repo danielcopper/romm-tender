@@ -4,11 +4,6 @@
  * game…" (#2381 D3). Before a change that discards the images the user chose,
  * it says so in one sentence (D12).
  *
- * A search field (prefilled with the ROM name) lets the user search SGDB and
- * pick any result. Selecting a result applies that game via applySgdbGameId,
- * re-runs the artwork apply for the slots on automatic, then reports what the
- * apply answered and closes.
- *
  * Wrapped in Steam's focus-managed ConfirmModal (same pattern as
  * TextInputModal / NewSlotModal) so the on-screen keyboard and d-pad / left
  * stick navigation behave correctly: focus flows field-row → results grid and
