@@ -745,12 +745,13 @@ The hero, the logo and the wide grid come from SteamGridDB, and Steam has to be 
 icon comes from SteamGridDB too, and is pointed at with `SteamClient.Apps.SetShortcutIcon`. The cover is RomM's, and
 Tender's pick among SteamGridDB's covers until RomM's arrives ("The cover where RomM has none", below). The first visit
 to a game's page in a session sets each of the four, and the cover, **only where the slot is not filled**
-(`fillEmptyArtwork` in `utils/artwork.ts`). **Refresh Artwork** and a change of SteamGridDB game are an explicit request
-and replace the slots on automatic only (`applyAutomaticArtwork`, which reads the ARTWORK tab's slots first and leaves a
-chosen slot and one set in Steam alone, [#2381](https://github.com/danielcopper/romm-tender/issues/2381) D6, D12). The
-replacing apply (`applySgdbArtwork`) throws a transport failure of any image's fetch to its caller and applies nothing:
-Refresh Artwork and a change of SteamGridDB game word it by its reason, a version switch's apply and a superseded game's
-log it. Any other failure of a fetch is logged and counts as no image
+(`fillEmptyArtwork` in `frontend/src/utils/artwork.ts`). **Refresh Artwork** and a change of SteamGridDB game
+(`executeSgdbSelectionApply` in `frontend/src/utils/sgdbGamePicker.ts`) are an explicit request and replace the slots on
+automatic only (`applyAutomaticArtwork`, which reads the ARTWORK tab's slots first and leaves a chosen slot and one set
+in Steam alone, [#2381](https://github.com/danielcopper/romm-tender/issues/2381) D6, D12). The replacing apply
+(`applySgdbArtwork`) throws a transport failure of any image's fetch to its caller and applies nothing: Refresh Artwork
+and a change of SteamGridDB game word it by its reason, a version switch's apply and a superseded game's log it. Any
+other failure of a fetch is logged and counts as no image
 ([#2776](https://github.com/danielcopper/romm-tender/issues/2776) D9, D10). A version switch still replaces every slot
 (`applyArtwork`): once artwork was applied for one ROM of an app id, the newly bound ROM's is applied in the replacing
 mode, which sets Tender's image over one set by hand too; whether Steam then shows it over a hand-set file kept under
