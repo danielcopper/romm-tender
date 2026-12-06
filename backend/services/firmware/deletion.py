@@ -36,7 +36,7 @@ incomplete with the reason.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from domain.emulator_sources import RETRODECK
@@ -148,11 +148,9 @@ class PlatformBiosDeleter:
         (ADR-0006). An older download whose file is already gone is not a
         deletion and not an error — its record is dropped and nothing is
         counted or said, wherever it lay.
-
-        Answers what was removed, what stays and why, what could not be
-        removed, and the store files whose removal was refused.
         """
         outcome = self._store.do_remove(platform_folder, names)
+        deleted, kept, errors = outcome.deleted, list(outcome.kept), list(outcome.errors)
         bound = self._retrodeck_folders.bios_folder()
         pruned: list[tuple[str, str]] = []
         for record in platform_records(
@@ -160,15 +158,15 @@ class PlatformBiosDeleter:
         ):
             if names is not None and record.file_name not in names:
                 continue
-            removed, drop = self._settle_older(record, bound, outcome.kept, outcome.errors)
-            outcome.deleted += removed
+            removed, drop = self._settle_older(record, bound, kept, errors)
+            deleted += removed
             if drop:
                 pruned.append((record.platform_folder, record.file_name))
         if pruned:
             with self._uow_factory() as uow:
                 for key, file_name in pruned:
                     uow.bios_files.delete(key, file_name)
-        return outcome
+        return replace(outcome, deleted=deleted, kept=kept, errors=errors)
 
     def _settle_older(
         self,
@@ -203,8 +201,6 @@ class PlatformBiosDeleter:
 
         A name Tender holds nothing under removes nothing and says so; a caller
         cannot widen this into a presence-based delete by passing another name.
-        A store file whose folder's records may not change stays, and the
-        answer is incomplete with the reason.
         """
         outcome = await self._loop.run_in_executor(
             None, self._delete_io, platform_slug, platform_folder, frozenset({file_name})
@@ -226,11 +222,7 @@ class PlatformBiosDeleter:
         return {"success": True, "deleted_count": outcome.deleted, "message": message, "kept": outcome.kept}
 
     async def delete_platform_bios(self, platform_slug, platform_folder) -> dict[str, Any] | FirmwareDeletionIncomplete:
-        """Delete every BIOS file of Tender's for a platform, and every link of Tender's to them.
-
-        A store file whose folder's records may not change stays while the
-        others go, and the answer is incomplete with the reason.
-        """
+        """Delete every BIOS file of Tender's for a platform, and every link of Tender's to them."""
         outcome = await self._loop.run_in_executor(None, self._delete_io, platform_slug, platform_folder, None)
         self._listing.invalidate()
         incomplete = _incomplete(
