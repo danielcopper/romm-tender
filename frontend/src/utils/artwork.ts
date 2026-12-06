@@ -2,7 +2,7 @@
  * SGDB artwork apply — writes a ROM's SGDB hero, logo, wide grid and icon onto
  * its Steam shortcut. Shared by the game page — `useAutoArtwork`'s fill of the
  * empty slots on a first visit and replacing apply after a version switch,
- * RomMPlaySection's Refresh Artwork and `utils/sgdbGamePicker.ts`'s change of game
+ * `utils/artworkRefresh.ts`'s Refresh Artwork and `utils/sgdbGamePicker.ts`'s change of SteamGridDB game
  * (both on the slots on automatic only), the ARTWORK tab's one-slot writes and
  * the writes of keeping the automatic artwork current —
  * so it lives here rather than on any one component to keep their import graph
