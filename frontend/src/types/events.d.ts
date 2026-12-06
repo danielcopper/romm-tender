@@ -56,6 +56,25 @@ export interface RommPlaytimeChangedDetail {
   lastPlayedWritten: boolean;
 }
 
+/**
+ * Live achievement counts read by the desktop Achievements card, forwarded so
+ * the play bar's ACHIEVEMENTS badge reflects updated counts without issuing a
+ * duplicate backend read.
+ */
+export interface RommAchievementsUpdatedDetail {
+  romId: number;
+  earned: number;
+  total: number;
+}
+
+/**
+ * Request to open the desktop Achievements modal for a ROM (dispatched by the
+ * play bar's ACHIEVEMENTS badge).
+ */
+export interface RommOpenAchievementsModalDetail {
+  romId: number;
+}
+
 declare global {
   interface WindowEventMap {
     romm_data_changed: CustomEvent<RommDataChangedDetail>;
@@ -63,5 +82,7 @@ declare global {
     romm_tab_switch: CustomEvent<RommTabSwitchDetail>;
     romm_session_changed: CustomEvent<RommSessionChangedDetail>;
     romm_playtime_changed: CustomEvent<RommPlaytimeChangedDetail>;
+    romm_achievements_updated: CustomEvent<RommAchievementsUpdatedDetail>;
+    romm_open_achievements_modal: CustomEvent<RommOpenAchievementsModalDetail>;
   }
 }

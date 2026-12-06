@@ -1,11 +1,12 @@
 /**
  * A ROM's RetroAchievements list and progress: the lazy load of both, the map of
- * what is earned, and the earned-first order a list is drawn in.
+ * what is earned, badge-icon resolution, progress counts, and the earned-first
+ * orderings a list is drawn in.
  *
  * The hook binds what it holds to the ROM it was read for, and shows it only while
  * that ROM is the one asked about (`docs/architecture/invariants/panel.md`, the entry on
- * per-rom detail state): the game page calls it from the panel, which a version
- * switch does not remount.
+ * per-rom detail state) so a caller that a version switch does not remount never
+ * shows a previous version's achievements.
  */
 
 import { useState, useEffect, useRef } from "react";
@@ -155,15 +156,64 @@ export function earnedByBadgeId(progress: AchievementProgress | null): Map<strin
   return earnedMap;
 }
 
-/** A copy of `achievements`, earned first, then by `display_order`. */
-export function orderEarnedFirst(
+type EarnedMap = ReadonlyMap<string, EarnedAchievement>;
+
+function sortAchievements(
   achievements: readonly Achievement[],
-  earnedMap: ReadonlyMap<string, EarnedAchievement>,
+  earnedMap: EarnedMap,
+  compareEarned?: (a: EarnedAchievement, b: EarnedAchievement) => number,
 ): Achievement[] {
   return [...achievements].sort((a, b) => {
-    const aEarned = earnedMap.has(a.badge_id) ? 0 : 1;
-    const bEarned = earnedMap.has(b.badge_id) ? 0 : 1;
-    if (aEarned !== bEarned) return aEarned - bEarned;
+    const aData = earnedMap.get(a.badge_id);
+    const bData = earnedMap.get(b.badge_id);
+    if (Boolean(aData) !== Boolean(bData)) return aData ? -1 : 1;
+    if (compareEarned && aData && bData) {
+      const byEarned = compareEarned(aData, bData);
+      if (byEarned !== 0) return byEarned;
+    }
     return (a.display_order || 0) - (b.display_order || 0);
   });
+}
+
+function compareUnlockDateDesc(a: EarnedAchievement, b: EarnedAchievement): number {
+  return b.date.localeCompare(a.date);
+}
+
+/** A copy of `achievements`, earned first, then by `display_order`. */
+export const orderEarnedFirst = (achievements: readonly Achievement[], earnedMap: EarnedMap): Achievement[] =>
+  sortAchievements(achievements, earnedMap);
+
+/**
+ * A copy of `achievements`, earned first ordered by unlock date descending
+ * (dated unlocks before undated, equal dates broken by `display_order`), then
+ * locked ordered by `display_order`.
+ */
+export const orderEarnedRecentFirst = (achievements: readonly Achievement[], earnedMap: EarnedMap): Achievement[] =>
+  sortAchievements(achievements, earnedMap, compareUnlockDateDesc);
+
+interface AchievementProgressCounts {
+  earned: number;
+  total: number;
+  earnedHardcore: number;
+  pct: number;
+}
+
+export function achievementBadgeSrc(achievement: Achievement, isEarned: boolean): string {
+  return isEarned ? achievement.badge_url : achievement.badge_url_lock || achievement.badge_url;
+}
+
+/**
+ * Summary counts and clamped completion percentage (`0..100`) from an
+ * achievement list and its progress answer. Falls back to `achievements.length`
+ * when progress is absent or reports `total: 0`.
+ */
+export function achievementProgressCounts(
+  achievements: readonly Achievement[],
+  progress: AchievementProgress | null,
+): AchievementProgressCounts {
+  const earned = progress?.earned ?? 0;
+  const total = progress && progress.total > 0 ? progress.total : achievements.length;
+  const earnedHardcore = progress?.earned_hardcore ?? 0;
+  const pct = total > 0 ? Math.min(100, Math.max(0, (earned / total) * 100)) : 0;
+  return { earned, total, earnedHardcore, pct };
 }

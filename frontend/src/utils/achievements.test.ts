@@ -9,7 +9,14 @@ import {
   setRommConnectionState,
   setServerRetryProgress,
 } from "./connectionState";
-import { earnedByBadgeId, orderEarnedFirst, useAchievements } from "./achievements";
+import {
+  achievementBadgeSrc,
+  achievementProgressCounts,
+  earnedByBadgeId,
+  orderEarnedFirst,
+  orderEarnedRecentFirst,
+  useAchievements,
+} from "./achievements";
 
 type ListAnswer = Awaited<ReturnType<typeof backend.getAchievements>>;
 type ProgressAnswer = Awaited<ReturnType<typeof backend.getAchievementProgress>>;
@@ -359,5 +366,92 @@ describe("orderEarnedFirst", () => {
   it("orders a missing display order as 0", () => {
     const noOrder = { ...cheevo(1, "b1", 0), display_order: undefined as unknown as number };
     expect(orderEarnedFirst([cheevo(2, "b2", 1), noOrder], new Map()).map((a) => a.ra_id)).toEqual([1, 2]);
+  });
+});
+
+describe("orderEarnedRecentFirst", () => {
+  it("puts the newest earned unlocks first, dated ahead of undated, and locked by display order without mutating input", () => {
+    const input = [cheevo(5, "b5", 5), cheevo(4, "b4", 2), cheevo(3, "b3", 1), cheevo(2, "b2", 4), cheevo(1, "b1", 3)];
+    const earned = earnedByBadgeId({
+      ...PROGRESS,
+      earned_achievements: [
+        { id: "b1", date: "2025-02-22 12:48:00", date_hardcore: null },
+        { id: "b2", date: "2025-02-22 13:15:00", date_hardcore: null },
+        { id: "b5", date: "", date_hardcore: null },
+      ],
+    });
+    expect(orderEarnedRecentFirst(input, earned).map((a) => a.ra_id)).toEqual([2, 1, 5, 3, 4]);
+    expect(input.map((a) => a.ra_id)).toEqual([5, 4, 3, 2, 1]);
+  });
+
+  it("breaks equal unlock timestamps and missing dates by display order", () => {
+    const input = [cheevo(2, "b2", 2), cheevo(1, "b1", 1), cheevo(4, "b4", 4), cheevo(3, "b3", 3)];
+    const earned = earnedByBadgeId({
+      ...PROGRESS,
+      earned_achievements: [
+        { id: "b2", date: "2025-02-22 12:48:00", date_hardcore: null },
+        { id: "b1", date: "2025-02-22 12:48:00", date_hardcore: null },
+        { id: "b4", date: "", date_hardcore: null },
+        { id: "b3", date: "", date_hardcore: null },
+      ],
+    });
+    expect(orderEarnedRecentFirst(input, earned).map((a) => a.ra_id)).toEqual([1, 2, 3, 4]);
+  });
+
+  it("handles undated before dated symmetrically and orders a missing display order as 0", () => {
+    const undated = cheevo(1, "b1", 1);
+    const dated = cheevo(2, "b2", 2);
+    const noOrder = { ...cheevo(3, "b3", 0), display_order: undefined as unknown as number };
+    const locked = cheevo(4, "b4", 1);
+    const earned = earnedByBadgeId({
+      ...PROGRESS,
+      earned_achievements: [
+        { id: "b1", date: "", date_hardcore: null },
+        { id: "b2", date: "2025-02-22 12:48:00", date_hardcore: null },
+      ],
+    });
+    expect(orderEarnedRecentFirst([undated, dated, locked, noOrder], earned).map((a) => a.ra_id)).toEqual([2, 1, 3, 4]);
+  });
+});
+
+describe("achievementProgressCounts", () => {
+  it("computes counts and percentage from progress", () => {
+    expect(achievementProgressCounts(LIST.achievements, { ...PROGRESS, earned_hardcore: 1 })).toEqual({
+      earned: 1,
+      total: 2,
+      earnedHardcore: 1,
+      pct: 50,
+    });
+  });
+
+  it("falls back to achievements.length when progress is null or reports total 0", () => {
+    expect(achievementProgressCounts(LIST.achievements, null)).toEqual({
+      earned: 0,
+      total: 2,
+      earnedHardcore: 0,
+      pct: 0,
+    });
+    expect(achievementProgressCounts(LIST.achievements, { ...PROGRESS, earned: 1, total: 0 })).toEqual({
+      earned: 1,
+      total: 2,
+      earnedHardcore: 0,
+      pct: 50,
+    });
+  });
+
+  it("clamps percentage to 0..100 and handles empty lists", () => {
+    expect(achievementProgressCounts(LIST.achievements, { ...PROGRESS, earned: 5, total: 2 }).pct).toBe(100);
+    expect(achievementProgressCounts(LIST.achievements, { ...PROGRESS, earned: -1, total: 2 }).pct).toBe(0);
+    expect(achievementProgressCounts([], null)).toEqual({ earned: 0, total: 0, earnedHardcore: 0, pct: 0 });
+  });
+});
+
+describe("achievementBadgeSrc", () => {
+  it("returns badge_url when earned, badge_url_lock when locked, and falls back to badge_url when lock URL is empty", () => {
+    const withLock = { ...cheevo(1, "b1", 1), badge_url: "https://ra/1.png", badge_url_lock: "https://ra/1_lock.png" };
+    const withoutLock = { ...withLock, badge_url_lock: "" };
+    expect(achievementBadgeSrc(withLock, true)).toBe("https://ra/1.png");
+    expect(achievementBadgeSrc(withLock, false)).toBe("https://ra/1_lock.png");
+    expect(achievementBadgeSrc(withoutLock, false)).toBe("https://ra/1.png");
   });
 });

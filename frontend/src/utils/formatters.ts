@@ -20,6 +20,11 @@ export function formatLastPlayed(timestamp: number): string {
   return date.toLocaleDateString(undefined, { ...SHORT_DATE, year: "numeric" });
 }
 
+function normalizeUtcTimestamp(timestamp: string): string {
+  const iso = timestamp.replace(" ", "T");
+  return iso.endsWith("Z") || /[+-]\d{2}(?::?\d{2})?$/.test(iso) ? iso : `${iso}Z`;
+}
+
 /** Resolve the LAST PLAYED display, preferring our restored cross-device
  *  `last_played` (ISO-8601, from `reconcile_playtime` / native play sessions,
  *  #1294) over Steam's device-local `rt_last_time_played`. Steam synthesizes the
@@ -31,9 +36,7 @@ export function formatLastPlayed(timestamp: number): string {
  *  than as local time; the end times Tender records carry their offset. */
 export function resolveLastPlayed(restoredIso: string | null, steamUnixSeconds: number): string {
   if (restoredIso) {
-    const normalized =
-      restoredIso.endsWith("Z") || /[+-]\d{2}(?::?\d{2})?$/.test(restoredIso) ? restoredIso : `${restoredIso}Z`;
-    const ms = Date.parse(normalized);
+    const ms = Date.parse(normalizeUtcTimestamp(restoredIso));
     if (!Number.isNaN(ms)) return formatLastPlayed(Math.floor(ms / 1000));
   }
   return formatLastPlayed(steamUnixSeconds);
@@ -139,4 +142,23 @@ export function lastPathSegment(path: string): string {
 /** RomM's earned date, `YYYY-MM-DD HH:MM:SS`, without its seconds. */
 export function formatCheevoDate(dateStr: string): string {
   return dateStr.replace(/:\d{2}$/, "");
+}
+
+/**
+ * Format a RomM RetroAchievements unlock timestamp (`YYYY-MM-DD HH:MM:SS`,
+ * UTC) as a localized date and time, falling back to {@link formatCheevoDate}
+ * when parsing fails.
+ */
+export function formatCheevoUnlockDate(dateStr: string): string {
+  const d = new Date(normalizeUtcTimestamp(dateStr));
+  if (!Number.isNaN(d.getTime())) {
+    return d.toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+    });
+  }
+  return formatCheevoDate(dateStr);
 }
