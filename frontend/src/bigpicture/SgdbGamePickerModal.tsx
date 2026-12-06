@@ -19,26 +19,21 @@
 
 import { FC, useState, KeyboardEvent } from "react";
 import { ConfirmModal, DialogButton, Focusable, GamepadButton, TextField, type GamepadEvent } from "@decky/ui";
-import { showToast } from "../utils/toast";
+import type { EndpointFailure, SgdbCandidate } from "../api/backend";
+import { executeSgdbCandidateSearch, executeSgdbSelectionApply } from "../utils/sgdbGamePicker";
 import {
-  searchSgdbGames,
-  applySgdbGameId,
-  debugLog,
-  isEndpointFailure,
-  type EndpointFailure,
-  type SgdbCandidate,
-} from "../api/backend";
-import { applyAutomaticArtwork, applySteamGridDbCover } from "../utils/artwork";
+  SGDB_PICKER_TITLE,
+  SGDB_PICKER_EXPLANATION,
+  SGDB_PICKER_FIELD_LABEL,
+  SGDB_PICKER_SEARCH_BUTTON,
+  SGDB_PICKER_CLOSE_BUTTON,
+  SGDB_PICKER_RESULTS_NOTE,
+  SGDB_PICKER_NO_PREVIEW,
+} from "../utils/sgdbPickerWording";
 import { GAME_CHANGE_DISCARDS_CHOICES } from "../utils/artworkTabWording";
-import { artworkApplyMessage } from "../utils/artworkApplyMessage";
-import { capturePruneLeaseAdmission, isPruneLeaseCancellation } from "../utils/pruneLease";
-import { transportFailureSentence } from "../utils/transportFailureWording";
 import { scrollToTop, scrollFocusedToCenter } from "../utils/scrollHelpers";
 import { detach } from "../utils/detach";
 import { Throbber, ThrobberLabel } from "../shared/Throbber";
-
-/** What the picker says where applying the chosen game's artwork failed without a reason of its own. */
-const APPLY_ARTWORK_FAILED = "Failed to apply artwork";
 
 export interface SgdbGamePickerModalProps {
   romId: number;
@@ -100,7 +95,7 @@ const Tile: FC<{
           color: "rgba(255,255,255,0.5)",
         }}
       >
-        No preview
+        {SGDB_PICKER_NO_PREVIEW}
       </div>
     )}
     <div style={{ fontSize: "12px", color: "#fff", textAlign: "center", lineHeight: "1.2" }}>
@@ -131,18 +126,12 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
     setSearching(true);
     setSearchError(null);
     try {
-      const res = await searchSgdbGames(term).catch((e): null => {
-        detach(debugLog(`SgdbGamePickerModal: searchSgdbGames rejected: ${e}`));
-        return null;
-      });
-      if (res?.success) {
-        setResults(res.games);
-        if (res.games.length === 0) {
-          setSearchError("No matches found.");
-        }
+      const outcome = await executeSgdbCandidateSearch(term, "SgdbGamePickerModal");
+      if (outcome.success) {
+        setResults(outcome.games);
       } else {
-        setSearchError(res?.message ?? "Search failed. Check your connection and try again.");
         setResults([]);
+        setSearchError(outcome.error);
       }
     } finally {
       setSearching(false);
@@ -154,39 +143,19 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
     setApplying(true);
     setChosenId(selectedId);
     try {
-      const result = await applySgdbGameId(romId, selectedId).catch((e): null => {
-        detach(debugLog(`SgdbGamePickerModal: applySgdbGameId rejected: ${e}`));
-        return null;
+      const outcome = await executeSgdbSelectionApply({
+        romId,
+        appId,
+        selectedId,
+        leaseOwner: `game-detail:${appId}`,
+        tag: "SgdbGamePickerModal",
       });
-      if (!result) {
-        showToast("Failed to apply artwork selection");
-        return;
+      if (outcome.status === "applied") {
+        onApplied(outcome.applied);
+        closeModal?.();
+      } else if (outcome.status === "cancelled") {
+        closeModal?.();
       }
-      if (isEndpointFailure(result)) {
-        showToast(result.message);
-        return;
-      }
-      const admission = capturePruneLeaseAdmission(`game-detail:${appId}`);
-      let applied: number | EndpointFailure = 0;
-      let failure: string | null = null;
-      try {
-        applied = await applyAutomaticArtwork(romId, appId);
-      } catch (e) {
-        // Leaving the game page cancels the apply mid-way: teardown, not a failure to report.
-        if (isPruneLeaseCancellation(e, admission)) {
-          detach(debugLog(`SgdbGamePickerModal: the artwork apply was cancelled: ${e}`));
-          closeModal?.();
-          return;
-        }
-        detach(debugLog(`SgdbGamePickerModal: applyAutomaticArtwork rejected: ${e}`));
-        failure = transportFailureSentence(APPLY_ARTWORK_FAILED, e) ?? APPLY_ARTWORK_FAILED;
-      }
-      await applySteamGridDbCover(romId, appId).catch((e: unknown) => {
-        detach(debugLog(`SgdbGamePickerModal: applySteamGridDbCover rejected: ${e}`));
-      });
-      showToast(failure ?? artworkApplyMessage(applied));
-      onApplied(applied);
-      closeModal?.();
     } finally {
       setApplying(false);
     }
@@ -207,8 +176,8 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
       {...(closeModal !== undefined ? { closeModal } : {})}
       onOK={() => closeModal?.()}
       onCancel={() => closeModal?.()}
-      strTitle="Choose SteamGridDB Game"
-      strOKButtonText="Close"
+      strTitle={SGDB_PICKER_TITLE}
+      strOKButtonText={SGDB_PICKER_CLOSE_BUTTON}
       bAlertDialog={true}
     >
       <Focusable
@@ -219,9 +188,7 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
         style={{ display: "flex", flexDirection: "column", gap: "12px", width: "100%" }}
       >
         <div style={{ fontSize: "13px", color: "rgba(255,255,255,0.6)" }}>{romName}</div>
-        <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.5)" }}>
-          No SteamGridDB match was found automatically — search by name and pick the right game.
-        </div>
+        <div style={{ fontSize: "12px", color: "rgba(255,255,255,0.5)" }}>{SGDB_PICKER_EXPLANATION}</div>
         {discardsChoices ? (
           <div style={{ fontSize: "12px", color: "#ffb74d" }}>{GAME_CHANGE_DISCARDS_CHOICES}</div>
         ) : null}
@@ -230,7 +197,7 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
           <div style={{ flex: 1 }}>
             <TextField
               focusOnMount={true}
-              label="Search SteamGridDB"
+              label={SGDB_PICKER_FIELD_LABEL}
               value={term}
               onChange={(e: { target: { value: string } }) => setTerm(e.target.value)}
               // Enter (the on-screen keyboard's "Eingabe" key) runs the search,
@@ -250,7 +217,7 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
             disabled={searching}
             style={{ width: "120px", height: "40px" }}
           >
-            Search
+            {SGDB_PICKER_SEARCH_BUTTON}
           </DialogButton>
         </Focusable>
 
@@ -263,9 +230,7 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
         {searchError ? <div style={{ fontSize: "12px", color: "#ff8800" }}>{searchError}</div> : null}
 
         {results.length > 0 ? (
-          <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)" }}>
-            Showing the top 6 matches — refine your search if the right game isn&apos;t here.
-          </div>
+          <div style={{ fontSize: "11px", color: "rgba(255,255,255,0.5)" }}>{SGDB_PICKER_RESULTS_NOTE}</div>
         ) : null}
 
         {results.length > 0 ? (

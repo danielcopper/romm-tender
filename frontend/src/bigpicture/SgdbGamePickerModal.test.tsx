@@ -171,7 +171,7 @@ describe("SgdbGamePickerModal", () => {
   // ----- search flow -----
 
   describe("search", () => {
-    function renderPicker() {
+    function renderPicker(candidates?: backend.SgdbCandidate[]) {
       const onApplied = vi.fn();
       const closeModal = vi.fn();
       const ui = render(
@@ -179,6 +179,7 @@ describe("SgdbGamePickerModal", () => {
           romId: 99,
           appId: 7000,
           romName: "Zelda",
+          ...(candidates !== undefined ? { candidates } : {}),
           onApplied,
           closeModal,
         }),
@@ -277,7 +278,9 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       // Catch's observable effects: the inline error + the debugLog.
       expect(container.textContent).toContain("Search failed");
-      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(expect.stringContaining("searchSgdbGames rejected"));
+      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+        "SgdbGamePickerModal: searchSgdbGames rejected: Error: net",
+      );
     });
 
     it("R2 (TRIGGER_RIGHT) on the body fires a search", async () => {
@@ -335,6 +338,18 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       expect(container.textContent).toContain(message);
       expect(container.textContent).not.toContain("Search failed");
+    });
+
+    it("clears previously shown candidates when a follow-up search returns no matches", async () => {
+      vi.mocked(backend.searchSgdbGames).mockResolvedValue({ success: true, games: [] });
+      const { container } = renderPicker([{ id: 1, name: "Super Mario", release_year: 1985, thumb_url: null }]);
+      expect(container.textContent).toContain("Super Mario");
+      await act(async () => {
+        fireEvent.click(buttonContaining(container, "Search"));
+      });
+      await flushAsync();
+      expect(container.textContent).not.toContain("Super Mario");
+      expect(container.textContent).toContain("No matches found.");
     });
   });
 
@@ -413,7 +428,9 @@ describe("SgdbGamePickerModal", () => {
       expect(vi.mocked(toaster.toast)).toHaveBeenCalledWith(
         expect.objectContaining({ body: "Failed to apply artwork selection" }),
       );
-      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(expect.stringContaining("applySgdbGameId rejected"));
+      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+        "SgdbGamePickerModal: applySgdbGameId rejected: Error: net",
+      );
     });
 
     it("applyAutomaticArtwork returning -1 → key toast", async () => {
@@ -461,8 +478,8 @@ describe("SgdbGamePickerModal", () => {
         expect(vi.mocked(toaster.toast)).not.toHaveBeenCalledWith(
           expect.objectContaining({ body: "No artwork available for this game" }),
         );
-        expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(
-          expect.stringContaining("applyAutomaticArtwork rejected"),
+        expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+          `SgdbGamePickerModal: applyAutomaticArtwork rejected: ${error}`,
         );
         expect(onApplied).toHaveBeenCalledWith(0);
       },
@@ -479,7 +496,9 @@ describe("SgdbGamePickerModal", () => {
       expect(onApplied).not.toHaveBeenCalled();
       expect(closeModal).toHaveBeenCalled();
       expect(vi.mocked(artwork.applySteamGridDbCover)).not.toHaveBeenCalled();
-      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(expect.stringContaining("was cancelled"));
+      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+        "SgdbGamePickerModal: the artwork apply was cancelled: Error: cancelled",
+      );
     });
 
     it("an apply that fails after the game page was left says nothing (#2776)", async () => {
