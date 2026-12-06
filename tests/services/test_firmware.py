@@ -54,6 +54,7 @@ from domain.platform_system import NO_SYSTEM, SWITCHED_OFF
 from domain.retrodeck_folders import GAME_DOWNLOAD, finding_refusal, no_bios_root, switched_off
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
+from domain.tender_folder import FOLDER_NOT_CURRENT
 from lib.errors import Refused, RommConnectionError, RommPlatformListingUnreadable, ServerUnreachable, classify_error
 from services.active_core_resolver import ActiveCoreResolver, ActiveCoreResolverConfig
 from services.cores import CoreService, CoreServiceConfig
@@ -6362,8 +6363,8 @@ class TestASingleDownloadThatFails:
 
 class TestABatchDownloadCarriesOnPastAFailedFile:
     """A file whose download this service refuses (``Refused``) or that meets a RomM error is logged, named in the
-    errors and passed over; anything else ends the batch, Tender's folder that cannot be reached included — no later
-    file could land either.
+    errors and passed over, and so is a store file held back for its Tender folder; anything else ends the batch, the
+    folder the settings name that cannot be reached included — no later file could land either.
     """
 
     _NAMES = ("refused", "romm_error", "fetched")
@@ -6419,6 +6420,27 @@ class TestABatchDownloadCarriesOnPastAFailedFile:
             logging.INFO,
             "Failed to download firmware romm_error.bin: RommConnectionError: connection refused",
         ) in logged
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("entry", ["download_all_firmware", "download_required_firmware"])
+    async def test_a_file_held_back_for_its_folder_is_named_with_the_reason_and_the_rest_fetched(self, tmp_path, entry):
+        fw = self._service(tmp_path)
+        attempted = []
+        why = "Tender's files are recorded under /old/Tender, but the settings name /new/Tender as Tender's folder."
+
+        def fake_fetch(_platform_slug, _platform_folder, firmware):
+            attempted.append(firmware["id"])
+            if firmware["id"] == 2:
+                raise Refused("folder_unreachable", why, folder="/old/Tender", state=FOLDER_NOT_CURRENT)
+            return FetchOutcome(file_name=firmware["file_name"], downloaded=True)
+
+        with patch.object(fw._store, "do_fetch", side_effect=fake_fetch):
+            result = await getattr(fw, entry)("dc", "dc")
+
+        assert attempted == [1, 2, 3]
+        assert result["downloaded"] == 2
+        assert result["failed"] == ["romm_error.bin"]
+        assert result["message"].endswith(f"(1 failed: romm_error.bin). Left romm_error.bin where it is: {why}")
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("entry", ["download_all_firmware", "download_required_firmware"])

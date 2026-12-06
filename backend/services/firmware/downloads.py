@@ -28,6 +28,7 @@ from domain.firmware_rows import (
     store_copy,
 )
 from domain.platform_system import PlatformKeys
+from domain.tender_folder import FOLDER_NOT_CURRENT
 from lib.errors import Refused, RommApiError, romm_error_log_level
 
 if TYPE_CHECKING:
@@ -187,11 +188,14 @@ class FirmwareDownloader:
 
         A file whose fetch this service refuses (logged where it is refused) or
         that meets a RomM error (logged here, at the RomM error's level) is named
-        in ``failed`` and passed over; anything else ends the batch, Tender's
-        folder that cannot be reached included — no later file could land either.
+        in ``failed`` and passed over, and so is a store file recorded under
+        another Tender folder than the settings name, whose reason the message
+        adds. Anything else ends the batch, the folder the settings name that
+        cannot be reached included — no later file could land either.
         """
         downloaded = 0
         failed: list[str] = []
+        held_back: list[tuple[str, Refused]] = []
         backups: list[str] = []
         for fw in rows:
             name = fw.get("file_name", str(fw.get("id")))
@@ -201,7 +205,9 @@ class FirmwareDownloader:
                 )
             except Refused as exc:
                 if exc.reason == "folder_unreachable":
-                    raise
+                    if exc.details.get("state") != FOLDER_NOT_CURRENT:
+                        raise
+                    held_back.append((name, exc))
                 failed.append(name)
                 continue
             except RommApiError as exc:
@@ -217,6 +223,12 @@ class FirmwareDownloader:
         message = f"Downloaded {downloaded} {what}"
         if failed:
             message += f" ({len(failed)} failed: {', '.join(failed)})"
+        if held_back:
+            first, refusal = held_back[0]
+            left = (
+                f"Left {first} where it is" if len(held_back) == 1 else f"Left {len(held_back)} file(s) where they are"
+            )
+            message += f". {left}: {refusal.message}"
         return {
             "success": True,
             "message": message,

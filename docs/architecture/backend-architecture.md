@@ -1910,7 +1910,9 @@ writes into the store or links into it names the folder rule. A store file is de
 `TenderFolderService.records_refusal` lets the records under its folder change
 ([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D2, after #2223 D18): one recorded under another
 folder than the settings name, or under theirs while it cannot be reached, stays with its links and its record. A
-download or "Replace…" of it refuses `folder_unreachable` before anything is written; a delete is answered below.
+download or "Replace…" of it refuses `folder_unreachable` before anything is written, while a batch (`Download all`,
+`Download required`) passes over it, names it in `failed` with the reason and fetches the rest; only the folder the
+settings name being unreachable ends a batch (#2736 D3). A delete is answered below.
 
 **The platform's folder in RomM is its `fs_slug`** ([#2219](https://github.com/danielcopper/romm-tender/issues/2219)
 D11, [#2223](https://github.com/danielcopper/romm-tender/issues/2223) D8, D25). It names one platform where two share a

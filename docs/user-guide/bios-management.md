@@ -576,8 +576,9 @@ A file Tender keeps in its firmware store under another Tender folder than the o
 after your settings were reset, for instance — stays where it is with its links, and the line under the section says
 why. Its row's **Delete** is refused with the reason: _Tender's files are recorded under /run/media/deck/SD/Tender, but
 the settings name /home/deck/Tender as Tender's folder._ **Delete downloads** removes the rest and names what it left:
-_Left 1 file(s) where they are: Tender's files are recorded under …_ A download of it — **Download all** included — and
-its **Replace…** are refused with the same reason, so it is not fetched a second time into the other folder.
+_Left 1 file(s) where they are: Tender's files are recorded under …_ Its row's **Download** and its **Replace…** are
+refused with the same reason, so it is not fetched a second time into the other folder; **Download all** and **Download
+required** pass over it, name it with the reason, and fetch and link the rest.
 [When the folder cannot be reached](where-your-data-lives.md#when-the-folder-cannot-be-reached) has the ways out.
 
 **It only ever deletes its own downloads and links.** A file is removed when Tender has a record of downloading it, a

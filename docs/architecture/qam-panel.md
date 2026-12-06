@@ -1985,31 +1985,33 @@ it, for the focused platform:
   "Downloaded _X_" notice any more: a success says itself. A **failure** of a download still gets words, in the same
   status line under the section, carrying the backend's own message, and the pressed button itself says `Failed` in red
   for two seconds before everything returns. For a DOWNLOAD that line is otherwise failure-only, except that the two
-  batches (`Download required`, `Download all`) carry on past a file whose download is refused or meets a RomM error —
-  any other fault ends the batch — and answer success, naming those files in a `failed` list beside the message; the
-  line then carries the backend's sentence ("Downloaded 2 firmware files (1 failed: scph5501.bin)"). The button says
-  `Failed` as well only when every file the batch tried failed. The platform-wide delete still writes its result there
-  on success too ("Deleted 3 BIOS file(s)"), which is the one outcome on this pane no row can show; a row's own Delete
-  says it by the row changing. Either Delete adds one line per folder where it left a link of Tender's because the
-  folder lies under a root the source's settings did not name, or the source's roots could not be asked — "Left a link
-  in `<folder>`: `<source>`'s settings could not be read. Tender removes it once they can be read." (#2191 D20, D27),
-  the source named as Settings › Emulator sources names it — and one line per older download it left, saying why (D29):
-  "Left `<file name>` in `<folder>`: `<source>`'s settings could not be read. Delete it again once they can be read.",
-  "… RetroDECK is not installed. Delete it again once it is.", "… RetroDECK names no BIOS folder. Delete it again once
-  it does." or "… it lies outside RetroDECK's BIOS folder, so Tender does not remove it. Delete it yourself if you no
-  longer need it." — and a download adds one line per file it found in the store without a record and moved aside — "A
-  different `<file name>` was already in Tender's firmware store. It was moved to `<backup path>`." (D25, D27). After a
-  batch in which a file failed, the line names the failed files and still says what was left in place. These are lines
-  of this status line alone, kept until the pane is left. A delete that could not remove every file answers
-  `delete_incomplete`: its line says so, and the rows are re-read as after a success, because it may have removed files
-  or dropped records before the file it stopped on. The platform-wide one names no file; the rows still offering Delete
-  after the re-read are the files that stayed. An open game page is told of a BIOS change (`romm_data_changed`, `bios`)
-  only when a run moved a file — a download that fetched one, a delete that removed one — because each page that matches
-  pays a live BIOS read for it. The event carries the platform's slug and its `fs_slug`, and every open game page whose
-  platform has that slug reads its answer again, because platforms that share a slug share their emulators' places
-  ([#2452](https://github.com/danielcopper/romm-tender/issues/2452) D16). The spinner is keyed on the run's platform as
-  well as the button's identity, so walking to another platform mid-download shows disabled buttons and the "Working on
-  _X_" line rather than a spinner that belongs elsewhere.
+  batches (`Download required`, `Download all`) carry on past a file whose download is refused or meets a RomM error — a
+  store file kept under another Tender folder than the settings name included, while the folder the settings name being
+  unreachable or any other fault ends the batch — and answer success, naming those files in a `failed` list beside the
+  message; the line then carries the backend's sentence ("Downloaded 2 firmware files (1 failed: scph5501.bin)"), with
+  the reason after it for a file kept under another folder ("… Left scph5501.bin where it is: Tender's files are
+  recorded under …"). The button says `Failed` as well only when every file the batch tried failed. The platform-wide
+  delete still writes its result there on success too ("Deleted 3 BIOS file(s)"), which is the one outcome on this pane
+  no row can show; a row's own Delete says it by the row changing. Either Delete adds one line per folder where it left
+  a link of Tender's because the folder lies under a root the source's settings did not name, or the source's roots
+  could not be asked — "Left a link in `<folder>`: `<source>`'s settings could not be read. Tender removes it once they
+  can be read." (#2191 D20, D27), the source named as Settings › Emulator sources names it — and one line per older
+  download it left, saying why (D29): "Left `<file name>` in `<folder>`: `<source>`'s settings could not be read. Delete
+  it again once they can be read.", "… RetroDECK is not installed. Delete it again once it is.", "… RetroDECK names no
+  BIOS folder. Delete it again once it does." or "… it lies outside RetroDECK's BIOS folder, so Tender does not remove
+  it. Delete it yourself if you no longer need it." — and a download adds one line per file it found in the store
+  without a record and moved aside — "A different `<file name>` was already in Tender's firmware store. It was moved to
+  `<backup path>`." (D25, D27). After a batch in which a file failed, the line names the failed files and still says
+  what was left in place. These are lines of this status line alone, kept until the pane is left. A delete that could
+  not remove every file answers `delete_incomplete`: its line says so, and the rows are re-read as after a success,
+  because it may have removed files or dropped records before the file it stopped on. The platform-wide one names no
+  file; the rows still offering Delete after the re-read are the files that stayed. An open game page is told of a BIOS
+  change (`romm_data_changed`, `bios`) only when a run moved a file — a download that fetched one, a delete that removed
+  one — because each page that matches pays a live BIOS read for it. The event carries the platform's slug and its
+  `fs_slug`, and every open game page whose platform has that slug reads its answer again, because platforms that share
+  a slug share their emulators' places ([#2452](https://github.com/danielcopper/romm-tender/issues/2452) D16). The
+  spinner is keyed on the run's platform as well as the button's identity, so walking to another platform mid-download
+  shows disabled buttons and the "Working on _X_" line rather than a spinner that belongs elsewhere.
 
   **The per-row Delete is authorised by Tender's own records and nothing else** — the row carries `deletable_count` and
   the `delete_name` the delete is asked by, which the backend derives from the same records the platform count comes

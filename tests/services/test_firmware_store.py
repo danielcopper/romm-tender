@@ -1558,15 +1558,39 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert not (elsewhere / "bios").exists()
         assert [s.folder for s in machine.uow.firmware_store.iter_all()] == [str(machine.tender)]
 
-    async def test_download_all_is_refused_with_the_reason_and_fetches_it_nowhere_else(self, machine):
-        elsewhere = await self._recorded_elsewhere(machine)
+    async def test_download_all_passes_over_it_with_the_reason_and_fetches_and_links_the_rest(self, machine):
+        _saturn(machine)
+        machine.resolver.declare(
+            "kronos_extra.bin",
+            required_by=[_KRONOS],
+            place=str(machine.bios / "kronos" / "kronos_extra.bin"),
+            identity_md5=_md5(b"kronos only"),
+            identity_kind=IDENTITY_FILE,
+        )
+        machine.romm.add(1, "saturn", "a_first.bin", b"first")
+        machine.romm.add(2, "saturn", "sega_101.bin", _SATURN)
+        machine.romm.add(3, "saturn", "kronos_extra.bin", b"kronos only")
+        await machine.service.download_platform_firmware_file("saturn", "saturn", "sega_101.bin")
+        elsewhere = machine.tender.parent / "SD" / "Tender"
+        elsewhere.mkdir(parents=True)
+        machine.folder.named = elsewhere
 
-        with pytest.raises(Refused) as refused:
-            await machine.service.download_all_firmware("saturn", "saturn")
+        result = await machine.service.download_all_firmware("saturn", "saturn")
 
-        assert refused.value.message == self._not_current(machine, elsewhere)
-        assert machine.romm.downloads == [1]
-        assert not (elsewhere / "bios").exists()
+        assert result["downloaded"] == 2
+        assert result["failed"] == ["sega_101.bin"]
+        assert result["message"] == (
+            "Downloaded 2 firmware files (1 failed: sega_101.bin). "
+            f"Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}"
+        )
+        assert machine.romm.downloads == [2, 1, 3]
+        assert (elsewhere / "bios" / "saturn" / "a_first.bin").read_bytes() == b"first"
+        assert os.readlink(machine.bios / "kronos" / "kronos_extra.bin") == str(
+            elsewhere / "bios" / "saturn" / "kronos_extra.bin"
+        )
+        assert not (elsewhere / "bios" / "saturn" / "sega_101.bin").exists()
+        assert os.readlink(machine.bios / "saturn_bios.bin") == str(machine.store_path("saturn", "sega_101.bin"))
+        assert machine.uow.firmware_store.get("saturn", "sega_101.bin").folder == str(machine.tender)
 
     async def test_a_replace_with_the_file_is_refused_and_leaves_the_file_in_the_way(self, machine):
         place = TestReplacingAWrongFile()._wrong(machine)
