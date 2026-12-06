@@ -1462,16 +1462,15 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
             f"Tender's files are recorded under {machine.tender}, but the settings name {elsewhere} as Tender's folder."
         )
 
-    async def test_a_rows_delete_leaves_the_file_its_links_and_its_record_and_says_why(self, machine):
+    async def test_a_rows_delete_that_reaches_only_that_file_is_refused_with_the_reason(self, machine):
         elsewhere = await self._recorded_elsewhere(machine)
 
-        result = await machine.service.delete_bios_file("saturn", "saturn", "sega_101.bin")
+        with pytest.raises(Refused) as refused:
+            await machine.service.delete_bios_file("saturn", "saturn", "sega_101.bin")
 
-        assert result == FirmwareDeletionIncomplete(
-            reason="delete_incomplete",
-            message=f"Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
-            deleted_count=0,
-        )
+        assert refused.value.reason == "folder_unreachable"
+        assert refused.value.message == self._not_current(machine, elsewhere)
+        assert refused.value.details == {"folder": str(machine.tender), "state": FOLDER_NOT_CURRENT}
         assert machine.store_path("saturn", "sega_101.bin").read_bytes() == _SATURN
         assert os.readlink(machine.bios / "saturn_bios.bin") == str(machine.store_path("saturn", "sega_101.bin"))
         assert len(machine.links()) == 2
@@ -1492,6 +1491,55 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert not (elsewhere / "bios" / "saturn" / "kronos_extra.bin").exists()
         assert machine.store_path("saturn", "sega_101.bin").exists()
         assert [s.file_name for s in machine.uow.firmware_store.iter_all()] == ["sega_101.bin"]
+
+    async def test_a_rows_delete_that_also_removes_an_older_download_answers_incomplete(self, machine):
+        elsewhere = await self._recorded_elsewhere(machine)
+        older = machine.bios / "sega_101.bin"
+        older.write_bytes(_SATURN)
+        machine.uow.bios_files.save(
+            BiosFile.mark_downloaded(
+                platform_folder="saturn",
+                file_name="sega_101.bin",
+                file_path=str(older),
+                downloaded_at="2026-01-01T00:00:00",
+            )
+        )
+
+        result = await machine.service.delete_bios_file("saturn", "saturn", "sega_101.bin")
+
+        assert result == FirmwareDeletionIncomplete(
+            reason="delete_incomplete",
+            message=f"Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
+            deleted_count=1,
+        )
+        assert not older.exists()
+        assert machine.store_path("saturn", "sega_101.bin").exists()
+
+    async def test_the_platforms_delete_names_a_failed_removal_and_the_file_it_left(self, machine, monkeypatch):
+        elsewhere = await self._recorded_elsewhere(machine)
+        machine.romm.add(2, "saturn", "kronos_extra.bin", b"kronos only")
+        await machine.service.download_platform_firmware_file("saturn", "saturn", "kronos_extra.bin")
+        extra = elsewhere / "bios" / "saturn" / "kronos_extra.bin"
+        remove_file = machine.store._files.remove_file
+
+        def refuse_the_extra(path: str) -> None:
+            if path == str(extra):
+                raise PermissionError(13, "Permission denied")
+            remove_file(path)
+
+        monkeypatch.setattr(machine.store._files, "remove_file", refuse_the_extra)
+
+        result = await machine.service.delete_platform_bios("saturn", "saturn")
+
+        assert result == FirmwareDeletionIncomplete(
+            reason="delete_incomplete",
+            message=(
+                f"Deleted 0 file(s), 1 error(s). Left 1 file(s) where they are: {self._not_current(machine, elsewhere)}"
+            ),
+            deleted_count=0,
+        )
+        assert extra.exists()
+        assert machine.store_path("saturn", "sega_101.bin").exists()
 
     async def test_a_download_of_the_file_is_refused_with_the_reason_and_writes_nothing(self, machine):
         elsewhere = await self._recorded_elsewhere(machine)

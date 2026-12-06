@@ -218,9 +218,10 @@ async def test_a_bios_file_recorded_under_another_folder_than_the_settings_name_
 
     assert deleted == {
         "success": False,
-        "reason": "delete_incomplete",
-        "message": f"Left dc_boot.bin where it is: {why}",
-        "deleted_count": 0,
+        "reason": "folder_unreachable",
+        "message": why,
+        "folder": record.folder,
+        "state": "folder_not_current",
     }
     assert downloaded == {
         "success": False,

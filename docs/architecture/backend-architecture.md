@@ -3530,9 +3530,11 @@ answer names each under `kept` with its kind, place, folder and source — an ol
 `why` (`settings_unreadable`, `not_installed`, `no_bios_folder`, `outside_bios_folder`) — and the status line words each
 (D27, D29). A store file stays for Tender's folder rather than for a place: one whose folder's records may not change
 (`FirmwareStore.do_remove` asks `records_refusal` for each record's folder) stays with its links and its record while
-the rest goes, and the delete answers `delete_incomplete` with the first such refusal's sentence — "Left `<file name>`
-where it is: …" for a row, "Left `<N>` file(s) where they are: …" for the platform
-([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D2).
+the rest goes ([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D2). A row's Delete that reaches nothing
+else raises that refusal (`folder_unreachable`, with its folder and state), as uninstalling a game under such a folder
+does; any other delete answers `delete_incomplete` with the first such refusal's sentence — "Left `<file name>` where it
+is: …" for a row, "Left `<N>` file(s) where they are: …" for the platform. While the folder the settings name cannot be
+reached, the folder rule refuses either Delete whole.
 
 **Two buttons reach that one loop**, and they differ only in which names they select: the platform-wide
 `Delete downloads (N)` (every record, #2190 D24) and a row's Delete (`delete_bios_file`, the records naming the row's

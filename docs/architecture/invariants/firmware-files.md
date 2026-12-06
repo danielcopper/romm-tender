@@ -34,9 +34,10 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   and deleting no file, and every firmware use case that writes into the store or links into it names the folder rule
   (`tests/services/test_firmware_store.py::TestTendersFolderRecords` and `::TestFolderRule`). The folder rule looks only
   at the folder the settings name, so the store also asks `TenderFolderService.records_refusal` for the folder of each
-  store file it would delete or replace: one recorded under another folder than the settings name, or under theirs while
-  it cannot be reached, stays with its links and its record — a Delete answers `delete_incomplete` with the reason while
-  the rest goes, and a download or "Replace…" of it refuses `folder_unreachable` before anything is written
+  store file it would delete or replace: one recorded under another folder than the settings name stays with its links
+  and its record — a row's Delete that reaches nothing else refuses `folder_unreachable`, any other Delete answers
+  `delete_incomplete` with the reason while the rest goes, and a download or "Replace…" of it refuses
+  `folder_unreachable` before anything is written
   (`tests/services/test_firmware_store.py::TestAStoreFileUnderAFolderWhoseRecordsMayNotChange`,
   `tests/contract/test_tender_folder.py`). That it makes every write ready through `do_prepare_for_write` is
   prompt-only: its tests hand it a stub in that function's place. The installs are the second store: `InstallRecords`

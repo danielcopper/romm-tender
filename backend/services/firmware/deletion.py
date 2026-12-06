@@ -27,10 +27,11 @@ reason is about; an older download also names its file and ``why`` it was
 kept (``settings_unreadable``, ``not_installed``, ``no_bios_folder`` or
 ``outside_bios_folder``).
 
-A store file recorded under a Tender folder whose records may not change —
-another than the settings name, or theirs while it cannot be reached — stays
-with its links and its record, while the rest goes, and the Delete answers
-incomplete with the reason.
+A store file recorded under another Tender folder than the settings name
+stays with its links and its record while the rest goes: a row's Delete that
+reaches nothing else is refused with the reason, and any other Delete answers
+incomplete with it. While the folder the settings name cannot be reached, the
+folder rule refuses the Delete whole.
 """
 
 from __future__ import annotations
@@ -201,11 +202,16 @@ class PlatformBiosDeleter:
 
         A name Tender holds nothing under removes nothing and says so; a caller
         cannot widen this into a presence-based delete by passing another name.
+
+        Raises the refusal that held the store file back where that file is
+        all the name reached: nothing else was removed, kept or failed.
         """
         outcome = await self._loop.run_in_executor(
             None, self._delete_io, platform_slug, platform_folder, frozenset({file_name})
         )
         self._listing.invalidate()
+        if outcome.held_back and not (outcome.deleted or outcome.kept or outcome.errors):
+            raise outcome.held_back[0][1]
         incomplete = _incomplete(
             outcome,
             f"Could not delete {outcome.errors[0]}" if outcome.errors else None,
