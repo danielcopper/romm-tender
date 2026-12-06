@@ -235,6 +235,9 @@ class FirmwareStore:
         md5 = str(firmware.get("md5_hash") or "").lower()
         if not md5:
             raise Refused("no_checksum", f"RomM states no checksum for {name}, so Tender cannot check a download.")
+        record = self._record_of(platform_folder, name)
+        if record is not None and (refusal := self._records_refusal()(record.folder)) is not None:
+            raise refusal
         folder = self._prepare_folder()
         stored = self._stored(platform_slug, platform_folder, name, folder, md5, firmware)
         try:
@@ -244,9 +247,6 @@ class FirmwareStore:
             raise Refused(
                 "path_traversal", "Server sent an unsafe firmware file name or platform — download aborted"
             ) from exc
-        record = self._record_of(platform_folder, name)
-        if record is not None and (refusal := self._records_refusal()(record.folder)) is not None:
-            raise refusal
         backup = None
         if self._files.exists(path):
             if record is not None and record.md5 == md5:

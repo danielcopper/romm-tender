@@ -129,8 +129,10 @@ class _TenderFolder:
 
     named: Path
     unreachable: Refused | None = None
+    prepared: int = 0
 
     def prepare(self) -> str:
+        self.prepared += 1
         if self.unreachable is not None:
             raise self.unreachable
         return str(self.named)
@@ -1543,6 +1545,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
 
     async def test_a_download_of_the_file_is_refused_with_the_reason_and_writes_nothing(self, machine):
         elsewhere = await self._recorded_elsewhere(machine)
+        prepared = machine.folder.prepared
 
         with pytest.raises(Refused) as refused:
             await machine.service.download_platform_firmware_file("saturn", "saturn", "sega_101.bin")
@@ -1550,6 +1553,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert refused.value.reason == "folder_unreachable"
         assert refused.value.message == self._not_current(machine, elsewhere)
         assert refused.value.details == {"folder": str(machine.tender), "state": FOLDER_NOT_CURRENT}
+        assert machine.folder.prepared == prepared
         assert machine.romm.downloads == [1]
         assert not (elsewhere / "bios").exists()
         assert [s.folder for s in machine.uow.firmware_store.iter_all()] == [str(machine.tender)]
