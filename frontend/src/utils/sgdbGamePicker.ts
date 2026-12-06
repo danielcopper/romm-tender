@@ -13,7 +13,6 @@ import { showToast } from "./toast";
 import { transportFailureSentence } from "./transportFailureWording";
 import { detach } from "./detach";
 import {
-  SGDB_PICKER_NO_MATCHES,
   SGDB_PICKER_GENERIC_SEARCH_ERROR,
   SGDB_PICKER_APPLY_FAILED,
   SGDB_PICKER_APPLY_ARTWORK_FAILED,
@@ -30,7 +29,9 @@ interface SgdbSelectionApplyOptions {
 }
 
 type SgdbSelectionApplyOutcome =
-  { status: "applied"; applied: number | EndpointFailure } | { status: "cancelled" } | { status: "failed" };
+  | { status: "applied"; applied: number | EndpointFailure; failure?: string }
+  | { status: "cancelled" }
+  | { status: "failed" };
 
 export async function executeSgdbCandidateSearch(term: string, tag: string): Promise<SgdbCandidateSearchResult> {
   const res = await searchSgdbGames(term).catch((e): null => {
@@ -38,9 +39,6 @@ export async function executeSgdbCandidateSearch(term: string, tag: string): Pro
     return null;
   });
   if (res?.success) {
-    if (res.games.length === 0) {
-      return { success: false, error: SGDB_PICKER_NO_MATCHES };
-    }
     return { success: true, games: res.games };
   }
   return {
@@ -88,5 +86,5 @@ export async function executeSgdbSelectionApply(
     detach(debugLog(`${tag}: applySteamGridDbCover rejected: ${e}`));
   });
   showToast(failure ?? artworkApplyMessage(applied));
-  return { status: "applied", applied };
+  return failure === null ? { status: "applied", applied } : { status: "applied", applied, failure };
 }

@@ -6,7 +6,6 @@ import { mountPruneLeaseOwner, PruneLeaseAdmissionCancelled, releasePruneLeasesB
 import * as toast from "./toast";
 import { executeSgdbCandidateSearch, executeSgdbSelectionApply } from "./sgdbGamePicker";
 import {
-  SGDB_PICKER_NO_MATCHES,
   SGDB_PICKER_GENERIC_SEARCH_ERROR,
   SGDB_PICKER_APPLY_FAILED,
   SGDB_PICKER_APPLY_ARTWORK_FAILED,
@@ -59,11 +58,11 @@ describe("sgdbGamePicker", () => {
       expect(backend.debugLog).not.toHaveBeenCalled();
     });
 
-    it("returns NO_MATCHES error when search succeeds with zero games", async () => {
+    it("returns an empty candidate list when search succeeds with zero games", async () => {
       vi.mocked(backend.searchSgdbGames).mockResolvedValue({ success: true, games: [] });
 
       const result = await executeSgdbCandidateSearch("Nonexistent", "PickerTest");
-      expect(result).toEqual({ success: false, error: SGDB_PICKER_NO_MATCHES });
+      expect(result).toEqual({ success: true, games: [] });
       expect(backend.searchSgdbGames).toHaveBeenCalledExactlyOnceWith("Nonexistent");
     });
 
@@ -171,7 +170,7 @@ describe("sgdbGamePicker", () => {
         expect(backend.debugLog).toHaveBeenCalledExactlyOnceWith(`TestTag: applyAutomaticArtwork rejected: ${error}`);
         expect(artwork.applySteamGridDbCover).toHaveBeenCalledExactlyOnceWith(42, 1000);
         expect(toast.showToast).toHaveBeenCalledExactlyOnceWith(expectedToast);
-        expect(outcome).toEqual({ status: "applied", applied: 0 });
+        expect(outcome).toEqual({ status: "applied", applied: 0, failure: expectedToast });
       },
     );
 
@@ -230,6 +229,7 @@ describe("sgdbGamePicker", () => {
 
       expect(toast.showToast).toHaveBeenCalledExactlyOnceWith("No artwork available for this game");
       expect(outcome).toEqual({ status: "applied", applied: 0 });
+      expect("failure" in outcome).toBe(false);
     });
 
     it("handles applyAutomaticArtwork returning an EndpointFailure", async () => {

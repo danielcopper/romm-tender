@@ -22,6 +22,7 @@ import {
   SGDB_PICKER_FIELD_LABEL,
   SGDB_PICKER_SEARCH_BUTTON,
   SGDB_PICKER_CLOSE_BUTTON,
+  SGDB_PICKER_NO_MATCHES,
   SGDB_PICKER_RESULTS_NOTE,
   SGDB_PICKER_NO_PREVIEW,
 } from "../utils/sgdbPickerWording";
@@ -124,6 +125,9 @@ export const SgdbGamePickerModalContent: FC<SgdbGamePickerModalProps> = ({
       const outcome = await executeSgdbCandidateSearch(term, "SgdbGamePickerModal");
       if (outcome.success) {
         setResults(outcome.games);
+        if (outcome.games.length === 0) {
+          setSearchError(SGDB_PICKER_NO_MATCHES);
+        }
       } else {
         setResults([]);
         setSearchError(outcome.error);
