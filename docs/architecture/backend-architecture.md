@@ -1069,7 +1069,6 @@ game = at most one **new** Steam shortcut; the sibling row holding `shortcut_app
   The removal is the stale removal's own: the panel reports it; files, saves and the install record stay; and no
   running-game guard holds it (D7). Unhiding brings the game back as a new shortcut on the next run that delivers it.
   The version picker and the removed-game cleanup ask the same request, once per open and once per scan (D5).
-
 - **Convergence.** A group that carries several bound shortcuts (a library synced before this model, or a group RomM
   joined after each part got its shortcut) keeps one (#2645, ADR-0021's amendment). A platform unit asks
   `domain/sync_diff.py::converge_bound_groups` over its listing and its platform's bound rows, the bound rows it does

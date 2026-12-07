@@ -203,8 +203,7 @@ name (D25). Both go through `FirmwareStore.do_back_up` and are pinned by `tests/
 (`services/saves/save_directory.py`) takes the same **backup** leg on a collision — detail:
 [Following a Moved Save Directory](../save-file-sync-architecture.md#following-a-moved-save-directory). The installer
 replaces the user's database and settings on two paths, and they are held to the rule differently. A **rollback by
-hand** (`install.sh
---rollback`) takes the **backup** leg: it stops the unit and copies the database files and
+hand** (`install.sh --rollback`) takes the **backup** leg: it stops the unit and copies the database files and
 `settings.json` it is about to replace into `rollback-backup/` under the data root — put in place over the previous copy
 the same way as the update's backup, and never touched by an update — and a copy that cannot be made refuses the
 rollback with nothing changed. No prompt: the copy is what makes asking unnecessary. The **automatic rollback** of an
