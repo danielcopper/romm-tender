@@ -239,7 +239,6 @@ class PlatformBiosDeleter:
 
 
 def _incomplete(outcome: RemovalOutcome, failed: str | None) -> FirmwareDeletionIncomplete | None:
-    """``None`` where nothing failed and nothing was held back."""
     lines = [line for line in (failed, held_back_sentence(outcome.held_back)) if line is not None]
     if not lines:
         return None
