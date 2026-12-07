@@ -1788,18 +1788,18 @@ it, for the focused platform:
   settings do not name or of a source whose roots could not be asked (D32), an emulator the source states is not
   installed ("`<emulator>` is not installed here, so Tender links nothing for it.", a `place_refusal` of reason
   `not_installed`, said in place of what lies at the place, D39), a store copy recorded under another Tender folder than
-  the settings name ("Tender's copy is recorded under `<folder>`, which the settings do not name as Tender's folder, so
-  Tender links nothing here.", a `place_refusal` of reason `folder_not_current`, said in place of the not-linked line,
-  #2736 D4), and what the latest attempt on this page did — a link that could not be placed, a damaged download,
-  "Replaced. The old file is in `<backup path>`." — kept until the page is left or another Replace… on that row says
-  otherwise, and never recorded (#2191 D22). What else a press did is said in the status line under the buttons: a
-  replacement refused or failed ("Failed to replace the file: `<reason>`"), and a file a download moved out of the store
-  ("A different `<file name>` was already in Tender's firmware store. It was moved to `<backup path>`."). The table, its
-  buttons, their confirmations and lines, and where focus goes after a press are one module the game page's BIOS tab
-  draws too (`frontend/src/bigpicture/bios/`, with row marks in `frontend/src/utils/biosFileNote.ts`, confirmation
-  wording in `frontend/src/utils/biosConfirmWording.ts`, and the table composition `useBiosTable`, bulk offer
-  `biosBulkOffer`, and presses in `frontend/src/utils/useBiosActions.ts`, shared with
-  `frontend/src/desktop/gameview/EmulationSettings.tsx`;
+  the settings name, also while its drive is not connected ("Tender's copy is recorded under `<folder>`, which the
+  settings do not name as Tender's folder, so Tender links nothing here.", a `place_refusal` of reason
+  `folder_not_current`, said in place of the not-linked line, #2736 D4), and what the latest attempt on this page did —
+  a link that could not be placed, a damaged download, "Replaced. The old file is in `<backup path>`." — kept until the
+  page is left or another Replace… on that row says otherwise, and never recorded (#2191 D22). What else a press did is
+  said in the status line under the buttons: a replacement refused or failed ("Failed to replace the file: `<reason>`"),
+  and a file a download moved out of the store ("A different `<file name>` was already in Tender's firmware store. It
+  was moved to `<backup path>`."). The table, its buttons, their confirmations and lines, and where focus goes after a
+  press are one module the game page's BIOS tab draws too (`frontend/src/bigpicture/bios/`, with row marks in
+  `frontend/src/utils/biosFileNote.ts`, confirmation wording in `frontend/src/utils/biosConfirmWording.ts`, and the
+  table composition `useBiosTable`, bulk offer `biosBulkOffer`, and presses in `frontend/src/utils/useBiosActions.ts`,
+  shared with `frontend/src/desktop/gameview/EmulationSettings.tsx`;
   [#2429](https://github.com/danielcopper/romm-tender/issues/2429) D3). Above the table, a sentence says where a
   download lands in the store only (`store_only`: an emulator the resolver does not cover, no emulator source for the
   platform, why the source that would answer was not asked, or the platform's own reason where the source answered with

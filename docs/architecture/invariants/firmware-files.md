@@ -37,12 +37,13 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   each store file it would delete or replace, and holds back one recorded under another folder than the settings name
   (`StoreFileHeldBack`): it stays with its links and its record — a row's Delete that reaches nothing else refuses
   `folder_unreachable`, any other Delete answers `delete_incomplete` with the reason while the rest goes, a download or
-  "Replace…" of it refuses `folder_unreachable` before anything is written, and a batch download passes over it with the
+  "Replace…" of it refuses `folder_unreachable` before anything is written, and "Download all" passes over it with the
   reason and fetches the rest; bringing the links up to date neither removes a link of Tender's to it nor drops that
   link's record, and places no new link to it, whether that folder's drive is there or not
   (`domain/firmware_places.py::plan_link_update`'s `held`), and a place wanted for it carries the refusal
   `folder_not_current` naming that folder, the one answer the rows and the link update share
-  (`domain/firmware_places.py::wanted_refusal`)
+  (`domain/firmware_places.py::wanted_refusal`); it counts as the store's copy whether its drive is there or not
+  (`StoreCopy.held_under`), so its row offers no download and "Download required" leaves it out
   (`tests/services/test_firmware_store.py::TestAStoreFileUnderAFolderWhoseRecordsMayNotChange`,
   `tests/domain/test_firmware_places.py::TestAPlaceWantedForAHeldStoreFile` and
   `::TestALinkToAStoreFileWhoseRecordsMayNotChange`,

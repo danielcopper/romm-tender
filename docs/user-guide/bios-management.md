@@ -578,13 +578,14 @@ A file that is already gone is forgotten without a word.
 
 A file Tender keeps in its firmware store under another Tender folder than the one **Settings › Tender folder** names —
 after your settings were reset, for instance — stays where it is with its links, Tender places no new link to it, and a
-row whose place has no link to it yet says why: _Tender's copy is recorded under /run/media/deck/SD/Tender, which the
-settings do not name as Tender's folder, so Tender links nothing here._ Its row's **Delete** is refused with the reason:
-_Tender's files are recorded under /run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's
-folder._ **Delete downloads** removes the rest and names what it left: _Left sega_101.bin where it is: Tender's files
-are recorded under …_, or _Left 2 file(s) where they are: …_ where it left more than one. Its row's **Download** and its
-**Replace…** are refused with the same reason, so it is not fetched a second time into the other folder; **Download
-all** and **Download required** pass over it, name it with the reason, and fetch and link the rest.
+row whose place has no working link to it says why, also while the drive that folder lies on is not connected: _Tender's
+copy is recorded under /run/media/deck/SD/Tender, which the settings do not name as Tender's folder, so Tender links
+nothing here._ Its row's **Delete** is refused with the reason: _Tender's files are recorded under
+/run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's folder._ **Delete downloads** removes the
+rest and names what it left: _Left sega_101.bin where it is: Tender's files are recorded under …_, or _Left 2 file(s)
+where they are: …_ where it left more than one. Its row offers no **Download** and no **Replace…**, so it is not fetched
+a second time into the other folder; **Download required** leaves it out, and **Download all** passes over it, names it
+with the reason, and fetches and links the rest.
 [When the folder cannot be reached](where-your-data-lives.md#when-the-folder-cannot-be-reached) has the ways out.
 
 **It only ever deletes its own downloads and links.** A file is removed when Tender has a record of downloading it, a

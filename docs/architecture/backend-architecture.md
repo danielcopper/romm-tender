@@ -1911,9 +1911,10 @@ settings name is held back ([#2736](https://github.com/danielcopper/romm-tender/
 store asks `TenderFolderService.not_current_refusal` for each record's folder, and a file it refuses stays with its
 links and its record (`StoreFileHeldBack`); the folder the settings name being unreachable is the folder rule's alone. A
 download or "Replace…" of it raises that refusal (`folder_unreachable`, state `folder_not_current`) before anything is
-written, while a batch (`Download all`, `Download required`) passes over it, names it in `failed` with the reason and
-fetches the rest; only the folder the settings name being unreachable ends a batch (#2736 D3). A delete is answered
-below.
+written, while `Download all` passes over it, names it in `failed` with the reason and fetches the rest; only the folder
+the settings name being unreachable ends a batch (#2736 D3). A held file counts as the store's copy whether its drive is
+there or not (`StoreCopy.held_under`, read in one `FirmwareStore.do_view` with what decides whose a link is), so its row
+offers no download and `Download required` leaves it out (#2736 D4). A delete is answered below.
 
 **The platform's folder in RomM is its `fs_slug`** ([#2219](https://github.com/danielcopper/romm-tender/issues/2219)
 D11, [#2223](https://github.com/danielcopper/romm-tender/issues/2223) D8, D25). It names one platform where two share a
@@ -1957,16 +1958,15 @@ link of Tender's that still points at its store file where no emulator of its so
 wants its place any more — only in a source whose list it read whole, never a sealed one, and whose roots it may touch,
 so such a link in a source switched off, not read or sealed stays (D36, D37, D40) — records a link of Tender's found at
 a new place, and drops the record of a place it may touch where no link of Tender's to the recorded file lies any more;
-it downloads nothing (D6). A link to a store file held back for its folder (`FirmwareStore.do_held`) it neither places,
-puts back, removes nor records, and that link's record stays, whether that folder's drive is there or not
+it downloads nothing (D6). A link to a store file held back for its folder (`StoreView.held`) it neither places, puts
+back, removes nor records, and that link's record stays, whether that folder's drive is there or not
 ([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D3). A place wanted for such a file carries the
-refusal `folder_not_current`, naming the folder the file is recorded under, unless Tender's link to it already lies
-there: `domain/firmware_places.py::wanted_refusal` is the one answer the rows and the link update give a wanted place,
-so the row says why no link comes instead of reading as not linked yet (#2736 D4). Beside it, "Replace…" places the one
-link at the place it cleared (`do_place_link`), and a delete and "Forget what is recorded there" remove the links of the
-files they take (`do_remove`, `forget_records_under`); nothing else places or removes a link. Every download ends with
-it; so does a replacement; and the panel asks for it (`update_bios_links`) when a platform page or a game's page opens
-and after an emulator switch.
+refusal `folder_not_current`, naming the folder the file is recorded under, unless Tender's link to it lies there while
+the file is on disk (`domain/firmware_places.py::wanted_refusal`), so the row says why no link comes instead of reading
+as not linked yet (#2736 D4). Beside it, "Replace…" places the one link at the place it cleared (`do_place_link`), and a
+delete and "Forget what is recorded there" remove the links of the files they take (`do_remove`,
+`forget_records_under`); nothing else places or removes a link. Every download ends with it; so does a replacement; and
+the panel asks for it (`update_bios_links`) when a platform page or a game's page opens and after an emulator switch.
 
 **Before such a link goes, every other platform is asked whether it still wants the place** (D42): every platform whose
 ids are kept — each one RomM listed at the last sync, and any kept since, which `PlatformSystems.listed_platforms`
