@@ -477,6 +477,10 @@ Some places are left alone for a reason the row names:
   emulator source it is read in, RetroDECK or another. While that source's settings cannot be read, the places under its
   folders are only guesses, and Tender writes nothing into a guess; where Tender could not ask the source for its
   folders at all, it places nothing anywhere for it. Places read from the settings are used as usual.
+- _Tender's copy is recorded under /run/media/deck/SD/Tender, which the settings do not name as Tender's folder, so
+  Tender links nothing here._ — the file that would be linked there lies in Tender's firmware store under another Tender
+  folder than **Settings › Tender folder** names; see [Deleting BIOS files](#deleting-bios-files) for what else Tender
+  leaves alone for it.
 - _Could not place a link at …: …_ — placing the link failed, and the reason follows. It is said by the latest attempt
   on the page and is gone once you leave it.
 
@@ -573,12 +577,14 @@ folder RetroDECK names now, and Tender says why where it leaves one:
 A file that is already gone is forgotten without a word.
 
 A file Tender keeps in its firmware store under another Tender folder than the one **Settings › Tender folder** names —
-after your settings were reset, for instance — stays where it is with its links, Tender places no new link to it, and
-the line under the section says why. Its row's **Delete** is refused with the reason: _Tender's files are recorded under
-/run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's folder._ **Delete downloads** removes the
-rest and names what it left: _Left 1 file(s) where they are: Tender's files are recorded under …_ Its row's **Download**
-and its **Replace…** are refused with the same reason, so it is not fetched a second time into the other folder;
-**Download all** and **Download required** pass over it, name it with the reason, and fetch and link the rest.
+after your settings were reset, for instance — stays where it is with its links, Tender places no new link to it, and a
+row whose place has no link to it yet says why: _Tender's copy is recorded under /run/media/deck/SD/Tender, which the
+settings do not name as Tender's folder, so Tender links nothing here._ Its row's **Delete** is refused with the reason:
+_Tender's files are recorded under /run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's
+folder._ **Delete downloads** removes the rest and names what it left: _Left sega_101.bin where it is: Tender's files
+are recorded under …_, or _Left 2 file(s) where they are: …_ where it left more than one. Its row's **Download** and its
+**Replace…** are refused with the same reason, so it is not fetched a second time into the other folder; **Download
+all** and **Download required** pass over it, name it with the reason, and fetch and link the rest.
 [When the folder cannot be reached](where-your-data-lives.md#when-the-folder-cannot-be-reached) has the ways out.
 
 **It only ever deletes its own downloads and links.** A file is removed when Tender has a record of downloading it, a

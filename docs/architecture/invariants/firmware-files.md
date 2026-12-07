@@ -33,19 +33,24 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   links to those files — except one under a root the resolver only assumed or whose source's roots could not be asked —
   and deleting no file, and every firmware use case that writes into the store or links into it names the folder rule
   (`tests/services/test_firmware_store.py::TestTendersFolderRecords` and `::TestFolderRule`). The folder rule looks only
-  at the folder the settings name, so the store also asks `TenderFolderService.records_refusal` for the folder of each
-  store file it would delete or replace: one recorded under another folder than the settings name stays with its links
-  and its record — a row's Delete that reaches nothing else refuses `folder_unreachable`, any other Delete answers
-  `delete_incomplete` with the reason while the rest goes, a download or "Replace…" of it refuses `folder_unreachable`
-  before anything is written, and a batch download passes over it with the reason and fetches the rest; bringing the
-  links up to date neither removes a link of Tender's to it nor drops that link's record, and places no new link to it,
-  whether that folder's drive is there or not (`domain/firmware_places.py::plan_link_update`'s `held`)
+  at the folder the settings name, so the store also asks `TenderFolderService.not_current_refusal` for the folder of
+  each store file it would delete or replace, and holds back one recorded under another folder than the settings name
+  (`StoreFileHeldBack`): it stays with its links and its record — a row's Delete that reaches nothing else refuses
+  `folder_unreachable`, any other Delete answers `delete_incomplete` with the reason while the rest goes, a download or
+  "Replace…" of it refuses `folder_unreachable` before anything is written, and a batch download passes over it with the
+  reason and fetches the rest; bringing the links up to date neither removes a link of Tender's to it nor drops that
+  link's record, and places no new link to it, whether that folder's drive is there or not
+  (`domain/firmware_places.py::plan_link_update`'s `held`), and a place wanted for it carries the refusal
+  `folder_not_current` naming that folder, the one answer the rows and the link update share
+  (`domain/firmware_places.py::wanted_refusal`)
   (`tests/services/test_firmware_store.py::TestAStoreFileUnderAFolderWhoseRecordsMayNotChange`,
-  `tests/domain/test_firmware_places.py::TestALinkToAStoreFileWhoseRecordsMayNotChange`,
-  `tests/contract/test_tender_folder.py`). That it makes every write ready through `do_prepare_for_write` is
-  prompt-only: its tests hand it a stub in that function's place. The installs are the second store: `InstallRecords`
-  answers `TenderFolderRecordReader` off `rom_installs.folder` and forgets a folder's installs through
-  `RomRemovalService.forget_downloads_under`, which drops their records and queue entries and deletes no file
+  `tests/domain/test_firmware_places.py::TestAPlaceWantedForAHeldStoreFile` and
+  `::TestALinkToAStoreFileWhoseRecordsMayNotChange`,
+  `tests/services/test_tender_folder.py::TestARecordUnderAnotherFolder`, `tests/contract/test_tender_folder.py`). That
+  it makes every write ready through `do_prepare_for_write` is prompt-only: its tests hand it a stub in that function's
+  place. The installs are the second store: `InstallRecords` answers `TenderFolderRecordReader` off
+  `rom_installs.folder` and forgets a folder's installs through `RomRemovalService.forget_downloads_under`, which drops
+  their records and queue entries and deletes no file
   (`tests/services/test_rom_removal.py::TestForgettingTheDownloadsUnderAFolder`,
   `tests/contract/test_tender_folder.py`). Their use cases do not name the folder rule, which refuses a call whole:
   uninstalling, forgetting a download, a version switch and the removed-game cleanup ask
@@ -58,9 +63,10 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   `tests/services/prune/test_planning.py::TestWhileTheLibraryCannotBeReached`). Prompt-only: a new store that writes
   there must call `do_prepare_for_write` first, answer `TenderFolderRecordReader` and join the `records` tuple in
   `bootstrap/services.py`; a use case that writes into the folder names the folder rule (`folder=True`), and every path
-  that deletes or replaces a recorded file, or places or removes a link to one, asks `records_refusal` for that record's
-  folder, since the folder rule alone passes a record under another folder; a recovery bundle is never a record — Tender
-  lists bundles from the folder and keeps no record of them
+  that deletes or replaces a recorded file, or places or removes a link to one — all but forgetting that record's
+  folder, which is the way out — asks `records_refusal` for that record's folder, or `not_current_refusal` where the
+  folder rule already holds the call, since the folder rule alone passes a record under another folder; a recovery
+  bundle is never a record — Tender lists bundles from the folder and keeps no record of them
 - **No link is placed at a place the resolver could not look at (`firmware-path-inaccessible`)** — test + prompt-only —
   nobody could see what lies there, so a link could not be judged against it, and a place the resolver cannot read is
   usually one the emulator cannot read either (#2190). The row's verdict is withheld, grey, and its sentence names the

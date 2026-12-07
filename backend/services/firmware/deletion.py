@@ -116,7 +116,7 @@ class PlatformBiosDeleterConfig:
 
 @dataclass(frozen=True)
 class FirmwareDeletionIncomplete(PartialFailure):
-    """A BIOS delete that left a file its records name: its removal failed, or its folder's records may not change."""
+    """A BIOS delete that left a file its records name: its removal failed, or it was held back for its folder."""
 
     deleted_count: int
 
