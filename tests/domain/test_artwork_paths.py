@@ -7,10 +7,14 @@ import pytest
 from domain.artwork_paths import (
     SHORTCUT_APP_ID_MAX,
     SHORTCUT_APP_ID_MIN,
+    cache_filename,
+    cover_meta_filename,
     final_filename,
     grid_image_filenames,
     is_shortcut_app_id,
+    parse_cache_rom_id,
     parse_grid_image_app_id,
+    parse_staging_rom_id,
     staging_filename,
 )
 
@@ -105,6 +109,53 @@ class TestParseGridImageAppId:
     )
     def test_non_grid_image_names_rejected(self, filename):
         assert parse_grid_image_app_id(filename) is None
+
+
+class TestParseStagingRomId:
+    def test_a_staging_name_parses_back(self):
+        assert parse_staging_rom_id(staging_filename(42)) == 42
+
+    def test_an_id_int_reads_parses_even_when_staging_filename_would_not_write_it(self):
+        assert parse_staging_rom_id("romm_007_cover.png") == 7
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "romm_abc_cover.png",
+            "romm__cover.png",
+            "romm_cover.png",
+            "romm_42_cover.png.tmp",
+            "42.png",
+            "1001p.png",
+            "romm_42_cover.jpg",
+            "",
+        ],
+    )
+    def test_any_other_name_is_none(self, filename):
+        assert parse_staging_rom_id(filename) is None
+
+
+class TestParseCacheRomId:
+    def test_a_cache_name_parses_back(self):
+        assert parse_cache_rom_id(cache_filename(42)) == 42
+
+    def test_a_validator_sidecar_name_parses_back(self):
+        assert parse_cache_rom_id(cover_meta_filename(42)) == 42
+
+    @pytest.mark.parametrize(
+        "filename",
+        [
+            "not-a-rom.png",
+            "abc.cover-meta.json",
+            ".png",
+            "42.png.tmp",
+            "42.cover-meta.json.tmp",
+            "readme.txt",
+            "",
+        ],
+    )
+    def test_any_other_name_is_none(self, filename):
+        assert parse_cache_rom_id(filename) is None
 
 
 class TestGridImageFilenames:

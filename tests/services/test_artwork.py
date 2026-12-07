@@ -2005,6 +2005,19 @@ class TestPruneOrphanedStagingArtwork:
         artwork_service.prune_orphaned_staging_artwork()
         assert staging in file_store.files
 
+    def test_removes_a_staging_name_its_bound_rom_would_not_write(
+        self, artwork_service, uow, steam_config, file_store, tmp_path
+    ):
+        grid_dir = str(tmp_path / "grid")
+        staging = os.path.join(grid_dir, "romm_042_cover.png")
+        file_store.files[staging] = b"fake staging"
+
+        steam_config.grid_dir.return_value = grid_dir
+        _seed_rom(uow, 42, app_id=1001, name="Game A")
+
+        artwork_service.prune_orphaned_staging_artwork()
+        assert staging not in file_store.files
+
     def test_ignores_non_staging_files(self, artwork_service, steam_config, file_store, tmp_path):
         grid_dir = str(tmp_path / "grid")
         final = os.path.join(grid_dir, "1001p.png")

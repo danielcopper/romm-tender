@@ -5,11 +5,13 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from domain.artwork_paths import (
-    COVER_META_SUFFIX,
     TMP_SUFFIX,
     final_filename,
     is_shortcut_app_id,
+    parse_cache_rom_id,
     parse_grid_image_app_id,
+    parse_staging_rom_id,
+    staging_filename,
 )
 from lib.errors import Refused
 
@@ -68,14 +70,10 @@ class ArtworkOrphanSweep:
             }
         pruned = []
         for filename in self._cover_art_file_store.listdir(grid):
-            if not filename.startswith("romm_") or not filename.endswith("_cover.png"):
+            rom_id = parse_staging_rom_id(filename)
+            if rom_id is None:
                 continue
-            try:
-                rom_id = filename[len("romm_") : -len("_cover.png")]
-                int(rom_id)
-            except (ValueError, IndexError):
-                continue
-            if not self.is_staging_file_orphaned(grid, registry, rom_id):
+            if filename == staging_filename(rom_id) and not self.is_staging_file_orphaned(grid, registry, str(rom_id)):
                 continue
             try:
                 self._cover_art_file_store.remove_file(os.path.join(grid, filename))
@@ -116,25 +114,8 @@ class ArtworkOrphanSweep:
         # ``.tmp`` and a crashed validator-sidecar ``.cover-meta.json.tmp``.
         if filename.endswith(TMP_SUFFIX):
             return self._remove_cache_file(cache_dir, filename)
-        if filename.endswith(COVER_META_SUFFIX):
-            return self._prune_cache_stem(cache_dir, filename, filename[: -len(COVER_META_SUFFIX)], known)
-        if not filename.endswith(".png"):
-            return False
-        return self._prune_cache_stem(cache_dir, filename, filename[: -len(".png")], known)
-
-    def _prune_cache_stem(self, cache_dir: str, filename: str, stem: str, known: set[int]) -> bool:
-        """Remove *filename* iff *stem* is a numeric rom_id absent from *known*.
-
-        Shared by the cache-file (``{rom_id}.png``) and validator-sidecar
-        (``{rom_id}.cover-meta.json``) sweeps: a non-numeric stem or a live
-        rom_id is kept, an orphaned one is removed. Returns whether it was
-        removed.
-        """
-        try:
-            rom_id = int(stem)
-        except ValueError:
-            return False
-        if rom_id in known:
+        rom_id = parse_cache_rom_id(filename)
+        if rom_id is None or rom_id in known:
             return False
         return self._remove_cache_file(cache_dir, filename)
 
