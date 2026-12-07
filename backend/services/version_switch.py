@@ -614,21 +614,20 @@ class VersionSwitchService:
         liveness probe; only a typed 404 refuses it, while uncertainty fails open so
         an offline switch stays fast. Saves are never deleted or transferred.
 
-        On success returns
-        ``{success: True, rom_id, target_installed, app_id}``. Guards, each a raised
-        refusal: unknown appId → ``not_found``; any group member has an active
-        download → ``download_in_progress`` (cancel it first); the bound version or
-        the target installed under a Tender folder that cannot be reached →
-        ``folder_unreachable``; target outside the group → ``not_in_group``;
-        target bound to a *different* shortcut of the game, which would be left
-        with no version → ``bound_elsewhere``; a target RomM
-        holds no file for that is not installed here → :class:`NoFileOnRomm`, read
-        from the stored column for a local target and from the fetched detail for a
-        server-only one; a server-only target whose detail the aggregate rejects →
-        ``invalid_target``; a definitive 404 for either target shape →
-        :class:`VersionVanished`. Any other failed mandatory server-only target
-        fetch raises its ``RommApiError``. The optional local probe instead fails
-        open on every non-404 outcome.
+        On success returns ``{success: True, rom_id, target_installed, app_id}``.
+        Guards, each a raised refusal: unknown appId → ``not_found``; any group
+        member has an active download → ``download_in_progress`` (cancel it first);
+        the bound version or the target installed under a Tender folder that cannot
+        be reached or is not the one the settings name → ``folder_unreachable``;
+        target outside the group → ``not_in_group``; target bound to a *different*
+        shortcut of the game, which would be left with no version →
+        ``bound_elsewhere``; a target RomM holds no file for that is not installed
+        here → :class:`NoFileOnRomm`, read from the stored column for a local target
+        and from the fetched detail for a server-only one; a server-only target
+        whose detail the aggregate rejects → ``invalid_target``; a definitive 404
+        for either target shape → :class:`VersionVanished`. Any other failed
+        mandatory server-only target fetch raises its ``RommApiError``. The optional
+        local probe instead fails open on every non-404 outcome.
         """
         async with self._rules.hold("switch_version", update=True, migration=True, prune=True):
             result = await self._move_binding(int(app_id), int(target_rom_id), bool(allow_stranded))

@@ -303,7 +303,8 @@ class RomRemovalService:
         nothing: forgetting it would leave content on disk that no record
         accounts for, which only an uninstall may remove. ``None`` once the
         record is dropped. Raises the refusal of an install whose Tender folder
-        cannot be reached, where a file would only look gone.
+        cannot be reached or is not the one the settings name, where a file
+        would only look gone.
         """
         refusal = self._install_bounds.refusal(install)
         if refusal is not None:
@@ -333,13 +334,13 @@ class RomRemovalService:
 
         Raises :class:`NotInstalled` for a ROM with nothing installed, the
         refusal that stands for its bound — ``folder_unreachable`` while the
-        Tender folder it lies under cannot be reached,
-        ``platform_folder_unknown``, ``path_traversal``, or RetroDECK's —
-        before any file is touched, and ``uninstall_failed`` for a removal
-        that failed the ways a removal can — an ``OSError`` from the file
-        store, a path the guards refuse (``ValueError``), or a removal the
-        store reported as failed (``RuntimeError``); anything else it raises
-        is a bug.
+        Tender folder it lies under cannot be reached or is not the one the
+        settings name, ``platform_folder_unknown``, ``path_traversal``, or
+        RetroDECK's — before any file is touched, and ``uninstall_failed`` for a
+        removal that failed the ways a removal can — an ``OSError`` from the
+        file store, a path the guards refuse (``ValueError``), or a removal the
+        store reported as failed (``RuntimeError``); anything else it raises is
+        a bug.
         """
         rom_id_int = int(rom_id)
         install = self._admit_removal(rom_id_int, "This ROM is already being uninstalled")
@@ -363,10 +364,10 @@ class RomRemovalService:
         Raises :class:`NotInstalled` for a ROM with no install record,
         ``in_progress`` while another removal holds the ROM,
         ``folder_unreachable`` while the Tender folder it lies under cannot be
-        reached, and :class:`FilePresent` while the recorded folder or file
-        exists. It
-        removes no file, so it has no failure of its own to refuse: anything the
-        record drop raises, a database error included, propagates.
+        reached or is not the one the settings name, and :class:`FilePresent`
+        while the recorded folder or file exists. It removes no file, so it has
+        no failure of its own to refuse: anything the record drop raises, a
+        database error included, propagates.
         """
         async with self._rules.hold("forget_download", update=True, migration=True, prune=True):
             return await self._forget_download(int(rom_id))

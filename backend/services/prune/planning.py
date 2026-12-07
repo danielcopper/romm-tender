@@ -278,10 +278,11 @@ class GroupPlanner:
     def _library_refusal(self, delete_ids: set[int]) -> Refused | DomainRefused | None:
         """What holds back the removal of an install of *delete_ids* in the library, or ``None``.
 
-        An install whose Tender folder cannot be reached, or whose platform
-        folder is not known, leaves the whole group as it is before anything
-        of it moves. An install in RetroDECK's folder is not asked here: its
-        removal answers for its own bound, as it always has.
+        An install whose bound is refused — its Tender folder unreachable or not
+        the one the settings name, its platform folder unknown or outside the
+        library — leaves the whole group as it is before anything of it moves.
+        An install in RetroDECK's folder is not asked here: its removal answers
+        for its own bound, as it always has.
         """
         bounds = self._install_bounds.bounds(self._registry.library_installs(delete_ids))
         return next((bound for bound in bounds.by_rom_id.values() if not isinstance(bound, str)), None)
