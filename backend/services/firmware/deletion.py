@@ -38,7 +38,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, replace
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from domain.emulator_sources import RETRODECK
 from domain.retrodeck_folders import NO_BIOS_ROOT, FolderRefused
@@ -168,7 +168,7 @@ class PlatformBiosDeleter:
             with self._uow_factory() as uow:
                 for key, file_name in pruned:
                     uow.bios_files.delete(key, file_name)
-        return replace(outcome, deleted=deleted, kept=kept, errors=errors)
+        return cast("RemovalOutcome", replace(outcome, deleted=deleted, kept=kept, errors=errors))
 
     def _settle_older(
         self,
