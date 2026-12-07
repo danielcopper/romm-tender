@@ -22,7 +22,7 @@ import type { DownloadCompleteEvent, DownloadFailedEvent, SyncProgress } from ".
 import type { RommDataChangedDetail, RommRomUninstalledDetail } from "../../types/events";
 import type { AskDialog } from "./dialogs/askDialog";
 import { desktopUnsyncedSavesDialog } from "./dialogs/desktopDialogs";
-import { MENU_ITEM_STYLE, MENU_PANEL_STYLE } from "./styles";
+import { MENU_ITEM_STYLE, MENU_PANEL_STYLE, MENU_TEXT_COLOR } from "./styles";
 import { SvgThrobber } from "./SvgThrobber";
 
 interface DiscSelectorProps {
@@ -314,7 +314,7 @@ export const DiscSelector: FC<DiscSelectorProps> = ({ appId, ask, fileMissing, p
                   style={{
                     ...SELECTOR_ITEM_STYLE,
                     background: isActive ? "rgba(89, 182, 255, 0.1)" : "transparent",
-                    color: isActive ? DISC_ACCENT : "#c7d5e0",
+                    color: isActive ? DISC_ACCENT : MENU_TEXT_COLOR,
                     cursor: "pointer",
                   }}
                   onClick={() => detach(handleDiscChange(o.data))}
@@ -345,7 +345,7 @@ export const DiscSelector: FC<DiscSelectorProps> = ({ appId, ask, fileMissing, p
                 style={{
                   ...SELECTOR_ITEM_STYLE,
                   background: v.active ? "rgba(89, 182, 255, 0.1)" : "transparent",
-                  color: v.active ? DISC_ACCENT : "#c7d5e0",
+                  color: v.active ? DISC_ACCENT : MENU_TEXT_COLOR,
                   cursor: selectable ? "pointer" : "default",
                   opacity: selectable ? 1 : 0.55,
                 }}
