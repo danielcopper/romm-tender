@@ -348,6 +348,26 @@ class TestAChangeToARecord:
         assert refusal.details == {"folder": str(sd / "Tender"), "state": "folder_not_current"}
 
 
+class TestARecordUnderAnotherFolder:
+    def test_the_folder_in_use_is_refused_nothing_while_it_cannot_be_reached(self, tmp_path):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD", connected=False)
+        rig.on_drive(sd)
+
+        assert rig.service.not_current_refusal(str(sd / "Tender")) is None
+
+    def test_another_folder_is_refused_whether_its_drive_is_there_or_not(self, tmp_path):
+        rig = _Rig(tmp_path)
+        gone = rig.drive("SD", connected=False)
+        (rig.home / "Tender").mkdir()
+
+        refusal = rig.service.not_current_refusal(str(gone / "Tender"))
+
+        assert refusal is not None
+        assert refusal.reason == "folder_unreachable"
+        assert refusal.details == {"folder": str(gone / "Tender"), "state": "folder_not_current"}
+
+
 class TestCheckingATypedPlace:
     async def test_a_place_whose_last_folder_is_named_tender_offers_its_parent(self, tmp_path):
         rig = _Rig(tmp_path)

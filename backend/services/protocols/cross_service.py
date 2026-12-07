@@ -979,7 +979,10 @@ class TenderFolderRecordsRefusalFn(Protocol):
 
 
 class TenderFolderRecordsRefusalProvider(Protocol):
-    """Deferred read of :class:`TenderFolderRecordsRefusalFn`, consumed by the firmware store.
+    """Deferred read of a :class:`TenderFolderRecordsRefusalFn`, consumed by the firmware store.
+
+    The store is handed the folder's answer for a record under another folder
+    than the settings name (``TenderFolderService.not_current_refusal``).
 
     Tender's folder asks the firmware store what is recorded under it, so the
     store is built first; the composition root binds this once the folder

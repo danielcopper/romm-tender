@@ -217,20 +217,29 @@ class TenderFolderService:
     def records_refusal(self, folder: str) -> Refused | None:
         """Why a change to what is recorded under *folder* waits, or ``None``.
 
-        Refuses ``folder_unreachable`` for a folder other than the one the
-        settings name, whatever its state, and for that one while its drive
-        is gone, it is missing or it cannot be written. Looks at the folder.
+        Refuses as :meth:`not_current_refusal` does, and for the folder the
+        settings name while its drive is gone, it is missing or it cannot be
+        written. Looks at the folder.
         """
+        not_current = self.not_current_refusal(folder)
+        if not_current is not None:
+            return not_current
         place = self._store.place()
-        if self._store.resolved(folder) != self._store.resolved(place.folder):
-            return Refused(
-                FOLDER_UNREACHABLE,
-                not_current_message(folder, place.folder),
-                folder=folder,
-                state=FOLDER_NOT_CURRENT,
-            )
         state = self._store.condition(place)
         return None if state is None else _unreachable(place.folder, state)
+
+    def not_current_refusal(self, folder: str) -> Refused | None:
+        """Why a change to what is recorded under *folder* waits because the settings name another folder, or ``None``.
+
+        Refuses ``folder_unreachable`` with the state ``folder_not_current``
+        whatever *folder*'s own state; looks at no folder's condition.
+        """
+        place = self._store.place()
+        if self._store.resolved(folder) == self._store.resolved(place.folder):
+            return None
+        return Refused(
+            FOLDER_UNREACHABLE, not_current_message(folder, place.folder), folder=folder, state=FOLDER_NOT_CURRENT
+        )
 
     def _state_io(self) -> dict[str, Any]:
         place = self._store.place()

@@ -290,11 +290,11 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
 
     # The firmware store records files under Tender's folder, which asks it
     # what is recorded there, while every write into the store goes through
-    # the folder made ready for it and every change to a store file asks the
-    # folder whether its records may change — so the store is built first and
-    # reaches the folder service through these bindings.
+    # the folder made ready for it and every change to a store file asks
+    # whether the settings name another folder than its own — so the store is
+    # built first and reaches the folder service through these bindings.
     prepare_folder_binding: LateBinding[str] = LateBinding("prepare_folder")
-    records_refusal_binding: LateBinding[TenderFolderRecordsRefusalFn] = LateBinding("records_refusal")
+    not_current_binding: LateBinding[TenderFolderRecordsRefusalFn] = LateBinding("not_current_refusal")
     firmware_store = FirmwareStore(
         config=FirmwareStoreConfig(
             romm_api=cfg.adapters.romm_api,
@@ -302,7 +302,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             platform_firmware_resolver=cfg.adapters.platform_firmware_resolver,
             platform_systems=platform_systems,
             prepare_folder=prepare_folder_binding.get,
-            records_refusal=records_refusal_binding.get,
+            not_current_refusal=not_current_binding.get,
             uow_factory=cfg.callbacks.uow_factory,
             clock=cfg.runtime.clock,
             data_dir=cfg.directories.data_dir,
@@ -335,7 +335,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     )
     folder_unreachable_binding.set(tender_folder_service.unreachable_refusal)
     prepare_folder_binding.set(tender_folder_service.do_prepare_for_write)
-    records_refusal_binding.set(lambda: tender_folder_service.records_refusal)
+    not_current_binding.set(lambda: tender_folder_service.not_current_refusal)
     install_bounds = InstallBounds(
         config=InstallBoundsConfig(
             retrodeck_folders=cfg.callbacks.retrodeck_folders,

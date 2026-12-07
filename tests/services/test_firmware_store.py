@@ -125,7 +125,7 @@ class _LaunchReadingResolver(FakeFirmwareResolver):
 
 @dataclass
 class _TenderFolder:
-    """The Tender folder the settings name, and the refusal it answers while it cannot be reached."""
+    """The Tender folder the settings name, its refusal while it cannot be reached, and the one for any other folder."""
 
     named: Path
     unreachable: Refused | None = None
@@ -137,15 +137,12 @@ class _TenderFolder:
             raise self.unreachable
         return str(self.named)
 
-    def records_refusal(self, folder: str) -> Refused | None:
-        if os.path.realpath(folder) != os.path.realpath(self.named):
-            return Refused(
-                "folder_unreachable",
-                not_current_message(folder, str(self.named)),
-                folder=folder,
-                state=FOLDER_NOT_CURRENT,
-            )
-        return self.unreachable
+    def not_current_refusal(self, folder: str) -> Refused | None:
+        if os.path.realpath(folder) == os.path.realpath(self.named):
+            return None
+        return Refused(
+            "folder_unreachable", not_current_message(folder, str(self.named)), folder=folder, state=FOLDER_NOT_CURRENT
+        )
 
 
 @dataclass
@@ -215,7 +212,7 @@ def machine(tmp_path) -> _Machine:
             platform_firmware_resolver=resolver,
             platform_systems=platform_systems,
             prepare_folder=folder.prepare,
-            records_refusal=lambda: folder.records_refusal,
+            not_current_refusal=lambda: folder.not_current_refusal,
             uow_factory=uows,
             clock=clock,
             data_dir=str(data),
@@ -1629,18 +1626,17 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert not os.path.lexists(kronos)
         assert list(machine.links()) == [str(machine.bios / "saturn_bios.bin")]
 
-    async def test_a_file_under_the_named_folder_stays_while_that_folder_cannot_be_reached(self, machine):
+    async def test_the_named_folder_that_cannot_be_reached_holds_back_nothing_the_folder_rule_refuses_first(
+        self, machine
+    ):
         _saturn(machine)
         machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
         await machine.service.download_all_firmware("saturn", "saturn")
-        unreachable = Refused("folder_unreachable", "Tender's folder cannot be reached.")
-        machine.folder.unreachable = unreachable
+        machine.folder.unreachable = Refused("folder_unreachable", "Tender's folder cannot be reached.")
 
         outcome = machine.store.do_remove("saturn", None)
 
-        assert (outcome.deleted, outcome.held_back) == (0, [("sega_101.bin", unreachable)])
-        assert machine.store_path("saturn", "sega_101.bin").exists()
-        assert len(machine.links()) == 2
+        assert (outcome.deleted, outcome.held_back) == (1, [])
 
 
 class TestIdentifying:

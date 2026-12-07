@@ -1448,7 +1448,7 @@ def _dispatcher_over_firmware(
                     platform_firmware_resolver=resolver,
                     platform_systems=FakePlatformSystems(),
                     prepare_folder=lambda: "/tender",
-                    records_refusal=lambda: lambda folder: None,
+                    not_current_refusal=lambda: lambda folder: None,
                     uow_factory=FakeUnitOfWorkFactory(uow),
                     clock=FakeClock(),
                     data_dir="/data",

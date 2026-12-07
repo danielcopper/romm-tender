@@ -28,8 +28,8 @@ from domain.firmware_rows import (
     store_copy,
 )
 from domain.platform_system import PlatformKeys
-from domain.tender_folder import FOLDER_NOT_CURRENT
 from lib.errors import Refused, RommApiError, romm_error_log_level
+from services.firmware.store import StoreFileHeldBack
 
 if TYPE_CHECKING:
     import asyncio
@@ -186,16 +186,16 @@ class FirmwareDownloader:
     ) -> dict[str, Any]:
         """Fetch each of *rows* into the store, then bring the platform's links up to date once.
 
-        A file whose fetch this service refuses (logged where it is refused) or
-        that meets a RomM error (logged here, at the RomM error's level) is named
-        in ``failed`` and passed over, and so is a store file recorded under
-        another Tender folder than the settings name, whose reason the message
-        adds. Anything else ends the batch, the folder the settings name that
-        cannot be reached included — no later file could land either.
+        A file whose fetch this service refuses, or that meets a RomM error
+        (logged here, at the RomM error's level), is named in ``failed`` and
+        passed over, and so is a store file held back for its Tender folder
+        (:class:`~services.firmware.store.StoreFileHeldBack`), whose reason the
+        message adds. Anything else ends the batch, the folder the settings
+        name that cannot be reached included — no later file could land either.
         """
         downloaded = 0
         failed: list[str] = []
-        held_back: list[tuple[str, Refused]] = []
+        held_back: list[tuple[str, StoreFileHeldBack]] = []
         backups: list[str] = []
         for fw in rows:
             name = fw.get("file_name", str(fw.get("id")))
@@ -203,11 +203,13 @@ class FirmwareDownloader:
                 fetched = await self._loop.run_in_executor(
                     None, self._store.do_fetch, platform_slug, platform_folder, fw
                 )
+            except StoreFileHeldBack as exc:
+                held_back.append((name, exc))
+                failed.append(name)
+                continue
             except Refused as exc:
                 if exc.reason == "folder_unreachable":
-                    if exc.details.get("state") != FOLDER_NOT_CURRENT:
-                        raise
-                    held_back.append((name, exc))
+                    raise
                 failed.append(name)
                 continue
             except RommApiError as exc:
