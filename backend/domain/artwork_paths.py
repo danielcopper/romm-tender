@@ -1,21 +1,12 @@
-"""Cover-art filename logic for the Steam grid and the per-ROM cover cache.
-
-Pure naming logic for the filename conventions ArtworkService reads and
-writes: the per-ROM ``{rom_id}.png`` cache name (in Tender's own cover
-cache, keyed by RomM ID so every version of a sibling group keeps its own
-cover), the final ``{app_id}p.png`` name Steam reads as the active shortcut's
-portrait cover, the ``.tmp`` sidecar every write lands in before its atomic
-rename, the legacy per-ROM staging name that predates the cache, and the
-inverse parse of a grid entry back into its appId (plus the shortcut-appId
-range check) for the orphaned grid-image cleanup. Filesystem I/O lives in
-adapters; this module is import- and state-free.
-"""
+"""Cover-art file and directory names for the Steam grid and the per-ROM cover cache; no I/O."""
 
 from __future__ import annotations
 
 import re
 
 TMP_SUFFIX = ".tmp"
+
+COVER_CACHE_SUBDIR = "covers"
 
 # Steam's grid-image naming: ``{app_id}`` + an optional asset-type suffix +
 # a raster extension. The bare ``{app_id}.png`` form is the wide/horizontal

@@ -46,6 +46,12 @@ def cover_meta_path(cover_cache_dir: str, rom_id: int | str) -> str:
     return os.path.join(cover_cache_dir, cover_meta_filename(rom_id))
 
 
+def remove_cache_entry(cover_cache_dir: str, rom_id: int | str, *, file_store: CoverArtFileStore) -> None:
+    for path in (cover_cache_path(cover_cache_dir, rom_id), cover_meta_path(cover_cache_dir, rom_id)):
+        if file_store.exists(path):
+            file_store.remove_file(path)
+
+
 def seed_cache(src: str, cache_path: str, *, file_store: CoverArtFileStore, logger: logging.Logger) -> bool:
     """A failed copy is logged and answered ``False``, never raised."""
     try:

@@ -15,6 +15,7 @@ import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from domain.artwork_paths import COVER_CACHE_SUBDIR
 from domain.identity import VERSION
 from lib.background_tasks import BackgroundTasks
 from lib.conflict_rules import ConflictRuleSet
@@ -453,7 +454,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
-    cover_cache_dir = os.path.join(cfg.directories.cache_dir, "covers")
+    cover_cache_dir = os.path.join(cfg.directories.cache_dir, COVER_CACHE_SUBDIR)
     artwork_orphan_sweep = ArtworkOrphanSweep(
         config=ArtworkOrphanSweepConfig(
             steam_config=cfg.adapters.steam_config,

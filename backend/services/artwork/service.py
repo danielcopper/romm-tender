@@ -37,10 +37,10 @@ from services.artwork._cover_cache import (
     CoverWrite,
     copy_atomic,
     cover_cache_path,
-    cover_meta_path,
     download_cover_atomic,
     read_cover_meta,
     record_cover_meta,
+    remove_cache_entry,
     seed_cache,
 )
 from services.artwork._cover_set_in_steam import covers_set_in_steam
@@ -630,7 +630,6 @@ class ArtworkService:
         cover_path = entry.get("cover_path", "")
         if cover_path and self._cover_art_file_store.exists(cover_path):
             self._cover_art_file_store.remove_file(cover_path)
-        # Sweep every grid-image form for the removed shortcut's appId
         app_id = entry.get("app_id")
         if app_id:
             self.remove_grid_images(grid, app_id)
@@ -638,18 +637,10 @@ class ArtworkService:
         artwork_id = entry.get("artwork_id")
         if artwork_id:
             self.remove_grid_images(grid, artwork_id)
-        # Clean up any leftover staging file
         staging = os.path.join(grid, staging_filename(rom_id))
         if self._cover_art_file_store.exists(staging):
             self._cover_art_file_store.remove_file(staging)
-        # Remove the per-ROM cover cache file
-        cache_path = cover_cache_path(self._cover_cache_dir, rom_id)
-        if self._cover_art_file_store.exists(cache_path):
-            self._cover_art_file_store.remove_file(cache_path)
-        # Remove the per-ROM cover-validator sidecar (#1454)
-        meta_path = cover_meta_path(self._cover_cache_dir, rom_id)
-        if self._cover_art_file_store.exists(meta_path):
-            self._cover_art_file_store.remove_file(meta_path)
+        remove_cache_entry(self._cover_cache_dir, rom_id, file_store=self._cover_art_file_store)
 
     def remove_grid_images(self, grid: str, app_id: int | str) -> None:
         """Remove every grid-image form for *app_id* from the grid dir."""

@@ -6,7 +6,7 @@ import os
 from typing import TYPE_CHECKING
 
 from adapters.descriptor_paths import claim_source, remove_claimed
-from domain.artwork_paths import cache_filename, cover_meta_filename
+from domain.artwork_paths import COVER_CACHE_SUBDIR, cache_filename, cover_meta_filename
 from domain.sgdb_artwork import is_cached_artwork
 from models.prune import MutationOutcome
 
@@ -68,7 +68,7 @@ class PruneArtifactAdapter:
         return {"success": True, "changed": changed, "ambiguous": ambiguous, "message": "Artifacts removed"}
 
     def _paths(self, rom_id: int) -> list[tuple[str, str]]:
-        covers = os.path.join(self._cache_dir, "covers")
+        covers = os.path.join(self._cache_dir, COVER_CACHE_SUBDIR)
         artwork = os.path.join(self._cache_dir, "artwork")
         paths = [
             (os.path.join(covers, cache_filename(rom_id)), "cover_cache"),
