@@ -256,6 +256,7 @@ describe("SgdbGamePickerModal", () => {
         "Choose SteamGridDB Game",
       );
       expect(container.querySelector('[data-testid="confirm-modal-ok"]')?.textContent).toBe("Close");
+      expect(buttonContaining(container, "Search").textContent).toBe("Search");
       const input = container.querySelector('input[data-testid="text-field"]') as HTMLInputElement;
       expect(input.getAttribute("data-label")).toBe("Search SteamGridDB");
     });
@@ -278,6 +279,7 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       expect(vi.mocked(backend.searchSgdbGames)).toHaveBeenCalledWith("Zelda");
       expect(container.textContent).toContain("Link's Awakening");
+      expect(container.textContent).not.toContain("No matches found.");
     });
 
     it("shows the throbber while the search is out, and none once it answered", async () => {
@@ -313,6 +315,7 @@ describe("SgdbGamePickerModal", () => {
       // Enter runs the search (not a close) — same as the Search button.
       expect(vi.mocked(backend.searchSgdbGames)).toHaveBeenCalledWith("Zelda");
       expect(container.textContent).toContain("Link's Awakening");
+      expect(container.textContent).not.toContain("No matches found.");
     });
 
     it("selecting a search result applies (2-arg)", async () => {
@@ -372,6 +375,7 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       expect(vi.mocked(backend.searchSgdbGames)).toHaveBeenCalledWith("Zelda");
       expect(container.textContent).toContain("Link's Awakening");
+      expect(container.textContent).not.toContain("No matches found.");
     });
 
     it("a non-R2 button on the body does NOT fire a search", async () => {
@@ -423,6 +427,22 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       expect(container.textContent).not.toContain("Super Mario");
       expect(container.textContent).toContain("No matches found.");
+    });
+
+    it("clears previously shown candidates when a follow-up search fails", async () => {
+      vi.mocked(backend.searchSgdbGames).mockResolvedValue({
+        success: false,
+        reason: "server_unreachable",
+        message: "Could not reach SteamGridDB",
+      });
+      const { container } = renderPicker([{ id: 1, name: "Super Mario", release_year: 1985, thumb_url: null }]);
+      expect(container.textContent).toContain("Super Mario");
+      await act(async () => {
+        fireEvent.click(buttonContaining(container, "Search"));
+      });
+      await flushAsync();
+      expect(container.textContent).not.toContain("Super Mario");
+      expect(container.textContent).toContain("Could not reach SteamGridDB");
     });
   });
 
