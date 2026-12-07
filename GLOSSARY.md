@@ -1255,8 +1255,8 @@ and they are asked in this order:
 
 1. **Update** — an **install attempt** holds the update rule (`blocked_by_update`). Every endpoint that names the
    migration rule names this one too, and so does the migration itself (`migrate_retrodeck_files`).
-2. **Folder** — [Tender's folder](#tenders-folder) is unreachable (`folder_unreachable`, with its `state`). No endpoint
-   names it yet; each store that keeps files there names it at its own entry points.
+2. **Folder** — [Tender's folder](#tenders-folder) is unreachable (`folder_unreachable`, with its `state`). The firmware
+   use cases name it; an install under the folder is held back on its own instead (`InstallBounds`).
 3. **Migration** — a RetroDECK home migration is pending (`blocked_by_migration`).
 4. **Sync** — a library sync is in flight, running or cancelling (`sync_active`).
 5. **Prune** — a removed-game cleanup is running (`prune_active`). An endpoint that names this rule holds an
