@@ -1738,6 +1738,19 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert machine.romm.downloads == [1]
         assert not os.path.lexists(kronos)
 
+    @pytest.mark.parametrize("on_server", [True, False])
+    async def test_while_its_drive_is_gone_a_copy_that_fills_no_requirement_keeps_its_row(self, machine, on_server):
+        machine.romm.add(2, "saturn", "extra.bin", b"x")
+        await self._recorded_elsewhere(machine)
+        machine.tender.rename(machine.tender.parent / "unmounted")
+        if not on_server:
+            del machine.romm.files[2]
+
+        entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
+
+        (row,) = [f for f in entry["files"] if f["file_name"] == "extra.bin"]
+        assert (row["store_file"], row["on_server"]) == ("extra.bin", on_server)
+
     @pytest.mark.parametrize("drive", ["there", "gone"])
     async def test_a_folder_rows_free_place_names_the_folder_it_is_recorded_under(self, machine, drive):
         folder = machine.bios / "pcsx2" / "bios"
