@@ -1,10 +1,9 @@
 /**
- * Every write of a ROM's artwork onto its Steam shortcut — SteamGridDB's hero,
- * logo, wide grid and icon, and the cover — for every caller, so it lives here
- * rather than on any one component to keep their import graph acyclic. The
- * shortcut artwork job's writes (`utils/shortcutArtwork.ts`) ask it whether an
- * apply is under way, and set the job's wide grids, covers and logos through
- * it.
+ * Shared writes of a ROM's artwork onto its Steam shortcut — SteamGridDB's
+ * hero, logo, wide grid and icon, and the cover — kept here rather than on any
+ * one component to keep their import graph acyclic. The shortcut artwork job's
+ * writes (`utils/shortcutArtwork.ts`) ask it whether an apply is under way, and
+ * set the job's wide grids, covers and logos through it.
  */
 
 import {
