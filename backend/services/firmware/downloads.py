@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from domain.platform_system import PlatformSystem, SystemArgument
     from services.firmware.demand import FirmwareDemand
     from services.firmware.listing import FirmwareListing
-    from services.firmware.store import FirmwareStore, LinkOutcome
+    from services.firmware.store import FetchOutcome, FirmwareStore, LinkOutcome
     from services.protocols import (
         CoreInfoProvider,
         FirmwareFileStore,
@@ -198,25 +198,8 @@ class FirmwareDownloader:
         held_back: list[tuple[str, StoreFileHeldBack]] = []
         backups: list[str] = []
         for fw in rows:
-            name = fw.get("file_name", str(fw.get("id")))
-            try:
-                fetched = await self._loop.run_in_executor(
-                    None, self._store.do_fetch, platform_slug, platform_folder, fw
-                )
-            except StoreFileHeldBack as exc:
-                held_back.append((name, exc))
-                failed.append(name)
-                continue
-            except Refused as exc:
-                if exc.reason == "folder_unreachable":
-                    raise
-                failed.append(name)
-                continue
-            except RommApiError as exc:
-                self._logger.log(
-                    romm_error_log_level(exc), f"Failed to download firmware {name}: {type(exc).__name__}: {exc}"
-                )
-                failed.append(name)
+            fetched = await self._fetch_one(platform_slug, platform_folder, fw, failed, held_back)
+            if fetched is None:
                 continue
             downloaded += 1 if fetched.downloaded else 0
             if fetched.backup:
@@ -235,6 +218,33 @@ class FirmwareDownloader:
             "backups": backups,
             **links.payload(),
         }
+
+    async def _fetch_one(
+        self,
+        platform_slug: str,
+        platform_folder: str,
+        fw: dict[str, Any],
+        failed: list[str],
+        held_back: list[tuple[str, StoreFileHeldBack]],
+    ) -> FetchOutcome | None:
+        """Fetch *fw* into the store, or name it in *failed* and answer ``None`` as :meth:`_fetch_and_link` says.
+
+        A store file held back for its Tender folder is also added to *held_back*.
+        """
+        name = fw.get("file_name", str(fw.get("id")))
+        try:
+            return await self._loop.run_in_executor(None, self._store.do_fetch, platform_slug, platform_folder, fw)
+        except StoreFileHeldBack as exc:
+            held_back.append((name, exc))
+        except Refused as exc:
+            if exc.reason == "folder_unreachable":
+                raise
+        except RommApiError as exc:
+            self._logger.log(
+                romm_error_log_level(exc), f"Failed to download firmware {name}: {type(exc).__name__}: {exc}"
+            )
+        failed.append(name)
+        return None
 
     async def _update(self, platform_folder: str, system: SystemArgument | None) -> LinkOutcome:
         outcome = await self._loop.run_in_executor(None, self._store.do_update_links, platform_folder, system)
