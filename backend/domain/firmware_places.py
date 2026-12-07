@@ -19,9 +19,10 @@ emulator of a source read whole wants any more on this platform, unless the
 caller found another platform that wants it or could not ask one. It records a
 link of Tender's found at a new place, and drops the record of a place it may
 touch where no link of Tender's to the recorded file lies any more. A link to
-a store file whose records may not change — one recorded under another Tender
-folder than the settings name — it neither places, puts back, removes nor
-records, and that link's record stays. It downloads nothing.
+a store file recorded under another Tender folder than the settings name it
+neither places, puts back, removes nor records, and that link's record stays: a
+place wanted for such a file carries a refusal naming that folder
+(:func:`held_refusal`). It downloads nothing.
 
 Pure compute — the caller looks at the places and carries the plan out.
 """
@@ -43,12 +44,15 @@ if TYPE_CHECKING:
 # the folder it lies in is not there, and Tender creates none. ``unreadable``:
 # the resolver could not look at it. ``no_place``: the answer names no place
 # for the file. ``not_installed``: the source states the emulator is not
-# installed, so nothing is linked for it.
+# installed, so nothing is linked for it. ``folder_not_current``: the store
+# file wanted there is recorded under another Tender folder than the settings
+# name, which the refusal names.
 REFUSED_ROOT_ASSUMED = "root_assumed"
 REFUSED_FOLDER_MISSING = "folder_missing"
 REFUSED_UNREADABLE = "unreadable"
 REFUSED_NO_PLACE = "no_place"
 REFUSED_NOT_INSTALLED = "not_installed"
+REFUSED_FOLDER_NOT_CURRENT = "folder_not_current"
 
 # What lies at a place, as a row states it. ``linked``: Tender's link to this
 # platform's store copy. ``linked_elsewhere``: Tender's link to another
@@ -176,6 +180,34 @@ def place_refusal(
     return None
 
 
+def held_refusal(target: str | None, look: PlaceLook | None, held: Mapping[str, str]) -> PlaceRefusal | None:
+    """Why a place gets no link to the store file at *target*: it is held back, or ``None``.
+
+    *held* maps the store path of each file recorded under another Tender
+    folder than the settings name to that folder. A place where Tender's link
+    to that very file already lies is refused nothing: the link stays as it is.
+    """
+    if target is None or target not in held or (look is not None and look.link_target == target):
+        return None
+    return PlaceRefusal(REFUSED_FOLDER_NOT_CURRENT, held[target])
+
+
+def wanted_refusal(
+    place: str | None,
+    target: str | None,
+    look: PlaceLook | None,
+    roots: SourceRoots | None,
+    *,
+    unreadable: bool,
+    held: Mapping[str, str],
+) -> PlaceRefusal | None:
+    """Why *place* gets no link to the store file at *target*: the place's own refusal first, then the file's.
+
+    The one answer the rows and the link update give a wanted place.
+    """
+    return place_refusal(place, look, roots, unreadable=unreadable) or held_refusal(target, look, held)
+
+
 def is_own_link(
     place: str, look: PlaceLook, store_targets: Mapping[str, str], records: Mapping[str, FirmwareLink]
 ) -> bool:
@@ -245,18 +277,14 @@ def plan_link_update(
     source and place, every link another platform wants or could not be asked
     about. Such a link in any other source stays. A link of Tender's whose
     store file is gone goes wherever its place may be touched. *held* are the
-    store paths whose records may not change: a place wanted for one, or where
-    a link to one lies, is left as it is, and so is a record naming one.
+    store paths recorded under another Tender folder than the settings name: a
+    place where a link to one lies is left as it is, and so is a record naming
+    one; a place wanted for one carries its own refusal (:func:`held_refusal`).
     """
     plan = _Plan()
     seen: set[str] = set()
     for want in wanted:
-        if (
-            want.place in seen
-            or want.refusal is not None
-            or want.target in held
-            or looks[want.place].link_target in held
-        ):
+        if want.place in seen or want.refusal is not None or looks[want.place].link_target in held:
             seen.add(want.place)
             continue
         seen.add(want.place)

@@ -27,7 +27,7 @@ import os
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from domain.firmware_places import place_refusal, plan_link_update, root_over
+from domain.firmware_places import plan_link_update, root_over, wanted_refusal
 from domain.firmware_rows import OwnedLinks, StoreCopy, wanted_links, wants_place
 from domain.firmware_store import (
     BACKUP_FOLDER,
@@ -351,12 +351,15 @@ class FirmwareStore:
         records = self.do_read_records()
         copies = self.do_copies(records, platform_folder)
         owned = self.do_owned(records)
+        held = self.do_held(records)
         wanted: list[WantedLink] = []
         looks: dict[str, PlaceLook] = {}
         for catalogue in catalogues:
             for want, placement in wanted_links(catalogue.linkable(), platform_folder, catalogue.source or "", copies):
                 look = looks.setdefault(want.place, self._files.look(want.place))
-                refusal = place_refusal(want.place, look, catalogue.roots, unreadable=placement.place_unreadable)
+                refusal = wanted_refusal(
+                    want.place, want.target, look, catalogue.roots, unreadable=placement.place_unreadable, held=held
+                )
                 wanted.append(replace(want, refusal=refusal))
         roots = self._resolver.source_roots()
         blocked: set[str] = set()
@@ -388,17 +391,18 @@ class FirmwareStore:
             blocked=frozenset(blocked),
             judged=judged,
             wanted_elsewhere=self._kept_for_others(platform_folder, system, records, unwanted),
-            held=self._held(records),
+            held=frozenset(held),
         )
         return self._carry_out(plan)
 
-    def _held(self, records: StoreRecords) -> frozenset[str]:
+    def do_held(self, records: StoreRecords) -> dict[str, str]:
+        """The store path of each file recorded under another Tender folder than the settings name, with that folder."""
         held_back = self._held_back(records.stored)
-        return frozenset(
-            path
+        return {
+            path: stored.folder
             for stored in records.stored
             if held_back[stored.folder] is not None and (path := self._path_or_none(stored)) is not None
-        )
+        }
 
     def _held_back(self, stored: Iterable[StoredFirmware]) -> dict[str, StoreFileHeldBack | None]:
         not_current = self._not_current_refusal()

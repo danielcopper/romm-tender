@@ -21,7 +21,7 @@ from typing import TYPE_CHECKING
 from domain.bios_status import BiosFileEntry, build_file_entry
 from domain.firmware_groups import fetched_as_required
 from domain.firmware_match import MATCHED_CONTENT
-from domain.firmware_places import REFUSED_NOT_INSTALLED, PlaceRefusal, place_refusal
+from domain.firmware_places import REFUSED_NOT_INSTALLED, PlaceRefusal, wanted_refusal
 from domain.firmware_rows import (
     LibraryFirmware,
     OwnedLinks,
@@ -38,7 +38,7 @@ from domain.firmware_rows import (
 from domain.firmware_wants import CHECKED_REJECTED, CHECKED_UNKNOWN, CHECKED_VERIFIED, DECLARED_FILE
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
     from domain.firmware_places import PlaceLook
     from domain.firmware_wants import FirmwareCatalogue, FirmwarePlacement, FolderFile
@@ -51,8 +51,10 @@ class RowInputs:
 
     ``library`` is the files RomM lists under this platform's own folder
     (:func:`~domain.firmware_rows.platform_library`) whose names can lie in the
-    store, and ``copies`` this platform's store files. ``looks`` keeps one look
-    per place, so a place two rows name is looked at once.
+    store, and ``copies`` this platform's store files. ``held`` maps the store
+    path of each file recorded under another Tender folder than the settings
+    name to that folder. ``looks`` keeps one look per place, so a place two
+    rows name is looked at once.
     """
 
     catalogue: FirmwareCatalogue
@@ -61,6 +63,7 @@ class RowInputs:
     copies: tuple[StoreCopy, ...]
     owned: OwnedLinks
     files: FirmwareFileStore
+    held: Mapping[str, str]
     looks: dict[str, PlaceLook] = field(default_factory=dict)
 
     def look(self, place: str) -> PlaceLook:
@@ -125,6 +128,7 @@ def _file_row(inputs: RowInputs, placement: FirmwarePlacement, emulator: str | N
     place = placement.place
     look = inputs.look(place) if place is not None else None
     library = library_match(placement, inputs.library)
+    copy = store_copy(placement, inputs.copies)
     entry = build_file_entry(
         placement.file_name,
         placement.present is True,
@@ -138,9 +142,9 @@ def _file_row(inputs: RowInputs, placement: FirmwarePlacement, emulator: str | N
     facts = place_facts(
         place=place,
         look=look,
-        refusal=_refusal(catalogue, placement, place, look),
+        refusal=_refusal(inputs, placement, place, look, copy),
         library=library,
-        copy=store_copy(placement, inputs.copies),
+        copy=copy,
         platform_folder=inputs.platform_folder,
         source=catalogue.source or "",
         owned=inputs.owned,
@@ -150,12 +154,14 @@ def _file_row(inputs: RowInputs, placement: FirmwarePlacement, emulator: str | N
 
 
 def _refusal(
-    catalogue: FirmwareCatalogue, placement: FirmwarePlacement, place: str | None, look: PlaceLook | None
+    inputs: RowInputs, placement: FirmwarePlacement, place: str | None, look: PlaceLook | None, copy: StoreCopy | None
 ) -> PlaceRefusal | None:
-    """Why no link goes to *place*: first that the source states the emulator is not installed, then the place's own."""
+    """Why no link of *copy* goes to *place*: the emulator stated not installed, else the link update's own answer."""
+    catalogue = inputs.catalogue
     if placement.emulator in catalogue.not_installed:
         return PlaceRefusal(REFUSED_NOT_INSTALLED)
-    return place_refusal(place, look, catalogue.roots, unreadable=placement.place_unreadable)
+    target = copy.path if copy is not None else None
+    return wanted_refusal(place, target, look, catalogue.roots, unreadable=placement.place_unreadable, held=inputs.held)
 
 
 def _folder_rows(
@@ -213,7 +219,7 @@ def _recognised_folder_rows(
         facts = place_facts(
             place=place,
             look=look,
-            refusal=_refusal(catalogue, placement, place, look),
+            refusal=_refusal(inputs, placement, place, look, copy),
             library=library,
             copy=copy,
             platform_folder=inputs.platform_folder,

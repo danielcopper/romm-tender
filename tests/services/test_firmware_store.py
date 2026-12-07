@@ -1682,6 +1682,26 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert not os.path.lexists(kronos)
         assert list(machine.links()) == [str(machine.bios / "saturn_bios.bin")]
 
+    async def test_a_row_whose_place_gets_no_link_to_it_names_the_folder_it_is_recorded_under(self, machine):
+        await self._recorded_elsewhere(machine)
+        kronos = str(machine.bios / "kronos" / "saturn_bios.bin")
+        os.remove(kronos)
+        machine.uow.firmware_links.delete(kronos)
+
+        await machine.service.update_bios_links("saturn", "saturn")
+        entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
+
+        rows = [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
+        by_emulator = {row["declared_by"]: row for row in rows}
+        assert by_emulator[_KRONOS]["place_refusal"] == {
+            "reason": "folder_not_current",
+            "folder": str(machine.tender),
+            "source": "retrodeck",
+        }
+        assert by_emulator[_KRONOS]["replace_offered"] is False
+        assert not os.path.lexists(kronos)
+        assert (by_emulator[_YABA]["place_refusal"], by_emulator[_YABA]["link"]) == (None, "linked")
+
     async def test_the_named_folder_that_cannot_be_reached_holds_back_nothing_the_folder_rule_refuses_first(
         self, machine
     ):

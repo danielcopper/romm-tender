@@ -169,6 +169,7 @@ class FirmwareStatusReader:
             copies=tuple(self._store.do_copies(records, platform_folder)),
             owned=self._store.do_owned(records),
             files=self._firmware_file_store,
+            held=self._store.do_held(records),
         )
         placements = catalogue.placements_for(emulator)
         rows = requirement_rows(inputs, (placements[name] for name in sorted(placements)), emulator)
