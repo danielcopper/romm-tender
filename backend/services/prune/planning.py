@@ -160,6 +160,30 @@ def _whole_game_skip(group_ids: set[int], candidate_ids: set[int], proof: _Group
     return None
 
 
+class _Selection(NamedTuple):
+    delete_ids: set[int]
+    spared_bound: bool
+
+
+def _selection(
+    group_ids: set[int], candidate_ids: set[int], proof: _GroupLiveness, bound_row: Rom | None, options: PruneOptions
+) -> _Selection:
+    delete_ids = selected_prune_ids(
+        group_ids=sorted(group_ids),
+        candidate_ids=candidate_ids,
+        vanished_ids=proof.vanished_ids,
+        live_ids=proof.live_ids,
+        remove_rows=options.remove_rows,
+        remove_fully_vanished=options.remove_fully_vanished,
+    )
+    spared_bound = bound_row is not None and bound_row.rom_id in delete_ids and bool(proof.live_ids)
+    if spared_bound and bound_row is not None:
+        # The shortcut is the game while it still has live versions; the
+        # user moves it with the version picker, never the cleanup.
+        delete_ids.remove(bound_row.rom_id)
+    return _Selection(delete_ids, spared_bound)
+
+
 class GroupPlanner:
     """Turn one candidate group into a plan, or into the reason there is none."""
 
@@ -213,19 +237,7 @@ class GroupPlanner:
         if whole_game_skip is not None:
             return self._results.group_result(rows, "skipped", *whole_game_skip)
 
-        delete_ids = selected_prune_ids(
-            group_ids=sorted(group_ids),
-            candidate_ids=candidate_ids,
-            vanished_ids=proof.vanished_ids,
-            live_ids=proof.live_ids,
-            remove_rows=options.remove_rows,
-            remove_fully_vanished=options.remove_fully_vanished,
-        )
-        spared_bound = bound_row is not None and bound_row.rom_id in delete_ids and bool(proof.live_ids)
-        if spared_bound and bound_row is not None:
-            # The shortcut is the game while it still has live versions; the
-            # user moves it with the version picker, never the cleanup.
-            delete_ids.remove(bound_row.rom_id)
+        delete_ids, spared_bound = _selection(group_ids, candidate_ids, proof, bound_row, options)
 
         whole_game_action = proof.fully_dead and bool(delete_ids)
         if not delete_ids:
