@@ -728,6 +728,39 @@ class TestPerUnlinkLeasing:
         assert "no file was removed" in outcome["message"]
         assert os.listdir(safe) != []
 
+    def test_a_file_swapped_onto_the_staged_name_after_the_descriptor_check_is_not_unlinked(
+        self, tmp_path, monkeypatch
+    ):
+        safe = tmp_path / "safe"
+        safe.mkdir()
+        source = safe / "source.srm"
+        source.write_bytes(b"sealed")
+        intruder = safe / "intruder.srm"
+        intruder.write_bytes(b"not claimed")
+        claim = claim_source(str(source), str(safe), digest=False)
+        module = __import__("adapters.descriptor_paths._mutation", fromlist=["_require_file_claim"])
+        original = module._require_file_claim
+        claimed_checks = [0]
+
+        def swap_after_the_descriptor_check(*args, **kwargs):
+            original(*args, **kwargs)
+            if kwargs.get("claimed") is True:
+                claimed_checks[0] += 1
+                # The first claimed check follows the lease; the second re-proves the file for the unlink.
+                if claimed_checks[0] == 2:
+                    (staged,) = [entry for entry in os.listdir(safe) if entry.startswith(".source.srm.romm-prune-")]
+                    os.rename(intruder, safe / staged)
+
+        monkeypatch.setattr(module, "_require_file_claim", swap_after_the_descriptor_check)
+        outcome = remove_claimed(str(source), str(safe), claim)
+
+        assert claimed_checks[0] == 2
+        assert outcome["success"] is False
+        assert outcome["ambiguous"] is True
+        assert "no file was removed" in outcome["message"]
+        (staged,) = [entry for entry in os.listdir(safe) if entry.startswith(".source.srm.romm-prune-")]
+        assert (safe / staged).read_bytes() == b"not claimed"
+
 
 class TestModuleBoundaries:
     """Every rename and unlink of the package sits in ``_mutation.py``.
