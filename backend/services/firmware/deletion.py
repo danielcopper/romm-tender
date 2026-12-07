@@ -45,6 +45,7 @@ from domain.retrodeck_folders import NO_BIOS_ROOT, FolderRefused
 from lib.partial_failure import PartialFailure
 from lib.path_safety import is_inside_folder
 from services.firmware.older_records import platform_records
+from services.firmware.store import held_back_sentence
 
 if TYPE_CHECKING:
     import asyncio
@@ -212,11 +213,7 @@ class PlatformBiosDeleter:
         self._listing.invalidate()
         if outcome.held_back and not (outcome.deleted or outcome.kept or outcome.errors):
             raise outcome.held_back[0][1]
-        incomplete = _incomplete(
-            outcome,
-            f"Could not delete {outcome.errors[0]}" if outcome.errors else None,
-            f"Left {file_name} where it is",
-        )
+        incomplete = _incomplete(outcome, f"Could not delete {outcome.errors[0]}" if outcome.errors else None)
         if incomplete is not None:
             return incomplete
         if outcome.deleted:
@@ -232,9 +229,7 @@ class PlatformBiosDeleter:
         outcome = await self._loop.run_in_executor(None, self._delete_io, platform_slug, platform_folder, None)
         self._listing.invalidate()
         incomplete = _incomplete(
-            outcome,
-            f"Deleted {outcome.deleted} file(s), {len(outcome.errors)} error(s)" if outcome.errors else None,
-            f"Left {len(outcome.held_back)} file(s) where they are",
+            outcome, f"Deleted {outcome.deleted} file(s), {len(outcome.errors)} error(s)" if outcome.errors else None
         )
         if incomplete is not None:
             return incomplete
@@ -243,12 +238,9 @@ class PlatformBiosDeleter:
         return {"success": True, "deleted_count": deleted, "message": message, "kept": outcome.kept}
 
 
-def _incomplete(outcome: RemovalOutcome, failed: str | None, left: str) -> FirmwareDeletionIncomplete | None:
-    """``None`` where nothing failed and nothing was refused; a refusal is named by the first one's reason."""
-    lines = [failed] if failed is not None else []
-    if outcome.held_back:
-        _, refusal = outcome.held_back[0]
-        lines.append(f"{left}: {refusal.message}")
+def _incomplete(outcome: RemovalOutcome, failed: str | None) -> FirmwareDeletionIncomplete | None:
+    """``None`` where nothing failed and nothing was held back."""
+    lines = [line for line in (failed, held_back_sentence(outcome.held_back)) if line is not None]
     if not lines:
         return None
     return FirmwareDeletionIncomplete(

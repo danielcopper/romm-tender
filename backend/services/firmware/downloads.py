@@ -29,7 +29,7 @@ from domain.firmware_rows import (
 )
 from domain.platform_system import PlatformKeys
 from lib.errors import Refused, RommApiError, romm_error_log_level
-from services.firmware.store import StoreFileHeldBack
+from services.firmware.store import StoreFileHeldBack, held_back_sentence
 
 if TYPE_CHECKING:
     import asyncio
@@ -225,12 +225,8 @@ class FirmwareDownloader:
         message = f"Downloaded {downloaded} {what}"
         if failed:
             message += f" ({len(failed)} failed: {', '.join(failed)})"
-        if held_back:
-            first, refusal = held_back[0]
-            left = (
-                f"Left {first} where it is" if len(held_back) == 1 else f"Left {len(held_back)} file(s) where they are"
-            )
-            message += f". {left}: {refusal.message}"
+        if (left := held_back_sentence(held_back)) is not None:
+            message += f". {left}"
         return {
             "success": True,
             "message": message,

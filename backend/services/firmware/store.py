@@ -45,7 +45,7 @@ from lib.path_safety import PathTraversalError, safe_join
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from domain.firmware_places import LinkUpdatePlan, PlaceLook, WantedLink
     from domain.platform_system import SystemArgument
@@ -148,6 +148,15 @@ class RemovalOutcome:
     kept: list[dict[str, str | None]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
     held_back: list[tuple[str, StoreFileHeldBack]] = field(default_factory=list)
+
+
+def held_back_sentence(held_back: Sequence[tuple[str, StoreFileHeldBack]]) -> str | None:
+    """What a press says about the store files it held back, with the first one's reason; ``None`` for none."""
+    if not held_back:
+        return None
+    first, refusal = held_back[0]
+    left = f"Left {first} where it is" if len(held_back) == 1 else f"Left {len(held_back)} file(s) where they are"
+    return f"{left}: {refusal.message}"
 
 
 class FirmwareStore:

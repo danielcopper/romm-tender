@@ -1484,7 +1484,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
 
         assert result == FirmwareDeletionIncomplete(
             reason="delete_incomplete",
-            message=f"Left 1 file(s) where they are: {self._not_current(machine, elsewhere)}",
+            message=f"Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
             deleted_count=1,
         )
         assert not (elsewhere / "bios" / "saturn" / "kronos_extra.bin").exists()
@@ -1533,7 +1533,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert result == FirmwareDeletionIncomplete(
             reason="delete_incomplete",
             message=(
-                f"Deleted 0 file(s), 1 error(s). Left 1 file(s) where they are: {self._not_current(machine, elsewhere)}"
+                f"Deleted 0 file(s), 1 error(s). Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}"
             ),
             deleted_count=0,
         )
