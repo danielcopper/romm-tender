@@ -57,9 +57,9 @@ REFUSED_FOLDER_NOT_CURRENT = "folder_not_current"
 # What lies at a place, as a row states it. ``linked``: Tender's link to this
 # platform's store copy. ``linked_elsewhere``: Tender's link to another
 # platform's store copy. ``not_linked``: free, or a link of Tender's that points
-# at nothing, while a store copy waits to be linked there. ``occupied``: a file,
-# a folder or a link that is not Tender's. ``free``: nothing, and no store copy
-# to link.
+# at nothing, while this platform's store holds a copy for it. ``occupied``: a
+# file, a folder or a link that is not Tender's. ``free``: nothing, and no store
+# copy to link.
 LINK_LINKED = "linked"
 LINK_ELSEWHERE = "linked_elsewhere"
 LINK_NOT_LINKED = "not_linked"
@@ -180,32 +180,35 @@ def place_refusal(
     return None
 
 
-def held_refusal(target: str | None, look: PlaceLook | None, held: Mapping[str, str]) -> PlaceRefusal | None:
+def held_refusal(
+    target: str | None, look: PlaceLook | None, held: Mapping[str, str], present: frozenset[str]
+) -> PlaceRefusal | None:
     """Why a place gets no link to the store file at *target*: it is held back, or ``None``.
 
     *held* maps the store path of each file recorded under another Tender
     folder than the settings name to that folder. A place where Tender's link
-    to that very file already lies is refused nothing: the link stays as it is.
+    to that very file lies while the file is on disk is refused nothing: the
+    link stays and serves.
     """
-    if target is None or target not in held or (look is not None and look.link_target == target):
+    if target is None or target not in held:
+        return None
+    if look is not None and look.link_target == target and target in present:
         return None
     return PlaceRefusal(REFUSED_FOLDER_NOT_CURRENT, held[target])
 
 
 def wanted_refusal(
     place: str | None,
-    target: str | None,
     look: PlaceLook | None,
     roots: SourceRoots | None,
     *,
+    target: str | None,
     unreadable: bool,
     held: Mapping[str, str],
+    present: frozenset[str],
 ) -> PlaceRefusal | None:
-    """Why *place* gets no link to the store file at *target*: the place's own refusal first, then the file's.
-
-    The one answer the rows and the link update give a wanted place.
-    """
-    return place_refusal(place, look, roots, unreadable=unreadable) or held_refusal(target, look, held)
+    """Why *place* gets no link to the store file at *target*: the place's own refusal first, then the file's."""
+    return place_refusal(place, look, roots, unreadable=unreadable) or held_refusal(target, look, held, present)
 
 
 def is_own_link(
@@ -276,10 +279,9 @@ def plan_link_update(
     any more, for this platform or for another. *wanted_elsewhere* holds, by
     source and place, every link another platform wants or could not be asked
     about. Such a link in any other source stays. A link of Tender's whose
-    store file is gone goes wherever its place may be touched. *held* are the
-    store paths recorded under another Tender folder than the settings name: a
-    place where a link to one lies is left as it is, and so is a record naming
-    one; a place wanted for one carries its own refusal (:func:`held_refusal`).
+    store file is gone goes wherever its place may be touched. A place where a
+    link to a store path of *held* lies is left as it is, and so is a record
+    naming one.
     """
     plan = _Plan()
     seen: set[str] = set()

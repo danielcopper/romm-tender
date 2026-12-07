@@ -1702,6 +1702,79 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert not os.path.lexists(kronos)
         assert (by_emulator[_YABA]["place_refusal"], by_emulator[_YABA]["link"]) == (None, "linked")
 
+    async def test_while_its_drive_is_gone_every_row_wanting_it_names_the_folder_and_holds_its_copy(self, machine):
+        await self._recorded_elsewhere(machine)
+        kronos = str(machine.bios / "kronos" / "saturn_bios.bin")
+        os.remove(kronos)
+        machine.uow.firmware_links.delete(kronos)
+        machine.tender.rename(machine.tender.parent / "unmounted")
+
+        entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
+
+        rows = [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
+        by_emulator = {row["declared_by"]: row for row in rows}
+        for emulator in (_YABA, _KRONOS):
+            # The store copy on the row is what keeps the panel from offering its Download (`isFetchable`).
+            assert (by_emulator[emulator]["store_file"], by_emulator[emulator]["link"]) == (
+                "sega_101.bin",
+                "not_linked",
+            )
+            assert by_emulator[emulator]["place_refusal"] == {
+                "reason": "folder_not_current",
+                "folder": str(machine.tender),
+                "source": "retrodeck",
+            }
+
+    async def test_while_its_drive_is_gone_download_required_leaves_it_out(self, machine):
+        await self._recorded_elsewhere(machine)
+        kronos = str(machine.bios / "kronos" / "saturn_bios.bin")
+        os.remove(kronos)
+        machine.uow.firmware_links.delete(kronos)
+        machine.tender.rename(machine.tender.parent / "unmounted")
+
+        result = await machine.service.download_required_firmware("saturn", "saturn", emulator=_KRONOS)
+
+        assert (result["downloaded"], result["failed"]) == (0, [])
+        assert machine.romm.downloads == [1]
+        assert not os.path.lexists(kronos)
+
+    @pytest.mark.parametrize("drive", ["there", "gone"])
+    async def test_a_folder_rows_free_place_names_the_folder_it_is_recorded_under(self, machine, drive):
+        folder = machine.bios / "pcsx2" / "bios"
+        folder.mkdir(parents=True)
+        machine.core_info.options = [libretro_option("pcsx2_libretro", "LRPS2")]
+        machine.resolver.declare(
+            "bios",
+            required_by=["pcsx2_libretro.so"],
+            place=str(folder),
+            relative_path="pcsx2/bios",
+            declares_directory=True,
+            folder_md5s=frozenset({_md5(b"usa")}),
+        )
+        machine.romm.add(1, "ps2", "SCPH-39001.bin", b"usa")
+        await machine.service.download_all_firmware("ps2", "ps2")
+        place = str(folder / "SCPH-39001.bin")
+        os.remove(place)
+        machine.uow.firmware_links.delete(place)
+        elsewhere = machine.tender.parent / "SD" / "Tender"
+        elsewhere.mkdir(parents=True)
+        machine.folder.named = elsewhere
+        if drive == "gone":
+            machine.tender.rename(machine.tender.parent / "unmounted")
+
+        await machine.service.update_bios_links("ps2", "ps2")
+        entry = (await machine.service.get_platform_firmware_status("ps2", "ps2"))["platform"]
+
+        (row,) = [f for f in entry["files"] if f["in_folder"] == "pcsx2/bios"]
+        assert row["place_refusal"] == {
+            "reason": "folder_not_current",
+            "folder": str(machine.tender),
+            "source": "retrodeck",
+        }
+        assert row["store_file"] == "SCPH-39001.bin"
+        assert not os.path.lexists(place)
+        assert machine.links() == {}
+
     async def test_the_named_folder_that_cannot_be_reached_holds_back_nothing_the_folder_rule_refuses_first(
         self, machine
     ):

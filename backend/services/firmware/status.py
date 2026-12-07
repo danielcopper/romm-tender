@@ -166,10 +166,8 @@ class FirmwareStatusReader:
             catalogue=catalogue,
             platform_folder=platform_folder,
             library=tuple(library_file(fw) for fw in self._storable(platform_firmware)),
-            copies=tuple(self._store.do_copies(records, platform_folder)),
-            owned=self._store.do_owned(records),
+            store=self._store.do_view(records),
             files=self._firmware_file_store,
-            held=self._store.do_held(records),
         )
         placements = catalogue.placements_for(emulator)
         rows = requirement_rows(inputs, (placements[name] for name in sorted(placements)), emulator)
@@ -355,7 +353,7 @@ class FirmwareStatusReader:
         another emulator uses, and a second copy of the same bytes, are
         Tender's to delete as much as the one a row shows.
         """
-        copies = self._store.do_copies(self._store.do_read_records(), platform_folder)
+        copies = self._store.do_view(self._store.do_read_records()).copies_of(platform_folder)
         return sorted(copy.file_name for copy in copies if copy.present)
 
     def _stamp_deletable(self, plat: dict[str, Any], records: list[BiosFile]) -> None:

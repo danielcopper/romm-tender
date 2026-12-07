@@ -52,11 +52,21 @@ class LibraryFirmware(FirmwareFile):
 
 @dataclass(frozen=True, slots=True)
 class StoreCopy(FirmwareFile):
-    """One file in Tender's firmware store: the platform folder it lies under, its path, and whether it is on disk."""
+    """One file in Tender's firmware store: the platform folder it lies under, its path, and whether it is on disk.
+
+    ``held_under`` is the Tender folder it is recorded under where the
+    settings name another, which holds it back.
+    """
 
     platform_folder: str = ""
     path: str = ""
     present: bool = True
+    held_under: str | None = None
+
+    @property
+    def counts(self) -> bool:
+        """Does it fill what it matches: on disk, or held back whether that folder's drive is there or not?"""
+        return self.present or self.held_under is not None
 
 
 @dataclass(frozen=True, slots=True)
@@ -113,8 +123,8 @@ def library_match(placement: FirmwarePlacement, library: Iterable[LibraryFirmwar
 
 
 def store_copy(placement: FirmwarePlacement, copies: Iterable[StoreCopy]) -> StoreCopy | None:
-    """This platform's store copy that fills *placement*: the alphabetically first one on disk, or ``None``."""
-    return first_filling(placement, (copy for copy in copies if copy.present))
+    """This platform's store copy that fills *placement*: the alphabetically first one that counts, or ``None``."""
+    return first_filling(placement, (copy for copy in copies if copy.counts))
 
 
 def folder_entries(
@@ -131,7 +141,7 @@ def folder_entries(
         if fills(placement, file) is not None:
             entries.setdefault(file.file_name, (file, None))
     for copy in copies:
-        if copy.present and fills(placement, copy) is not None:
+        if copy.counts and fills(placement, copy) is not None:
             known, _ = entries.get(copy.file_name, (None, None))
             entries[copy.file_name] = (known, copy)
     return [(name, file, copy) for name, (file, copy) in sorted(entries.items())]
@@ -197,9 +207,9 @@ def unclaimed(library: Iterable[LibraryFirmware], placements: Sequence[FirmwareP
 
 
 def unused(copies: Iterable[StoreCopy], placements: Sequence[FirmwarePlacement]) -> list[StoreCopy]:
-    """The store copies on disk that fill no requirement of *placements*, by name."""
+    """The store copies that count and fill no requirement of *placements*, by name."""
     return sorted(
-        (copy for copy in copies if copy.present and not fills_any(placements, copy)),
+        (copy for copy in copies if copy.counts and not fills_any(placements, copy)),
         key=lambda c: c.file_name.casefold(),
     )
 
@@ -227,10 +237,10 @@ def wanted_links(
 ) -> list[tuple[WantedLink, FirmwarePlacement]]:
     """Every place *placements* want a store file of *platform_folder* at, with the copy that fills it, if any.
 
-    A file requirement's place is wanted with the alphabetically first copy on
-    disk that fills it, or with none; a folder declaration's with each copy it
-    recognises, under that copy's name. The refusal is the caller's to judge,
-    since it rests on a look at the place.
+    A file requirement's place is wanted with the alphabetically first copy
+    that counts and fills it, or with none; a folder declaration's with each
+    copy it recognises, under that copy's name. The refusal is the caller's to
+    judge, since it rests on a look at the place.
     """
     wanted: list[tuple[WantedLink, FirmwarePlacement]] = []
     for placement in placements:

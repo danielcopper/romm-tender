@@ -34,7 +34,7 @@ from services.firmware.store import StoreFileHeldBack, held_back_sentence
 if TYPE_CHECKING:
     import asyncio
     import logging
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 
     from domain.firmware_wants import FirmwareCatalogue, FirmwarePlacement
     from domain.platform_system import PlatformSystem, SystemArgument
@@ -259,7 +259,7 @@ class FirmwareDownloader:
         groups = catalogue.groups_for(identity)
         library = [library_file(fw) for fw in platform_firmware]
         by_file = dict(zip(library, platform_firmware, strict=True))
-        copies = self._store.do_copies(self._store.do_read_records(), platform_folder)
+        copies = self._store.do_view(self._store.do_read_records()).copies_of(platform_folder)
         wanted: dict[int | None, dict[str, Any]] = {}
         for placement in placements.values():
             if not fetched_as_required(placement, identity, groups):
@@ -270,7 +270,7 @@ class FirmwareDownloader:
         return list(wanted.values())
 
     def _required_file(
-        self, placement: FirmwarePlacement, library: list[LibraryFirmware], copies: list[StoreCopy]
+        self, placement: FirmwarePlacement, library: list[LibraryFirmware], copies: Sequence[StoreCopy]
     ) -> LibraryFirmware | None:
         if placement.declares_directory:
             if placement.satisfied is True:

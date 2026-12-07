@@ -24,7 +24,6 @@ from domain.firmware_match import MATCHED_CONTENT
 from domain.firmware_places import REFUSED_NOT_INSTALLED, PlaceRefusal, wanted_refusal
 from domain.firmware_rows import (
     LibraryFirmware,
-    OwnedLinks,
     StoreCopy,
     folder_entries,
     folder_place,
@@ -38,10 +37,11 @@ from domain.firmware_rows import (
 from domain.firmware_wants import CHECKED_REJECTED, CHECKED_UNKNOWN, CHECKED_VERIFIED, DECLARED_FILE
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Iterable
 
     from domain.firmware_places import PlaceLook
     from domain.firmware_wants import FirmwareCatalogue, FirmwarePlacement, FolderFile
+    from services.firmware.store import StoreView
     from services.protocols import FirmwareFileStore
 
 
@@ -51,20 +51,20 @@ class RowInputs:
 
     ``library`` is the files RomM lists under this platform's own folder
     (:func:`~domain.firmware_rows.platform_library`) whose names can lie in the
-    store, and ``copies`` this platform's store files. ``held`` maps the store
-    path of each file recorded under another Tender folder than the settings
-    name to that folder. ``looks`` keeps one look per place, so a place two
-    rows name is looked at once.
+    store, and ``copies`` this platform's store files. ``looks`` keeps one
+    look per place, so a place two rows name is looked at once.
     """
 
     catalogue: FirmwareCatalogue
     platform_folder: str
     library: tuple[LibraryFirmware, ...]
-    copies: tuple[StoreCopy, ...]
-    owned: OwnedLinks
+    store: StoreView
     files: FirmwareFileStore
-    held: Mapping[str, str]
     looks: dict[str, PlaceLook] = field(default_factory=dict)
+    copies: tuple[StoreCopy, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.copies = self.store.copies_of(self.platform_folder)
 
     def look(self, place: str) -> PlaceLook:
         if place not in self.looks:
@@ -147,7 +147,7 @@ def _file_row(inputs: RowInputs, placement: FirmwarePlacement, emulator: str | N
         copy=copy,
         platform_folder=inputs.platform_folder,
         source=catalogue.source or "",
-        owned=inputs.owned,
+        owned=inputs.store.owned,
         satisfied=placement.satisfied,
     )
     return entry.with_changes(**facts)
@@ -156,12 +156,18 @@ def _file_row(inputs: RowInputs, placement: FirmwarePlacement, emulator: str | N
 def _refusal(
     inputs: RowInputs, placement: FirmwarePlacement, place: str | None, look: PlaceLook | None, copy: StoreCopy | None
 ) -> PlaceRefusal | None:
-    """Why no link of *copy* goes to *place*: the emulator stated not installed, else the link update's own answer."""
     catalogue = inputs.catalogue
     if placement.emulator in catalogue.not_installed:
         return PlaceRefusal(REFUSED_NOT_INSTALLED)
-    target = copy.path if copy is not None else None
-    return wanted_refusal(place, target, look, catalogue.roots, unreadable=placement.place_unreadable, held=inputs.held)
+    return wanted_refusal(
+        place,
+        look,
+        catalogue.roots,
+        target=copy.path if copy is not None else None,
+        unreadable=placement.place_unreadable,
+        held=inputs.store.held,
+        present=inputs.store.owned.present,
+    )
 
 
 def _folder_rows(
@@ -224,7 +230,7 @@ def _recognised_folder_rows(
             copy=copy,
             platform_folder=inputs.platform_folder,
             source=catalogue.source or "",
-            owned=inputs.owned,
+            owned=inputs.store.owned,
             satisfied=satisfied,
         )
         rows.append(entry.with_changes(**facts))
@@ -261,7 +267,7 @@ def _stated_folder_rows(
     """The rows of every other file in the folder the resolver stated something about, none of *named*."""
     rows: list[BiosFileEntry] = []
     for statement in placement.folder_files:
-        if statement.path in named or (statement.target or "") in inputs.owned.store_targets:
+        if statement.path in named or (statement.target or "") in inputs.store.owned.store_targets:
             continue
         name = os.path.basename(statement.path)
         entry = _in_folder(
@@ -281,7 +287,7 @@ def _stated_folder_rows(
             copy=None,
             platform_folder=inputs.platform_folder,
             source=inputs.catalogue.source or "",
-            owned=inputs.owned,
+            owned=inputs.store.owned,
             satisfied=statement.satisfied,
         )
         rows.append(entry.with_changes(**facts))

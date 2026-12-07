@@ -106,6 +106,18 @@ class StoreRecords:
 
 
 @dataclass(frozen=True)
+class StoreView:
+    """Every store file as the rows and the link update read it, off one :class:`StoreRecords`."""
+
+    copies: tuple[StoreCopy, ...]
+    owned: OwnedLinks
+    held: Mapping[str, str]
+
+    def copies_of(self, platform_folder: str) -> tuple[StoreCopy, ...]:
+        return tuple(copy for copy in self.copies if copy.platform_folder == platform_folder)
+
+
+@dataclass(frozen=True)
 class FetchOutcome:
     """What fetching one file into the store did: whether it was downloaded, and where a file in the way went."""
 
@@ -191,37 +203,33 @@ class FirmwareStore:
         """Where *stored* lies: below its Tender folder, its platform folder and its name in RomM."""
         return _in_platform_folder(stored.folder, stored.platform_folder, stored.file_name)
 
-    def do_copies(self, records: StoreRecords, platform_folder: str) -> list[StoreCopy]:
-        """The store files of the platform RomM keeps in *platform_folder*, each with whether it is on disk."""
-        copies = []
-        for stored in records.stored:
-            if stored.platform_folder != platform_folder:
-                continue
-            path = self._path_or_none(stored)
-            if path is not None:
-                copies.append(
-                    StoreCopy(
-                        file_name=stored.file_name,
-                        md5=stored.md5,
-                        platform_folder=stored.platform_folder,
-                        path=path,
-                        present=self._files.exists(path),
-                    )
-                )
-        return copies
-
-    def do_owned(self, records: StoreRecords) -> OwnedLinks:
-        """What decides whose a link is, over every platform's store files."""
-        targets: dict[str, str] = {}
-        present: set[str] = set()
+    def do_view(self, records: StoreRecords) -> StoreView:
+        """Every store file of *records*, looked at on disk, and the Tender folder each one held back lies under."""
+        held_back = self._held_back(records.stored)
+        copies: list[StoreCopy] = []
         for stored in records.stored:
             path = self._path_or_none(stored)
             if path is None:
                 continue
-            targets[path] = stored.platform_folder
-            if self._files.exists(path):
-                present.add(path)
-        return OwnedLinks(store_targets=targets, present=frozenset(present), records=records.links)
+            copies.append(
+                StoreCopy(
+                    file_name=stored.file_name,
+                    md5=stored.md5,
+                    platform_folder=stored.platform_folder,
+                    path=path,
+                    present=self._files.exists(path),
+                    held_under=None if held_back[stored.folder] is None else stored.folder,
+                )
+            )
+        return StoreView(
+            copies=tuple(copies),
+            owned=OwnedLinks(
+                store_targets={copy.path: copy.platform_folder for copy in copies},
+                present=frozenset(copy.path for copy in copies if copy.present),
+                records=records.links,
+            ),
+            held={copy.path: copy.held_under for copy in copies if copy.held_under is not None},
+        )
 
     def _path_or_none(self, stored: StoredFirmware) -> str | None:
         try:
@@ -349,16 +357,21 @@ class FirmwareStore:
         reading = self._resolver.every_source(system) if system is not None else SourceCatalogues()
         catalogues = reading.read
         records = self.do_read_records()
-        copies = self.do_copies(records, platform_folder)
-        owned = self.do_owned(records)
-        held = self.do_held(records)
+        view = self.do_view(records)
+        copies = view.copies_of(platform_folder)
         wanted: list[WantedLink] = []
         looks: dict[str, PlaceLook] = {}
         for catalogue in catalogues:
             for want, placement in wanted_links(catalogue.linkable(), platform_folder, catalogue.source or "", copies):
                 look = looks.setdefault(want.place, self._files.look(want.place))
                 refusal = wanted_refusal(
-                    want.place, want.target, look, catalogue.roots, unreadable=placement.place_unreadable, held=held
+                    want.place,
+                    look,
+                    catalogue.roots,
+                    target=want.target,
+                    unreadable=placement.place_unreadable,
+                    held=view.held,
+                    present=view.owned.present,
                 )
                 wanted.append(replace(want, refusal=refusal))
         roots = self._resolver.source_roots()
@@ -385,24 +398,15 @@ class FirmwareStore:
             platform_folder,
             wanted,
             looks,
-            store_targets=owned.store_targets,
-            present=owned.present,
+            store_targets=view.owned.store_targets,
+            present=view.owned.present,
             records=records.links,
             blocked=frozenset(blocked),
             judged=judged,
-            wanted_elsewhere=self._kept_for_others(platform_folder, system, records, unwanted),
-            held=frozenset(held),
+            wanted_elsewhere=self._kept_for_others(platform_folder, system, records, copies, unwanted),
+            held=frozenset(view.held),
         )
         return self._carry_out(plan)
-
-    def do_held(self, records: StoreRecords) -> dict[str, str]:
-        """The store path of each file recorded under another Tender folder than the settings name, with that folder."""
-        held_back = self._held_back(records.stored)
-        return {
-            path: stored.folder
-            for stored in records.stored
-            if held_back[stored.folder] is not None and (path := self._path_or_none(stored)) is not None
-        }
 
     def _held_back(self, stored: Iterable[StoredFirmware]) -> dict[str, StoreFileHeldBack | None]:
         not_current = self._not_current_refusal()
@@ -417,6 +421,7 @@ class FirmwareStore:
         platform_folder: str,
         system: SystemArgument | None,
         records: StoreRecords,
+        copies: Sequence[StoreCopy],
         unwanted: Mapping[tuple[str, str], FirmwareLink],
     ) -> frozenset[tuple[str, str]]:
         """Which *unwanted* links, by source and place, another platform still wants — or might.
@@ -443,7 +448,7 @@ class FirmwareStore:
         systems = self._other_systems(platform_folder, system, records)
         if systems is None:
             return frozenset(unwanted)
-        copies = {copy.file_name: copy for copy in self.do_copies(records, platform_folder)}
+        by_name = {copy.file_name: copy for copy in copies}
         kept: set[tuple[str, str]] = set()
         for other_system in systems:
             reading = self._resolver.every_source(other_system)
@@ -453,7 +458,7 @@ class FirmwareStore:
                 kept.update(
                     (source, place)
                     for (source, place), link in unwanted.items()
-                    if source == catalogue.source and wants_place(placements, place, copies.get(link.file_name))
+                    if source == catalogue.source and wants_place(placements, place, by_name.get(link.file_name))
                 )
             if len(kept) == len(unwanted):
                 break
