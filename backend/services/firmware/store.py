@@ -57,7 +57,7 @@ if TYPE_CHECKING:
         PlatformSystems,
         PrepareTenderFolderFn,
         RommFirmwareApi,
-        TenderFolderRecordsRefusalProvider,
+        TenderFolderNotCurrentRefusalProvider,
         UnitOfWorkFactory,
     )
 
@@ -90,7 +90,7 @@ class FirmwareStoreConfig:
     platform_firmware_resolver: FirmwarePlatformResolver
     platform_systems: PlatformSystems
     prepare_folder: PrepareTenderFolderFn
-    not_current_refusal: TenderFolderRecordsRefusalProvider
+    not_current_refusal: TenderFolderNotCurrentRefusalProvider
     uow_factory: UnitOfWorkFactory
     clock: Clock
     data_dir: str

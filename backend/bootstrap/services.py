@@ -96,7 +96,7 @@ if TYPE_CHECKING:
         RendererAboveCeilingFn,
         SaveDirectoriesRecorderFn,
         SiblingSupersedeFn,
-        TenderFolderRecordsRefusalFn,
+        TenderFolderNotCurrentRefusalFn,
     )
     from services.saves import SaveService
 
@@ -294,7 +294,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # whether the settings name another folder than its own — so the store is
     # built first and reaches the folder service through these bindings.
     prepare_folder_binding: LateBinding[str] = LateBinding("prepare_folder")
-    not_current_binding: LateBinding[TenderFolderRecordsRefusalFn] = LateBinding("not_current_refusal")
+    not_current_binding: LateBinding[TenderFolderNotCurrentRefusalFn] = LateBinding("not_current_refusal")
     firmware_store = FirmwareStore(
         config=FirmwareStoreConfig(
             romm_api=cfg.adapters.romm_api,

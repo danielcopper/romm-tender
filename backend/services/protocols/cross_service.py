@@ -978,18 +978,24 @@ class TenderFolderRecordsRefusalFn(Protocol):
     def __call__(self, folder: str) -> Refused | None: ...
 
 
-class TenderFolderRecordsRefusalProvider(Protocol):
-    """Deferred read of a :class:`TenderFolderRecordsRefusalFn`, consumed by the firmware store.
+class TenderFolderNotCurrentRefusalFn(Protocol):
+    """Why a change to what is recorded under one Tender folder waits because the settings name another, or ``None``.
 
-    The store is handed the folder's answer for a record under another folder
-    than the settings name (``TenderFolderService.not_current_refusal``).
+    Resolves both folders' paths, so it is called from a worker thread.
+    """
+
+    def __call__(self, folder: str) -> Refused | None: ...
+
+
+class TenderFolderNotCurrentRefusalProvider(Protocol):
+    """Deferred read of a :class:`TenderFolderNotCurrentRefusalFn`, consumed by the firmware store.
 
     Tender's folder asks the firmware store what is recorded under it, so the
     store is built first; the composition root binds this once the folder
     service exists.
     """
 
-    def __call__(self) -> TenderFolderRecordsRefusalFn: ...
+    def __call__(self) -> TenderFolderNotCurrentRefusalFn: ...
 
 
 class InstallBoundReader(Protocol):
