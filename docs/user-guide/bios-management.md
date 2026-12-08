@@ -556,11 +556,12 @@ file Saturn's Kronos and YabaSanshiro both want lies once in the store with a li
 
 Once confirmed, Tender removes the files and reports the result. Where a file cannot be removed, the line under the
 section says so and the list re-reads itself: the rows that still offer **Delete** are the files that stayed, but for a
-file kept under another Tender folder (see below), which the line names instead. A link under RetroDECK's folder while
-RetroDECK's settings cannot be read stays where it is, and the line under the section says so, once per folder: _Left a
-link in /home/deck/retrodeck/bios: RetroDECK's settings could not be read. Tender removes it once they can be read._
-Tender removes it the next time it brings its links up to date with the settings read. Games that need the files you
-deleted won't launch until you download them again with **Download all** or **Download required for _emulator_**.
+file kept under another Tender folder (see below), which the line names instead, or counts where it left more than one.
+A link under RetroDECK's folder while RetroDECK's settings cannot be read stays where it is, and the line under the
+section says so, once per folder: _Left a link in /home/deck/retrodeck/bios: RetroDECK's settings could not be read.
+Tender removes it once they can be read._ Tender removes it the next time it brings its links up to date with the
+settings read. Games that need the files you deleted won't launch until you download them again with **Download all** or
+**Download required for _emulator_**.
 
 A file an older version of Tender downloaded straight into RetroDECK's BIOS folder is removed only inside the BIOS
 folder RetroDECK names now, and Tender says why where it leaves one:

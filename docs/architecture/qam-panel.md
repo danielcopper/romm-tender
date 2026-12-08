@@ -2010,13 +2010,13 @@ it, for the focused platform:
   any ("Deleted 1 file(s). Left …"), and the rows are re-read as after a success, because it may have removed files or
   dropped records before the file it stopped on. The platform-wide one names no file that failed; the rows still
   offering Delete after the re-read are the files that stayed, but for a store file held back for its folder, which
-  offers none and which the line names. An open game page is told of a BIOS change (`romm_data_changed`, `bios`) only
-  when a run moved a file — a download that fetched one, a delete that removed one — because each page that matches pays
-  a live BIOS read for it. The event carries the platform's slug and its `fs_slug`, and every open game page whose
-  platform has that slug reads its answer again, because platforms that share a slug share their emulators' places
-  ([#2452](https://github.com/danielcopper/romm-tender/issues/2452) D16). The spinner is keyed on the run's platform as
-  well as the button's identity, so walking to another platform mid-download shows disabled buttons and the "Working on
-  _X_" line rather than a spinner that belongs elsewhere.
+  offers none and which the line names, or counts where it held back several. An open game page is told of a BIOS change
+  (`romm_data_changed`, `bios`) only when a run moved a file — a download that fetched one, a delete that removed one —
+  because each page that matches pays a live BIOS read for it. The event carries the platform's slug and its `fs_slug`,
+  and every open game page whose platform has that slug reads its answer again, because platforms that share a slug
+  share their emulators' places ([#2452](https://github.com/danielcopper/romm-tender/issues/2452) D16). The spinner is
+  keyed on the run's platform as well as the button's identity, so walking to another platform mid-download shows
+  disabled buttons and the "Working on _X_" line rather than a spinner that belongs elsewhere.
 
   **The per-row Delete is authorised by Tender's own records and nothing else** — the row carries `deletable_count` and
   the `delete_name` the delete is asked by, which the backend derives from the same records the platform count comes
