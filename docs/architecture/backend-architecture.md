@@ -3524,9 +3524,9 @@ download actually wrote, where a status row's `local_path` is recomputed from to
 before an emu-atlas bump moved it, the recomputed path names whatever now occupies the new destination. An older
 download whose file is already gone is pruned without counting as a deletion or an error, and without a word.
 `get_platform_firmware_status` ships `deletable_count` — every store file of the platform Tender has a record of that is
-on disk, whichever row it fills or none, and the older downloads still on disk, distinct paths — so the button's number
-is the same set the delete acts on; `local_count` is the library's progress ratio and is wrong for it in both
-directions.
+on disk and not held back for its folder (`StoreCopy.deletable`), whichever row it fills or none, and the older
+downloads still on disk, distinct paths — so the button's number is the same set the delete acts on; `local_count` is
+the library's progress ratio and is wrong for it in both directions.
 
 **A delete is never refused because a place cannot be reached** (#2191 D20). A link under a root the resolver only
 assumed, or under none it could judge, stays where it is and keeps its record, and the link update removes it once the
@@ -3538,11 +3538,14 @@ answer names each under `kept` with its kind, place, folder and source — an ol
 `why` (`settings_unreadable`, `not_installed`, `no_bios_folder`, `outside_bios_folder`) — and the status line words each
 (D27, D29). A store file stays for Tender's folder rather than for a place: one held back for its folder
 (`FirmwareStore.do_remove` asks `not_current_refusal` for each record's folder) stays with its links and its record
-while the rest goes ([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D2). A row's Delete that reaches
-nothing else raises that refusal (`folder_unreachable`, with its folder and state), as uninstalling a game under such a
-folder does; any other delete answers `delete_incomplete` with the first such refusal's sentence (`held_back_sentence`)
-— "Left `<file name>` where it is: …" where one file was held back, "Left `<N>` file(s) where they are: …" where several
-were. While the folder the settings name cannot be reached, the folder rule refuses either Delete whole.
+while the rest goes ([#2736](https://github.com/danielcopper/romm-tender/issues/2736) D2), and Tender offers no delete
+of it: no row names it as its `delete_name` and `deletable_count` leaves it out, whether its drive is there or not. A
+row's Delete that reaches it anyway and nothing else raises that refusal (`folder_unreachable`, with its folder and
+state), as uninstalling a game under such a folder does; any other delete answers `delete_incomplete` with how many
+files it removed, where it removed any ("Deleted `<N>` file(s)"), and the first such refusal's sentence
+(`held_back_sentence`) — "Left `<file name>` where it is: …" where one file was held back, "Left `<N>` file(s) where
+they are: …" where several were. A `delete_incomplete` of a row's Delete whose removal failed names what it removed the
+same way. While the folder the settings name cannot be reached, the folder rule refuses either Delete whole.
 
 **Two buttons reach that one loop**, and they differ only in which names they select: the platform-wide
 `Delete downloads (N)` (every record, #2190 D24) and a row's Delete (`delete_bios_file`, the records naming the row's

@@ -118,15 +118,16 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   `on_server` describes what the library holds _now_, not who wrote the file: authorise on it and a file dropped from
   RomM after we downloaded it is stranded on disk. The count the UI offers is bound to the same set: `deletable_count`
   on the `get_platform_firmware_status` payload counts every file of this platform's store that Tender has a record of
-  and that is on disk — a copy only another emulator uses and a second copy of the same bytes included — and the older
-  downloads still on disk, one a Delete could not reach included (#2191 D29;
+  and that is on disk — a copy only another emulator uses and a second copy of the same bytes included, one held back
+  for its Tender folder not, whether its drive is there or not (`StoreCopy.deletable`) — and the older downloads still
+  on disk, one a Delete could not reach included (#2191 D29;
   `tests/services/test_firmware.py::TestGetFirmwareStatusDeletableCount`); each row carries the name its Delete is
-  addressed by (`delete_name`) — its store file, the older download of the library file that fills it, or the older
-  download lying at its own place — and `delete_name` and `deletable_count` alone gate a row's Delete offer. **Both
-  buttons reach one removal** (`PlatformBiosDeleter._delete_io` over `FirmwareStore.do_remove`, under a name selection
-  per button): a second copy of that loop is the shape this rule is about, because the copies would drift silently.
-  **Nothing mechanical stands behind any of this.** A delete path looping a status list on `downloaded` alone would go
-  green — which is exactly the shape the older one had when it destroyed that file
+  addressed by (`delete_name`) — its store file where the count takes it, the older download of the library file that
+  fills it, or the older download lying at its own place — and `delete_name` and `deletable_count` alone gate a row's
+  Delete offer. **Both buttons reach one removal** (`PlatformBiosDeleter._delete_io` over `FirmwareStore.do_remove`,
+  under a name selection per button): a second copy of that loop is the shape this rule is about, because the copies
+  would drift silently. **Nothing mechanical stands behind any of this.** A delete path looping a status list on
+  `downloaded` alone would go green — which is exactly the shape the older one had when it destroyed that file
 - **A BIOS link goes only to a place the resolver states, for an emulator its source does not state not installed on
   every entry it lists it under (`FirmwareCatalogue.linkable`), in every enabled source, a sealed catalogue's places
   included while its rows stay withheld** — test + prompt-only

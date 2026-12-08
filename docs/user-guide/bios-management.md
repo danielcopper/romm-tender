@@ -555,12 +555,12 @@ file Saturn's Kronos and YabaSanshiro both want lies once in the store with a li
 3. Confirm the action in the dialog that appears — every one of them asks first
 
 Once confirmed, Tender removes the files and reports the result. Where a file cannot be removed, the line under the
-section says so and the list re-reads itself: the rows that still offer **Delete** are the files that stayed. A link
-under RetroDECK's folder while RetroDECK's settings cannot be read stays where it is, and the line under the section
-says so, once per folder: _Left a link in /home/deck/retrodeck/bios: RetroDECK's settings could not be read. Tender
-removes it once they can be read._ Tender removes it the next time it brings its links up to date with the settings
-read. Games that need the files you deleted won't launch until you download them again with **Download all** or
-**Download required for _emulator_**.
+section says so and the list re-reads itself: the rows that still offer **Delete** are the files that stayed, but for a
+file kept under another Tender folder (see below), which the line names instead. A link under RetroDECK's folder while
+RetroDECK's settings cannot be read stays where it is, and the line under the section says so, once per folder: _Left a
+link in /home/deck/retrodeck/bios: RetroDECK's settings could not be read. Tender removes it once they can be read._
+Tender removes it the next time it brings its links up to date with the settings read. Games that need the files you
+deleted won't launch until you download them again with **Download all** or **Download required for _emulator_**.
 
 A file an older version of Tender downloaded straight into RetroDECK's BIOS folder is removed only inside the BIOS
 folder RetroDECK names now, and Tender says why where it leaves one:
@@ -580,13 +580,16 @@ A file Tender keeps in its firmware store under another Tender folder than the o
 after your settings were reset, for instance — stays where it is with its links, Tender places no new link to it, and a
 row whose place has no working link to it says why, also while the drive that folder lies on is not connected: _Tender's
 copy is recorded under /run/media/deck/SD/Tender, which the settings do not name as Tender's folder, so Tender links
-nothing here._ Its row's **Delete** is refused with the reason: _Tender's files are recorded under
-/run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's folder._ **Delete downloads** removes the
-rest and names what it left: _Left sega_101.bin where it is: Tender's files are recorded under …_, or _Left 2 file(s)
-where they are: …_ where it left more than one. Its row offers no **Download** and no **Replace…**, so it is not fetched
-a second time into the other folder; **Download required** leaves it out, and **Download all** passes over it, names it
-with the reason, and fetches and links the rest.
-[When the folder cannot be reached](where-your-data-lives.md#when-the-folder-cannot-be-reached) has the ways out.
+nothing here._ Tender offers no way to delete it, whether that drive is connected or not: its row has no **Delete**, and
+**Delete downloads** does not count it. Where an older version of Tender also downloaded a file of the same name
+straight into RetroDECK's BIOS folder, the row's **Delete** is for that file alone, and its line says what it removed
+and what it left: _Deleted 1 file(s). Left sega_101.bin where it is: Tender's files are recorded under
+/run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's folder._ **Delete downloads** says it the
+same way: _Deleted 3 file(s). Left sega_101.bin where it is: …_, or _Left 2 file(s) where they are: …_ where it left
+more than one. Its row offers no **Download** and no **Replace…**, so it is not fetched a second time into the other
+folder; **Download required** leaves it out, and **Download all** passes over it, names it with the reason, and fetches
+and links the rest. [When the folder cannot be reached](where-your-data-lives.md#when-the-folder-cannot-be-reached) has
+the ways out.
 
 **It only ever deletes its own downloads and links.** A file is removed when Tender has a record of downloading it, a
 link when it points at a file of Tender's firmware store that Tender has a record of, and for no other reason.
