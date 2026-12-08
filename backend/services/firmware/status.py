@@ -345,38 +345,16 @@ class FirmwareStatusReader:
         with self._uow_factory() as uow:
             return uow.roms.get_bound_platform_folders()
 
-    def _store_files(self, platform_folder: str) -> list[str]:
-        """Every recorded file of *platform_folder*'s store a delete takes, by its name in RomM. Blocking.
-
-        A file in the store folder without a record is not Tender's to count,
-        and one held back for its Tender folder is not Tender's to delete.
-        All the others, whichever row they fill or none: a copy only another
-        emulator uses, and a second copy of the same bytes, are Tender's to
-        delete as much as the one a row shows.
-        """
+    def _deletable_store_files(self, platform_folder: str) -> list[str]:
+        """Blocking."""
         copies = self._store.do_view(self._store.do_read_records()).copies_of(platform_folder)
         return sorted(copy.file_name for copy in copies if copy.deletable)
 
-    def _stamp_deletable(self, plat: dict[str, Any], records: list[BiosFile]) -> None:
-        """Stamp what a delete would take — per row, and for the platform.
-
-        Two kinds of Tender's own files are deletable, and only those: a file
-        of this platform's store a delete takes (:meth:`_store_files`), and a
-        file Tender downloaded into an emulator source's folder before the
-        store existed, which its download record names at the path it was
-        written to. A row's Delete takes such a store file that fills it, the
-        older download of the library file that does, or the older download
-        lying at the row's own place, by the name each carries, which is the
-        file's name in RomM — ``delete_name``. The platform count is the distinct paths of both kinds
-        still on disk. Nothing here is ``downloaded``: that is the resolver's
-        presence at the row's place, equally true of a file the user placed.
-        *records* are the download records the platform's page offers
-        (:func:`~services.firmware.older_records.platform_records`).
-        """
+    def _stamp_deletable(self, plat: dict[str, Any], records: list[BiosFile], deletable_store_files: list[str]) -> None:
         present = [record for record in records if self._firmware_file_store.exists(record.file_path)]
         older = {record.file_name for record in present}
         at_place = {record.file_path: record.file_name for record in present}
-        stored = set(plat.get("store_files", ()))
+        stored = set(deletable_store_files)
         plat["deletable_count"] = len({record.file_path for record in present}) + len(stored)
         tab_rows = [row for tab in plat.get("emulator_tabs", []) for row in tab.get("rows", [])]
         for f in [*plat["files"], *tab_rows]:
@@ -440,7 +418,7 @@ class FirmwareStatusReader:
             (_overview_payload(entry) for entry in files),
             key=lambda f: (f.get("declared_path") or f.get("file_name", "")).lower(),
         )
-        plat["store_files"] = await self._loop.run_in_executor(None, self._store_files, folder)
+        deletable_store_files = await self._loop.run_in_executor(None, self._deletable_store_files, folder)
         plat["store_only"] = _store_only(platform, catalogue, identity)
         plat["backup_root"] = self._store.backup_root()
         plat["has_games"] = folder in synced_folders
@@ -448,7 +426,7 @@ class FirmwareStatusReader:
         plat["emulator_tabs"] = emulator_tabs(
             catalogue, identity, plat["active_core_label"], options["options"], others
         )
-        self._stamp_deletable(plat, records)
+        self._stamp_deletable(plat, records, deletable_store_files)
         answer = emulator_answer(catalogue, identity, judge_groups(catalogue.groups_for(identity)))
         self._set_platform_bios_aggregates(plat, keys.slug, tuple(files), answer)
 
@@ -635,11 +613,11 @@ class FirmwareStatusReader:
         payload["server_offline"] = server_offline
         # After the listing, as for the platform entry: a fresh read moves older
         # records to their platform, and the count must see them where they now are.
-        payload["store_files"] = await self._loop.run_in_executor(None, self._store_files, platform_folder)
+        deletable_store_files = await self._loop.run_in_executor(None, self._deletable_store_files, platform_folder)
         records = await self._loop.run_in_executor(
             None, platform_records, self._uow_factory, self._refiling, self._log_debug, platform_folder, platform_slug
         )
-        self._stamp_deletable(payload, records)
+        self._stamp_deletable(payload, records, deletable_store_files)
         return payload
 
 
