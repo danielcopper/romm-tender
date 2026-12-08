@@ -346,27 +346,28 @@ class FirmwareStatusReader:
             return uow.roms.get_bound_platform_folders()
 
     def _store_files(self, platform_folder: str) -> list[str]:
-        """Every recorded file of *platform_folder*'s store that is on disk, by its name in RomM. Blocking.
+        """Every recorded file of *platform_folder*'s store a delete takes, by its name in RomM. Blocking.
 
-        A file in the store folder without a record is not Tender's to count.
-        All the recorded ones, whichever row they fill or none: a copy only
-        another emulator uses, and a second copy of the same bytes, are
-        Tender's to delete as much as the one a row shows.
+        A file in the store folder without a record is not Tender's to count,
+        and one held back for its Tender folder is not Tender's to delete.
+        All the others, whichever row they fill or none: a copy only another
+        emulator uses, and a second copy of the same bytes, are Tender's to
+        delete as much as the one a row shows.
         """
         copies = self._store.do_view(self._store.do_read_records()).copies_of(platform_folder)
-        return sorted(copy.file_name for copy in copies if copy.present)
+        return sorted(copy.file_name for copy in copies if copy.deletable)
 
     def _stamp_deletable(self, plat: dict[str, Any], records: list[BiosFile]) -> None:
         """Stamp what a delete would take — per row, and for the platform.
 
         Two kinds of Tender's own files are deletable, and only those: a file
-        of this platform's store Tender has a record of, and a file Tender
-        downloaded into an emulator source's folder before the store existed,
-        which its download record names at the path it was written to. A row's
-        Delete takes the store file that fills it, the older download of the
-        library file that does, or the older download lying at the row's own
-        place, by the name each carries, which is the file's name in RomM —
-        ``delete_name``. The platform count is the distinct paths of both kinds
+        of this platform's store a delete takes (:meth:`_store_files`), and a
+        file Tender downloaded into an emulator source's folder before the
+        store existed, which its download record names at the path it was
+        written to. A row's Delete takes such a store file that fills it, the
+        older download of the library file that does, or the older download
+        lying at the row's own place, by the name each carries, which is the
+        file's name in RomM — ``delete_name``. The platform count is the distinct paths of both kinds
         still on disk. Nothing here is ``downloaded``: that is the resolver's
         presence at the row's place, equally true of a file the user placed.
         *records* are the download records the platform's page offers
@@ -380,8 +381,9 @@ class FirmwareStatusReader:
         tab_rows = [row for tab in plat.get("emulator_tabs", []) for row in tab.get("rows", [])]
         for f in [*plat["files"], *tab_rows]:
             library = f.get("library") or {}
+            store_file = f.get("store_file")
             name = (
-                f.get("store_file")
+                (store_file if store_file in stored else None)
                 or (library.get("file_name") if library.get("file_name") in older else None)
                 or at_place.get(f.get("local_path") or "")
             )

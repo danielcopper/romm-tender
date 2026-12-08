@@ -1622,6 +1622,37 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert extra.exists()
         assert machine.store_path("saturn", "sega_101.bin").exists()
 
+    @staticmethod
+    def _rows(entry: dict[str, Any]) -> list[dict[str, Any]]:
+        return [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
+
+    @pytest.mark.parametrize("drive", ["there", "gone"])
+    async def test_no_row_offers_its_delete_and_the_platforms_delete_does_not_count_it(self, machine, drive):
+        await self._recorded_elsewhere(machine)
+        machine.romm.add(2, "saturn", "kronos_extra.bin", b"kronos only")
+        await machine.service.download_platform_firmware_file("saturn", "saturn", "kronos_extra.bin")
+        if drive == "gone":
+            machine.tender.rename(machine.tender.parent / "unmounted")
+
+        entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
+
+        held = [row for row in self._rows(entry) if row["store_file"] == "sega_101.bin"]
+        assert {row["declared_by"] for row in held} == {_YABA, _KRONOS}
+        assert {(row["delete_name"], row["deletable_count"]) for row in held} == {(None, 0)}
+        (extra,) = [row for row in entry["files"] if row["file_name"] == "kronos_extra.bin"]
+        assert (extra["delete_name"], extra["deletable_count"]) == ("kronos_extra.bin", 1)
+        assert entry["deletable_count"] == 1
+
+    async def test_a_row_beside_an_older_download_of_it_offers_the_delete_of_that_download_alone(self, machine):
+        await self._recorded_elsewhere(machine)
+        self._older_download(machine, machine.bios / "sega_101.bin")
+
+        entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
+
+        held = [row for row in self._rows(entry) if row["store_file"] == "sega_101.bin"]
+        assert {(row["delete_name"], row["deletable_count"]) for row in held} == {("sega_101.bin", 1)}
+        assert entry["deletable_count"] == 1
+
     async def test_a_download_of_the_file_is_refused_with_the_reason_and_writes_nothing(self, machine):
         elsewhere = await self._recorded_elsewhere(machine)
         prepared = machine.folder.prepared

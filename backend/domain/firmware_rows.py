@@ -68,6 +68,11 @@ class StoreCopy(FirmwareFile):
         """A held-back copy stands whether its folder's drive is there or not."""
         return self.present or self.held_under is not None
 
+    @property
+    def deletable(self) -> bool:
+        """A held-back copy is offered no delete, whether its folder's drive is there or not."""
+        return self.present and self.held_under is None
+
 
 @dataclass(frozen=True, slots=True)
 class OwnedLinks:
