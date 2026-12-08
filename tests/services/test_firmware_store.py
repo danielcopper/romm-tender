@@ -263,6 +263,10 @@ def _saturn(machine: _Machine) -> None:
         )
 
 
+def _rows(entry: dict[str, Any]) -> list[dict[str, Any]]:
+    return [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
+
+
 class TestADownloadLandsInTheStore:
     async def test_a_file_lands_once_in_its_platforms_store_folder_and_is_linked_at_every_emulators_place(
         self, machine
@@ -841,7 +845,7 @@ class TestOnlyAnInstalledEmulatorIsLinkedFor:
 
         entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
 
-        rows = [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
+        rows = _rows(entry)
         refusals = {row["declared_by"]: row["place_refusal"] for row in rows}
         assert refusals[_KRONOS] == {"reason": "not_installed", "folder": None, "source": "retrodeck"}
         assert refusals[_YABA] is None
@@ -1615,16 +1619,12 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert result == FirmwareDeletionIncomplete(
             reason="delete_incomplete",
             message=(
-                f"Deleted 0 file(s), 1 error(s). Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}"
+                f"Could not delete 1 file(s). Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}"
             ),
             deleted_count=0,
         )
         assert extra.exists()
         assert machine.store_path("saturn", "sega_101.bin").exists()
-
-    @staticmethod
-    def _rows(entry: dict[str, Any]) -> list[dict[str, Any]]:
-        return [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
 
     @pytest.mark.parametrize("drive", ["there", "gone"])
     async def test_no_row_offers_its_delete_and_the_platforms_delete_does_not_count_it(self, machine, drive):
@@ -1636,7 +1636,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
 
         entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
 
-        held = [row for row in self._rows(entry) if row["store_file"] == "sega_101.bin"]
+        held = [row for row in _rows(entry) if row["store_file"] == "sega_101.bin"]
         assert {row["declared_by"] for row in held} == {_YABA, _KRONOS}
         assert {(row["delete_name"], row["deletable_count"]) for row in held} == {(None, 0)}
         (extra,) = [row for row in entry["files"] if row["file_name"] == "kronos_extra.bin"]
@@ -1649,7 +1649,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
 
         entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
 
-        held = [row for row in self._rows(entry) if row["store_file"] == "sega_101.bin"]
+        held = [row for row in _rows(entry) if row["store_file"] == "sega_101.bin"]
         assert {(row["delete_name"], row["deletable_count"]) for row in held} == {("sega_101.bin", 1)}
         assert entry["deletable_count"] == 1
 
@@ -1749,7 +1749,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         await machine.service.update_bios_links("saturn", "saturn")
         entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
 
-        rows = [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
+        rows = _rows(entry)
         by_emulator = {row["declared_by"]: row for row in rows}
         assert by_emulator[_KRONOS]["place_refusal"] == {
             "reason": "folder_not_current",
@@ -1769,7 +1769,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
 
         entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
 
-        rows = [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
+        rows = _rows(entry)
         by_emulator = {row["declared_by"]: row for row in rows}
         for emulator in (_YABA, _KRONOS):
             # The store copy on the row is what keeps the panel from offering its Download (`isFetchable`).
