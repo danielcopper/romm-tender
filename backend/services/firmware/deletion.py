@@ -28,10 +28,9 @@ kept (``settings_unreadable``, ``not_installed``, ``no_bios_folder`` or
 ``outside_bios_folder``).
 
 A store file recorded under another Tender folder than the settings name
-stays with its links and its record while the rest goes, and no Delete is
-offered for it: a row's Delete that reaches nothing else is refused with the
-reason, and any other Delete answers incomplete with it, saying how many files
-it removed beside it. While the folder the settings name cannot be reached, the
+stays with its links and its record while the rest goes: a row's Delete that
+reaches nothing else is refused with the reason, and any other Delete answers
+incomplete with it. While the folder the settings name cannot be reached, the
 folder rule refuses the Delete whole.
 """
 
@@ -200,25 +199,13 @@ class PlatformBiosDeleter:
     async def delete_bios_file(
         self, platform_slug, platform_folder, file_name
     ) -> dict[str, Any] | FirmwareDeletionIncomplete:
-        """Delete one BIOS file of Tender's — the store file, or an older download — by its name in RomM.
-
-        A name Tender holds nothing under removes nothing and says so; a caller
-        cannot widen this into a presence-based delete by passing another name.
-
-        Raises the refusal that held the store file back where that file is
-        all the name reached: nothing else was removed, kept or failed.
-        """
         outcome = await self._loop.run_in_executor(
             None, self._delete_io, platform_slug, platform_folder, frozenset({file_name})
         )
         self._listing.invalidate()
         if outcome.held_back and not (outcome.deleted or outcome.kept or outcome.errors):
             raise outcome.held_back[0][1]
-        incomplete = _incomplete(
-            outcome,
-            _deleted(outcome.deleted),
-            f"Could not delete {outcome.errors[0]}" if outcome.errors else None,
-        )
+        incomplete = _incomplete(outcome, f"Could not delete {outcome.errors[0]}" if outcome.errors else None)
         if incomplete is not None:
             return incomplete
         if outcome.deleted:
@@ -230,15 +217,9 @@ class PlatformBiosDeleter:
         return {"success": True, "deleted_count": outcome.deleted, "message": message, "kept": outcome.kept}
 
     async def delete_platform_bios(self, platform_slug, platform_folder) -> dict[str, Any] | FirmwareDeletionIncomplete:
-        """Delete every BIOS file of Tender's for a platform, and every link of Tender's to them."""
         outcome = await self._loop.run_in_executor(None, self._delete_io, platform_slug, platform_folder, None)
         self._listing.invalidate()
-        incomplete = _incomplete(
-            outcome,
-            f"Deleted {outcome.deleted} file(s), {len(outcome.errors)} error(s)"
-            if outcome.errors
-            else _deleted(outcome.deleted),
-        )
+        incomplete = _incomplete(outcome, f"Could not delete {len(outcome.errors)} file(s)" if outcome.errors else None)
         if incomplete is not None:
             return incomplete
         deleted = outcome.deleted
@@ -246,14 +227,11 @@ class PlatformBiosDeleter:
         return {"success": True, "deleted_count": deleted, "message": message, "kept": outcome.kept}
 
 
-def _deleted(count: int) -> str | None:
-    return f"Deleted {count} file(s)" if count else None
-
-
-def _incomplete(outcome: RemovalOutcome, *said: str | None) -> FirmwareDeletionIncomplete | None:
+def _incomplete(outcome: RemovalOutcome, failed: str | None) -> FirmwareDeletionIncomplete | None:
     if not (outcome.errors or outcome.held_back):
         return None
-    lines = [line for line in (*said, held_back_sentence(outcome.held_back)) if line is not None]
+    deleted = f"Deleted {outcome.deleted} file(s)" if outcome.deleted else None
+    lines = [line for line in (deleted, failed, held_back_sentence(outcome.held_back)) if line is not None]
     return FirmwareDeletionIncomplete(
         reason="delete_incomplete", message=". ".join(lines), deleted_count=outcome.deleted
     )

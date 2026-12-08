@@ -1497,7 +1497,7 @@ class TestTheFirmwareAnswersOnTheWire:
         assert message["result"] == {
             "success": False,
             "reason": "delete_incomplete",
-            "message": "Deleted 1 file(s), 1 error(s)",
+            "message": "Deleted 1 file(s). Could not delete 1 file(s)",
             "deleted_count": 1,
         }
         assert list(store.files) == ["/retrodeck/bios/dc_flash.bin"]
