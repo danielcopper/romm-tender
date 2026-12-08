@@ -545,7 +545,7 @@ placed yourself stay._ It is always there and greys out when there is nothing to
 
 Each row also carries its own **Delete** where Tender downloaded that row's file for this platform, whichever emulator
 is chosen; each file of a folder the emulator reads (PS2's `pcsx2/bios`) has its own. Its confirmation reads _Delete
-saturn_bios.bin?_ — _Tender removes it from its firmware store and every link to it. Files you placed yourself stay._ A
+saturn_bios.bin?_ — _Tender removes its own copy of this file and every link to it. Files you placed yourself stay._ A
 file Saturn's Kronos and YabaSanshiro both want lies once in the store with a link at each emulator's place, and one
 **Delete** removes the file and both links.
 

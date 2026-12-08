@@ -1775,7 +1775,7 @@ it, for the focused platform:
   right by its checksum), behind a confirmation that names the exact path and the backup folder (`backup_root`);
   **Delete** where the row names a file of Tender's (`delete_name` — its store file unless that is held back for its
   Tender folder, an older download of the library file that fills it, or an older download lying at the row's own
-  place), behind "Delete `<file name>`?" / "Tender removes it from its firmware store and every link to it. Files you
+  place), behind "Delete `<file name>`?" / "Tender removes its own copy of this file and every link to it. Files you
   placed yourself stay." A folder the emulator lists is not one row but one per file in it (#2191 D26): each library
   file the resolver recognises for the folder, with its download, link and Delete, and each other file lying in it that
   the resolver makes a statement about, with its verdict and no button; a file it passes over because a valid image lies
