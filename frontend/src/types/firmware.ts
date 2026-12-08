@@ -230,10 +230,6 @@ interface FirmwareVerdict {
   /** The folder declaration this row is one file in — LRPS2's `pcsx2/bios` —
    *  `null` for every other row. */
   in_folder?: string | null;
-  /** The name a Delete on this row is addressed by: the store file unless it
-   *  is held back for its Tender folder, an older download of the library file
-   *  that fills the row, or an older download lying at the row's own place.
-   *  `null` offers no Delete. */
   delete_name?: string | null;
 }
 
@@ -374,8 +370,7 @@ interface FirmwareFile extends FirmwareVerdict {
   on_server: boolean;
   supplied_by?: string | null;
   /** Whether a Delete on THIS row removes a file of Tender's: 1 where the row
-   *  names one (`delete_name`), 0 otherwise. Having placed a file is the whole
-   *  authority to remove it.
+   *  names one (`delete_name`), 0 otherwise.
    *
    *  **Never substitute `downloaded` for this.** That is whether a file is at
    *  the row's place, equally true of firmware the emulator shipped with
@@ -779,12 +774,8 @@ export interface FirmwarePlatformExt extends EmulatorAnswer {
   ratio_local_count?: number;
   known_count?: number;
   unknown_count?: number;
-  /** How many files the platform-wide delete would act on: every file of this
-   *  platform's store Tender has a record of and that is on disk, whichever
-   *  row it fills or none, but for one held back for its Tender folder, and
-   *  the older downloads still on disk. Deliberately not `local_count` — that
-   *  is the library's progress ratio, which counts files nothing here put on
-   *  disk. */
+  /** Deliberately not `local_count` — that is the library's progress ratio,
+   *  which counts files nothing here put on disk. */
   deletable_count?: number;
   /** See {@link StoreOnly}; absent or `null` where a download is linked. */
   store_only?: StoreOnly | null;
