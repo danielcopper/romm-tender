@@ -1250,6 +1250,39 @@ class TestDeleting:
         assert not older.exists()
         assert list(machine.uow.bios_files.iter_all()) == []
 
+    async def test_a_rows_delete_whose_older_download_fails_to_go_says_what_it_removed(self, machine, monkeypatch):
+        _saturn(machine)
+        machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
+        await machine.service.download_all_firmware("saturn", "saturn")
+        older = machine.bios / "sega_101.bin"
+        older.write_bytes(_SATURN)
+        machine.uow.bios_files.save(
+            BiosFile.mark_downloaded(
+                platform_folder="saturn",
+                file_name="sega_101.bin",
+                file_path=str(older),
+                downloaded_at="2026-01-01T00:00:00",
+            )
+        )
+        remove_file = machine.store._files.remove_file
+
+        def refuse_the_older(path: str) -> None:
+            if path == str(older):
+                raise PermissionError(13, "Permission denied")
+            remove_file(path)
+
+        monkeypatch.setattr(machine.store._files, "remove_file", refuse_the_older)
+
+        result = await machine.service.delete_bios_file("saturn", "saturn", "sega_101.bin")
+
+        assert result == FirmwareDeletionIncomplete(
+            reason="delete_incomplete",
+            message="Deleted 1 file(s). Could not delete sega_101.bin: [Errno 13] Permission denied",
+            deleted_count=1,
+        )
+        assert not machine.store_path("saturn", "sega_101.bin").exists()
+        assert older.exists()
+
 
 class TestAFolderTheEmulatorLists:
     async def test_every_recognised_ps2_bios_is_linked_into_the_folder_under_its_name_and_has_a_row(self, machine):
@@ -1484,31 +1517,25 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
 
         assert result == FirmwareDeletionIncomplete(
             reason="delete_incomplete",
-            message=f"Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
+            message=f"Deleted 1 file(s). Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
             deleted_count=1,
         )
         assert not (elsewhere / "bios" / "saturn" / "kronos_extra.bin").exists()
         assert machine.store_path("saturn", "sega_101.bin").exists()
         assert [s.file_name for s in machine.uow.firmware_store.iter_all()] == ["sega_101.bin"]
 
-    async def test_a_rows_delete_that_also_removes_an_older_download_answers_incomplete(self, machine):
+    async def test_a_rows_delete_that_also_removes_an_older_download_says_what_it_removed_and_what_it_left(
+        self, machine
+    ):
         elsewhere = await self._recorded_elsewhere(machine)
         older = machine.bios / "sega_101.bin"
-        older.write_bytes(_SATURN)
-        machine.uow.bios_files.save(
-            BiosFile.mark_downloaded(
-                platform_folder="saturn",
-                file_name="sega_101.bin",
-                file_path=str(older),
-                downloaded_at="2026-01-01T00:00:00",
-            )
-        )
+        self._older_download(machine, older)
 
         result = await machine.service.delete_bios_file("saturn", "saturn", "sega_101.bin")
 
         assert result == FirmwareDeletionIncomplete(
             reason="delete_incomplete",
-            message=f"Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
+            message=f"Deleted 1 file(s). Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}",
             deleted_count=1,
         )
         assert not older.exists()

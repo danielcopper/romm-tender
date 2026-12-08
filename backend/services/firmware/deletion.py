@@ -28,9 +28,10 @@ kept (``settings_unreadable``, ``not_installed``, ``no_bios_folder`` or
 ``outside_bios_folder``).
 
 A store file recorded under another Tender folder than the settings name
-stays with its links and its record while the rest goes: a row's Delete that
-reaches nothing else is refused with the reason, and any other Delete answers
-incomplete with it. While the folder the settings name cannot be reached, the
+stays with its links and its record while the rest goes, and no Delete is
+offered for it: a row's Delete that reaches nothing else is refused with the
+reason, and any other Delete answers incomplete with it, saying how many files
+it removed beside it. While the folder the settings name cannot be reached, the
 folder rule refuses the Delete whole.
 """
 
@@ -213,7 +214,11 @@ class PlatformBiosDeleter:
         self._listing.invalidate()
         if outcome.held_back and not (outcome.deleted or outcome.kept or outcome.errors):
             raise outcome.held_back[0][1]
-        incomplete = _incomplete(outcome, f"Could not delete {outcome.errors[0]}" if outcome.errors else None)
+        incomplete = _incomplete(
+            outcome,
+            _deleted(outcome.deleted),
+            f"Could not delete {outcome.errors[0]}" if outcome.errors else None,
+        )
         if incomplete is not None:
             return incomplete
         if outcome.deleted:
@@ -229,7 +234,10 @@ class PlatformBiosDeleter:
         outcome = await self._loop.run_in_executor(None, self._delete_io, platform_slug, platform_folder, None)
         self._listing.invalidate()
         incomplete = _incomplete(
-            outcome, f"Deleted {outcome.deleted} file(s), {len(outcome.errors)} error(s)" if outcome.errors else None
+            outcome,
+            f"Deleted {outcome.deleted} file(s), {len(outcome.errors)} error(s)"
+            if outcome.errors
+            else _deleted(outcome.deleted),
         )
         if incomplete is not None:
             return incomplete
@@ -238,10 +246,14 @@ class PlatformBiosDeleter:
         return {"success": True, "deleted_count": deleted, "message": message, "kept": outcome.kept}
 
 
-def _incomplete(outcome: RemovalOutcome, failed: str | None) -> FirmwareDeletionIncomplete | None:
-    lines = [line for line in (failed, held_back_sentence(outcome.held_back)) if line is not None]
-    if not lines:
+def _deleted(count: int) -> str | None:
+    return f"Deleted {count} file(s)" if count else None
+
+
+def _incomplete(outcome: RemovalOutcome, *said: str | None) -> FirmwareDeletionIncomplete | None:
+    if not (outcome.errors or outcome.held_back):
         return None
+    lines = [line for line in (*said, held_back_sentence(outcome.held_back)) if line is not None]
     return FirmwareDeletionIncomplete(
         reason="delete_incomplete", message=". ".join(lines), deleted_count=outcome.deleted
     )
