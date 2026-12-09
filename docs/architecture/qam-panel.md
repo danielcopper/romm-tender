@@ -2007,10 +2007,11 @@ it, for the focused platform:
   `<backup path>`." (D25, D27). After a batch in which a file failed, the line names the failed files and still says
   what was left in place. These are lines of this status line alone, kept until the pane is left. A delete that could
   not remove every file answers `delete_incomplete`: its line says so, beside how many files it removed where it removed
-  any ("Deleted 1 file(s). Left …"), and the rows are re-read as after a success, because it may have removed files or
-  dropped records before the file it stopped on. The platform-wide one names no file that failed; the rows still
-  offering Delete after the re-read are the files that stayed, but for a store file held back for its folder, which
-  offers none and which the line names, or counts where it held back several. An open game page is told of a BIOS change
+  any ("Deleted 1 file(s). Left …") — the platform-wide one whose removal failed says "Deleted 1 file(s), 1 error(s)",
+  also with 0 removed — and the rows are re-read as after a success, because it may have removed files or dropped
+  records before the file it stopped on. The platform-wide one names no file that failed; the rows still offering Delete
+  after the re-read are the files that stayed, but for a store file held back for its folder, which offers none and
+  which the line names, or counts where it held back several. An open game page is told of a BIOS change
   (`romm_data_changed`, `bios`) only when a run moved a file — a download that fetched one, a delete that removed one —
   because each page that matches pays a live BIOS read for it. The event carries the platform's slug and its `fs_slug`,
   and every open game page whose platform has that slug reads its answer again, because platforms that share a slug

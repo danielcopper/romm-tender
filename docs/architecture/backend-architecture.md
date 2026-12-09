@@ -3544,8 +3544,9 @@ row's Delete that reaches it anyway and nothing else raises that refusal (`folde
 state), as uninstalling a game under such a folder does; any other delete answers `delete_incomplete` with how many
 files it removed, where it removed any ("Deleted `<N>` file(s)"), and the first such refusal's sentence
 (`held_back_sentence`) — "Left `<file name>` where it is: …" where one file was held back, "Left `<N>` file(s) where
-they are: …" where several were. A `delete_incomplete` of either Delete whose removal failed names what it removed the
-same way. While the folder the settings name cannot be reached, the folder rule refuses either Delete whole.
+they are: …" where several were. A row's Delete whose removal failed names what it removed the same way; the
+platform-wide Delete whose removal failed answers "Deleted `<N>` file(s), `<E>` error(s)", also where N is 0, before the
+held-back sentence. While the folder the settings name cannot be reached, the folder rule refuses either Delete whole.
 
 **Two buttons reach that one loop**, and they differ only in which names they select: the platform-wide
 `Delete downloads (N)` (every record, #2190 D24) and a row's Delete (`delete_bios_file`, the records naming the row's
