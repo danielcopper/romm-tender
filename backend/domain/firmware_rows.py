@@ -127,7 +127,6 @@ def library_match(placement: FirmwarePlacement, library: Iterable[LibraryFirmwar
 
 
 def store_copy(placement: FirmwarePlacement, copies: Iterable[StoreCopy]) -> StoreCopy | None:
-    """This platform's store copy that fills *placement*: the alphabetically first one that stands, or ``None``."""
     return first_filling(placement, (copy for copy in copies if copy.stands_as_store_copy))
 
 
@@ -211,7 +210,6 @@ def unclaimed(library: Iterable[LibraryFirmware], placements: Sequence[FirmwareP
 
 
 def unused(copies: Iterable[StoreCopy], placements: Sequence[FirmwarePlacement]) -> list[StoreCopy]:
-    """The store copies that stand and fill no requirement of *placements*, by name."""
     return sorted(
         (copy for copy in copies if copy.stands_as_store_copy and not fills_any(placements, copy)),
         key=lambda c: c.file_name.casefold(),

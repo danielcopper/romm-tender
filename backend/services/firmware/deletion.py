@@ -143,13 +143,11 @@ class PlatformBiosDeleter:
         (:func:`~domain.firmware_platforms.records_of_platform`), recorded under
         its ``fs_slug`` or, shared, under its slug *platform_slug*.
 
-        The one removal, deliberately: both buttons reach it, and they differ
-        only in which names they select. Runs in an executor: the store's files
-        and links go first, then the older records are read in one short UoW
-        and the rows they leave behind dropped in one after their files go
-        (ADR-0006). An older download whose file is already gone is not a
-        deletion and not an error — its record is dropped and nothing is
-        counted or said, wherever it lay.
+        Runs in an executor: the store's files and links go first, then the
+        older records are read in one short UoW and the rows they leave behind
+        dropped in one after their files go (ADR-0006). An older download whose
+        file is already gone is not a deletion and not an error — its record is
+        dropped and nothing is counted or said, wherever it lay.
         """
         outcome = self._store.do_remove(platform_folder, names)
         deleted, kept, errors = outcome.deleted, list(outcome.kept), list(outcome.errors)
