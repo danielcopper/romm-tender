@@ -164,6 +164,8 @@ modules =
     services.game_detail
     services.game_process
     services.game_start
+    services.install_bounds
+    services.install_records
     services.leftover_tmp_cleanup
     services.library
     services.metadata

@@ -32,6 +32,7 @@ if TYPE_CHECKING:
         Clock,
         ConflictRules,
         EventEmitter,
+        InstallBoundReader,
         InstalledRomFilesRemoverFn,
         PrepareTenderFolderFn,
         PruneArtifactStore,
@@ -99,6 +100,7 @@ class PruneServiceConfig:
     drift_probe: SaveDriftProbeFn
     running_rom_ids: RunningRomIdsFn
     remove_installed_files: InstalledRomFilesRemoverFn
+    install_bounds: InstallBoundReader
     settings: dict[str, Any]
     run_claim: PruneRunClaim
     conflict_rules: ConflictRules
@@ -156,7 +158,7 @@ class PruneService:
             config=PreviewBuilderConfig(
                 uow_factory=config.uow_factory,
                 recovery_store=config.recovery_store,
-                retrodeck_folders=config.retrodeck_folders,
+                install_bounds=config.install_bounds,
                 settings=config.settings,
             )
         )
@@ -167,7 +169,7 @@ class PruneService:
                 prepare_folder=config.prepare_folder,
                 prune_artifacts=config.prune_artifacts,
                 steam_recovery=config.steam_recovery,
-                retrodeck_folders=config.retrodeck_folders,
+                install_bounds=config.install_bounds,
                 clock=config.clock,
                 uuid_gen=config.uuid_gen,
             )
@@ -187,6 +189,7 @@ class PruneService:
                 drift_probe=config.drift_probe,
                 running_rom_ids=config.running_rom_ids,
                 remove_installed_files=config.remove_installed_files,
+                install_bounds=config.install_bounds,
                 settings=config.settings,
                 recovery=recovery,
                 registry=registry,

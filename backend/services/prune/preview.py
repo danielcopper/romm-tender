@@ -6,15 +6,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
 from domain.fetch_generation import gone_from_romm_ids, rows_with_their_stamp
-from domain.retrodeck_folders import FolderRefused, folder_of
 from domain.sibling_resolution import fs_name_stem, group_rows
 from lib.url_host import romm_namespace
 from services.prune._models import PrunePreview
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+    from domain.refusal import DomainRefused
     from domain.rom import Rom
     from domain.rom_install import RomInstall
-    from services.protocols import RecoveryBundleStore, RetroDeckFolders, UnitOfWork, UnitOfWorkFactory
+    from lib.errors import Refused
+    from services.protocols import InstallBoundReader, RecoveryBundleStore, UnitOfWork, UnitOfWorkFactory
 
 
 @dataclass(frozen=True)
@@ -23,7 +26,7 @@ class PreviewBuilderConfig:
 
     uow_factory: UnitOfWorkFactory
     recovery_store: RecoveryBundleStore
-    retrodeck_folders: RetroDeckFolders
+    install_bounds: InstallBoundReader
     settings: dict[str, Any]
 
 
@@ -91,24 +94,24 @@ class PreviewBuilder:
     def __init__(self, *, config: PreviewBuilderConfig) -> None:
         self._uow_factory = config.uow_factory
         self._recovery_store = config.recovery_store
-        self._retrodeck_folders = config.retrodeck_folders
+        self._install_bounds = config.install_bounds
         self._settings = config.settings
 
     def _installed_size(
-        self, install: RomInstall | None, folders: dict[str, str | FolderRefused] | FolderRefused
+        self, install: RomInstall | None, bounds: Mapping[int, str | Refused | DomainRefused]
     ) -> tuple[int | None, str | None]:
         """Measured bytes of a row's installed content, or why they could not be read.
 
-        Measured inside the install's system's own ROM folder; nothing is
-        measured where that folder is refused. A refusal that stands for every
-        folder — a ROM root only assumed, a RetroDECK not set up, folders that
-        could not be established — also refuses a start; RetroDECK naming no
-        ROM folder does not.
+        Measured inside the install's bound; nothing is measured where that
+        bound is refused. A RetroDECK refusal that stands for every folder — a
+        ROM root only assumed, a RetroDECK not set up, folders that could not
+        be established — also refuses a start; RetroDECK naming no ROM folder
+        does not.
         """
         if install is None:
             return None, None
-        folder = folder_of(folders, install.system)
-        if isinstance(folder, FolderRefused):
+        folder = bounds[install.rom_id]
+        if not isinstance(folder, str):
             return None, None
         try:
             return self._recovery_store.measure_path(install.rom_dir or install.file_path, folder), None
@@ -138,14 +141,14 @@ class PreviewBuilder:
             ]
             fingerprint = self._fingerprint(relevant_groups, installs)
 
-        folders = self._retrodeck_folders.rom_folders(install.system for install in installs.values())
+        bounds = self._install_bounds.bounds(list(installs.values()))
         entries: list[dict[str, Any]] = []
         for group in relevant_groups:
             group_id = str(group[0].sibling_group_key or f"rom:{group[0].rom_id}")
             bound_count = sum(row.shortcut_app_id is not None for row in group)
             for row in group:
                 install = installs.get(row.rom_id)
-                size, warning = self._installed_size(install, folders)
+                size, warning = self._installed_size(install, bounds.by_rom_id)
                 entries.append(
                     _preview_entry(
                         row,

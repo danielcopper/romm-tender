@@ -15,7 +15,10 @@ Every method is blocking and is run off the event loop by its caller. Nothing
 here checks a conflict rule: the use cases in
 :class:`services.firmware.FirmwareService` do. A write into the store goes
 through Tender's folder made ready for it, which refuses where the folder cannot
-be reached.
+be reached. A store file recorded under another Tender folder than the settings
+name is held back (:class:`StoreFileHeldBack`): save by forgetting the folder it
+is recorded under, it is neither deleted nor replaced, and no link to it is
+placed or removed.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ import os
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
-from domain.firmware_places import place_refusal, plan_link_update, root_over
+from domain.firmware_places import plan_link_update, root_over, wanted_refusal
 from domain.firmware_rows import OwnedLinks, StoreCopy, wanted_links, wants_place
 from domain.firmware_store import (
     BACKUP_FOLDER,
@@ -37,12 +40,12 @@ from domain.firmware_store import (
 from domain.firmware_wants import SourceCatalogues
 from domain.platform_system import UNASKED, PlatformKeys
 from domain.rom_files import TMP_EXT
-from lib.errors import Refused, with_system_text
+from lib.errors import NamedRefused, Refused, with_system_text
 from lib.path_safety import PathTraversalError, safe_join
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import Callable, Iterable, Mapping
+    from collections.abc import Callable, Iterable, Mapping, Sequence
 
     from domain.firmware_places import LinkUpdatePlan, PlaceLook, WantedLink
     from domain.platform_system import SystemArgument
@@ -54,11 +57,18 @@ if TYPE_CHECKING:
         PlatformSystems,
         PrepareTenderFolderFn,
         RommFirmwareApi,
+        TenderFolderNotCurrentRefusalProvider,
         UnitOfWorkFactory,
     )
 
 # The reason a download whose bytes do not match RomM's checksum is refused with.
 DOWNLOAD_DAMAGED = "bios_download_damaged"
+
+
+class StoreFileHeldBack(NamedRefused):
+    """A store file recorded under another Tender folder than the settings name: neither deleted nor replaced."""
+
+    reason = "folder_unreachable"
 
 
 @dataclass(frozen=True)
@@ -68,10 +78,11 @@ class FirmwareStoreConfig:
     Holds the RomM API the bytes come from, the file store every look and
     write goes through, the resolver seam that answers each enabled source's
     demand and roots, the seam that answers which platforms RomM listed and
-    the system each is, Tender's folder made ready for a write, the
-    Unit-of-Work factory the records are kept through, the clock a record and
-    a backup are stamped by, Tender's data folder the backups go under, and the
-    logger.
+    the system each is, Tender's folder made ready for a write and why the
+    records under another Tender folder than the settings name may not
+    change, the Unit-of-Work factory the records are kept through, the clock
+    a record and a backup are stamped by, Tender's data folder the backups go
+    under, and the logger.
     """
 
     romm_api: RommFirmwareApi
@@ -79,6 +90,7 @@ class FirmwareStoreConfig:
     platform_firmware_resolver: FirmwarePlatformResolver
     platform_systems: PlatformSystems
     prepare_folder: PrepareTenderFolderFn
+    not_current_refusal: TenderFolderNotCurrentRefusalProvider
     uow_factory: UnitOfWorkFactory
     clock: Clock
     data_dir: str
@@ -91,6 +103,18 @@ class StoreRecords:
 
     stored: tuple[StoredFirmware, ...]
     links: dict[str, FirmwareLink]
+
+
+@dataclass(frozen=True)
+class StoreView:
+    """Every store file as the rows and the link update read it, off one :class:`StoreRecords`."""
+
+    copies: tuple[StoreCopy, ...]
+    owned: OwnedLinks
+    held: Mapping[str, str]
+
+    def copies_of(self, platform_folder: str) -> tuple[StoreCopy, ...]:
+        return tuple(copy for copy in self.copies if copy.platform_folder == platform_folder)
 
 
 @dataclass(frozen=True)
@@ -122,18 +146,29 @@ class LinkOutcome:
 
 @dataclass
 class RemovalOutcome:
-    """What removing store files did: how many went, the links kept, and what could not be removed.
+    """What removing store files did: how many went, the links kept, what could not be removed, and what was held back.
 
     A link is kept only because the root it lies under could not be read —
     one the resolver only assumed, or any of a source whose roots could not be
     asked. Each kept entry names its ``kind`` (``link``), its place, the
     folder it was kept in where one is known, and the source whose settings
-    could not be read.
+    could not be read. Each held-back entry is a store file's name and its
+    refusal.
     """
 
     deleted: int = 0
     kept: list[dict[str, str | None]] = field(default_factory=list)
     errors: list[str] = field(default_factory=list)
+    held_back: list[tuple[str, StoreFileHeldBack]] = field(default_factory=list)
+
+
+def held_back_sentence(held_back: Sequence[tuple[str, StoreFileHeldBack]]) -> str | None:
+    """What a press says about the store files it held back, with the first one's reason; ``None`` for none."""
+    if not held_back:
+        return None
+    first, refusal = held_back[0]
+    left = f"Left {first} where it is" if len(held_back) == 1 else f"Left {len(held_back)} file(s) where they are"
+    return f"{left}: {refusal.message}"
 
 
 class FirmwareStore:
@@ -145,6 +180,7 @@ class FirmwareStore:
         self._resolver = config.platform_firmware_resolver
         self._platform_systems = config.platform_systems
         self._prepare_folder = config.prepare_folder
+        self._not_current_refusal = config.not_current_refusal
         self._uow_factory = config.uow_factory
         self._clock = config.clock
         self._data_dir = config.data_dir
@@ -167,37 +203,33 @@ class FirmwareStore:
         """Where *stored* lies: below its Tender folder, its platform folder and its name in RomM."""
         return _in_platform_folder(stored.folder, stored.platform_folder, stored.file_name)
 
-    def do_copies(self, records: StoreRecords, platform_folder: str) -> list[StoreCopy]:
-        """The store files of the platform RomM keeps in *platform_folder*, each with whether it is on disk."""
-        copies = []
-        for stored in records.stored:
-            if stored.platform_folder != platform_folder:
-                continue
-            path = self._path_or_none(stored)
-            if path is not None:
-                copies.append(
-                    StoreCopy(
-                        file_name=stored.file_name,
-                        md5=stored.md5,
-                        platform_folder=stored.platform_folder,
-                        path=path,
-                        present=self._files.exists(path),
-                    )
-                )
-        return copies
-
-    def do_owned(self, records: StoreRecords) -> OwnedLinks:
-        """What decides whose a link is, over every platform's store files."""
-        targets: dict[str, str] = {}
-        present: set[str] = set()
+    def do_view(self, records: StoreRecords) -> StoreView:
+        """Every store file of *records*, looked at on disk, and the Tender folder each one held back lies under."""
+        held_back = self._held_back(records.stored)
+        copies: list[StoreCopy] = []
         for stored in records.stored:
             path = self._path_or_none(stored)
             if path is None:
                 continue
-            targets[path] = stored.platform_folder
-            if self._files.exists(path):
-                present.add(path)
-        return OwnedLinks(store_targets=targets, present=frozenset(present), records=records.links)
+            copies.append(
+                StoreCopy(
+                    file_name=stored.file_name,
+                    md5=stored.md5,
+                    platform_folder=stored.platform_folder,
+                    path=path,
+                    present=self._files.exists(path),
+                    held_under=None if held_back[stored.folder] is None else stored.folder,
+                )
+            )
+        return StoreView(
+            copies=tuple(copies),
+            owned=OwnedLinks(
+                store_targets={copy.path: copy.platform_folder for copy in copies},
+                present=frozenset(copy.path for copy in copies if copy.present),
+                records=records.links,
+            ),
+            held={copy.path: copy.held_under for copy in copies if copy.held_under is not None},
+        )
 
     def _path_or_none(self, stored: StoredFirmware) -> str | None:
         try:
@@ -217,16 +249,22 @@ class FirmwareStore:
         again. A file lying there with no record is taken over where its bytes
         match the checksum, and otherwise moved to the backup folder first.
 
-        Refuses ``folder_unreachable`` (Tender's folder), ``no_checksum`` where
-        RomM states none, ``path_traversal`` for a name or a platform that
-        leaves the store, ``bios_download_failed`` where this device could not
-        write the file and :data:`DOWNLOAD_DAMAGED` where the bytes did not
-        match. A RomM error propagates as it was raised.
+        Refuses ``folder_unreachable`` for Tender's folder, and raises
+        :class:`StoreFileHeldBack` for a file recorded under another Tender
+        folder than the settings name, before anything is written;
+        ``no_checksum`` where RomM states none, ``path_traversal`` for a name
+        or a platform that leaves the store, ``bios_download_failed`` where
+        this device could not write the file and :data:`DOWNLOAD_DAMAGED`
+        where the bytes did not match. A RomM error propagates as it was
+        raised.
         """
         name = firmware.get("file_name", "")
         md5 = str(firmware.get("md5_hash") or "").lower()
         if not md5:
             raise Refused("no_checksum", f"RomM states no checksum for {name}, so Tender cannot check a download.")
+        record = self._record_of(platform_folder, name)
+        if record is not None and (held := self._held_back((record,))[record.folder]) is not None:
+            raise held
         folder = self._prepare_folder()
         stored = self._stored(platform_slug, platform_folder, name, folder, md5, firmware)
         try:
@@ -236,7 +274,6 @@ class FirmwareStore:
             raise Refused(
                 "path_traversal", "Server sent an unsafe firmware file name or platform — download aborted"
             ) from exc
-        record = self._record_of(platform_folder, name)
         backup = None
         if self._files.exists(path):
             if record is not None and record.md5 == md5:
@@ -320,14 +357,22 @@ class FirmwareStore:
         reading = self._resolver.every_source(system) if system is not None else SourceCatalogues()
         catalogues = reading.read
         records = self.do_read_records()
-        copies = self.do_copies(records, platform_folder)
-        owned = self.do_owned(records)
+        view = self.do_view(records)
+        copies = view.copies_of(platform_folder)
         wanted: list[WantedLink] = []
         looks: dict[str, PlaceLook] = {}
         for catalogue in catalogues:
             for want, placement in wanted_links(catalogue.linkable(), platform_folder, catalogue.source or "", copies):
                 look = looks.setdefault(want.place, self._files.look(want.place))
-                refusal = place_refusal(want.place, look, catalogue.roots, unreadable=placement.place_unreadable)
+                refusal = wanted_refusal(
+                    want.place,
+                    look,
+                    catalogue.roots,
+                    target=want.target,
+                    unreadable=placement.place_unreadable,
+                    held=view.held,
+                    present=view.owned.present,
+                )
                 wanted.append(replace(want, refusal=refusal))
         roots = self._resolver.source_roots()
         blocked: set[str] = set()
@@ -353,20 +398,30 @@ class FirmwareStore:
             platform_folder,
             wanted,
             looks,
-            store_targets=owned.store_targets,
-            present=owned.present,
+            store_targets=view.owned.store_targets,
+            present=view.owned.present,
             records=records.links,
             blocked=frozenset(blocked),
             judged=judged,
-            wanted_elsewhere=self._kept_for_others(platform_folder, system, records, unwanted),
+            wanted_elsewhere=self._kept_for_others(platform_folder, system, records, copies, unwanted),
+            held=frozenset(view.held),
         )
         return self._carry_out(plan)
+
+    def _held_back(self, stored: Iterable[StoredFirmware]) -> dict[str, StoreFileHeldBack | None]:
+        not_current = self._not_current_refusal()
+        held_back: dict[str, StoreFileHeldBack | None] = {}
+        for folder in {each.folder for each in stored}:
+            refusal = not_current(folder)
+            held_back[folder] = None if refusal is None else StoreFileHeldBack(refusal.message, **refusal.details)
+        return held_back
 
     def _kept_for_others(
         self,
         platform_folder: str,
         system: SystemArgument | None,
         records: StoreRecords,
+        copies: Sequence[StoreCopy],
         unwanted: Mapping[tuple[str, str], FirmwareLink],
     ) -> frozenset[tuple[str, str]]:
         """Which *unwanted* links, by source and place, another platform still wants — or might.
@@ -393,7 +448,7 @@ class FirmwareStore:
         systems = self._other_systems(platform_folder, system, records)
         if systems is None:
             return frozenset(unwanted)
-        copies = {copy.file_name: copy for copy in self.do_copies(records, platform_folder)}
+        by_name = {copy.file_name: copy for copy in copies}
         kept: set[tuple[str, str]] = set()
         for other_system in systems:
             reading = self._resolver.every_source(other_system)
@@ -403,7 +458,7 @@ class FirmwareStore:
                 kept.update(
                     (source, place)
                     for (source, place), link in unwanted.items()
-                    if source == catalogue.source and wants_place(placements, place, copies.get(link.file_name))
+                    if source == catalogue.source and wants_place(placements, place, by_name.get(link.file_name))
                 )
             if len(kept) == len(unwanted):
                 break
@@ -515,16 +570,26 @@ class FirmwareStore:
         A link is removed only while it still points at the store file, and
         only where its place may be touched: one under a root the resolver
         only assumed, or one whose source's roots could not be asked, stays
-        with its record, and the outcome names it. Only Tender's own files and
-        links are ever removed.
+        with its record, and the outcome names it. A file recorded under
+        another Tender folder than the settings name stays with its links and
+        its record, and the outcome names it with its refusal. Only Tender's
+        own files and links are ever removed.
         """
         records = self.do_read_records()
         roots = self._resolver.source_roots()
         outcome = RemovalOutcome()
         removed_links: list[str] = []
         removed_files: list[tuple[str, str]] = []
-        for stored in records.stored:
-            if stored.platform_folder != platform_folder or (names is not None and stored.file_name not in names):
+        taken = [
+            stored
+            for stored in records.stored
+            if stored.platform_folder == platform_folder and (names is None or stored.file_name in names)
+        ]
+        held_back = self._held_back(taken)
+        for stored in taken:
+            held = held_back[stored.folder]
+            if held is not None:
+                outcome.held_back.append((stored.file_name, held))
                 continue
             path = self._path_or_none(stored)
             if path is None:

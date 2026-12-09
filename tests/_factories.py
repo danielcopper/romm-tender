@@ -26,6 +26,7 @@ from lib.background_tasks import BackgroundTasks
 from lib.conflict_rules import ConflictRuleSet
 from lib.errors import Refused
 from lib.prune_conflicts import PruneConflicts
+from services.install_bounds import InstallBounds, InstallBoundsConfig
 
 # How the conflict rules word the refusal of each rule (``lib/conflict_rules.py``).
 # A cleanup's refused start, ``operation_active``, names its holder instead.
@@ -89,6 +90,31 @@ def _make_conflict_rules(
         folder_unreachable=lambda: folder_unreachable,
         migration_pending=lambda: migration_pending,
         sync_in_flight=lambda: sync_in_flight,
+    )
+
+
+def _make_install_bounds(
+    retrodeck_folders: Any,
+    uow_factory: Any = None,
+    *,
+    unreachable: dict[str, Refused] | None = None,
+) -> InstallBounds:
+    """The real install bounds over *retrodeck_folders*; a Tender folder *unreachable* names refuses with its refusal.
+
+    *uow_factory* is read only for an install in the library, so a test with
+    none leaves it out.
+    """
+    refusals = unreachable if unreachable is not None else {}
+
+    def records_refusal(folder: str) -> Refused | None:
+        return refusals.get(folder)
+
+    return InstallBounds(
+        config=InstallBoundsConfig(
+            retrodeck_folders=retrodeck_folders,
+            records_refusal=records_refusal,
+            uow_factory=uow_factory if uow_factory is not None else MagicMock(side_effect=AssertionError),
+        )
     )
 
 

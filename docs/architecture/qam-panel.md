@@ -1773,30 +1773,33 @@ it, for the focused platform:
   source does not state is not installed, whichever the page shows; **Replace…** where the backend offers it
   (`replace_offered`: another file lies at the place, the resolver reads it as wrong, and the library copy is proven
   right by its checksum), behind a confirmation that names the exact path and the backup folder (`backup_root`);
-  **Delete** where the row names a file of Tender's (`delete_name` — its store file, an older download of the library
-  file that fills it, or an older download lying at the row's own place), behind "Delete `<file name>`?" / "Tender
-  removes it from its firmware store and every link to it. Files you placed yourself stay." A folder the emulator lists
-  is not one row but one per file in it (#2191 D26): each library file the resolver recognises for the folder, with its
-  download, link and Delete, and each other file lying in it that the resolver makes a statement about, with its verdict
-  and no button; a file it passes over because a valid image lies beside it gets no row. Where that leaves no row —
-  nothing lies in the folder and no library file is recognised for it — one row stands for the folder, named by it, with
-  the resolver's verdict over it and the code it words that by, no button, and the line "No BIOS image here yet" (D28);
-  it goes as soon as a file of the folder has a row of its own. Under each row, beside the resolver's words, stand
-  Tender's own (`utils/biosPlaceWords.ts`, the same on the game page's BIOS tab): a store copy not linked here yet, a
-  link to another platform's copy ("Linked to Tender's copy for `<platform>`"), another file lying at the place, a file
-  matched by name, RomM stating no checksum, a folder that does not exist yet, a place under a root the row's source's
-  settings do not name or of a source whose roots could not be asked (D32), an emulator the source states is not
-  installed ("`<emulator>` is not installed here, so Tender links nothing for it.", a `place_refusal` of reason
-  `not_installed`, said in place of what lies at the place, D39), and what the latest attempt on this page did — a link
-  that could not be placed, a damaged download, "Replaced. The old file is in `<backup path>`." — kept until the page is
-  left or another Replace… on that row says otherwise, and never recorded (#2191 D22). What else a press did is said in
-  the status line under the buttons: a replacement refused or failed ("Failed to replace the file: `<reason>`"), and a
-  file a download moved out of the store ("A different `<file name>` was already in Tender's firmware store. It was
-  moved to `<backup path>`."). The table, its buttons, their confirmations and lines, and where focus goes after a press
-  are one module the game page's BIOS tab draws too (`frontend/src/bigpicture/bios/`, with row marks in
-  `frontend/src/utils/biosFileNote.ts`, confirmation wording in `frontend/src/utils/biosConfirmWording.ts`, and the
-  table composition `useBiosTable`, bulk offer `biosBulkOffer`, and presses in `frontend/src/utils/useBiosActions.ts`,
-  shared with `frontend/src/desktop/gameview/EmulationSettings.tsx`;
+  **Delete** where the row names a file of Tender's (`delete_name` — its store file unless that is held back for its
+  Tender folder, an older download of the library file that fills it, or an older download lying at the row's own
+  place), behind "Delete `<file name>`?" / "Tender removes its own copy of this file and every link to it. Files you
+  placed yourself stay." A folder the emulator lists is not one row but one per file in it (#2191 D26): each library
+  file the resolver recognises for the folder, with its download, link and Delete, and each other file lying in it that
+  the resolver makes a statement about, with its verdict and no button; a file it passes over because a valid image lies
+  beside it gets no row. Where that leaves no row — nothing lies in the folder and no library file is recognised for it
+  — one row stands for the folder, named by it, with the resolver's verdict over it and the code it words that by, no
+  button, and the line "No BIOS image here yet" (D28); it goes as soon as a file of the folder has a row of its own.
+  Under each row, beside the resolver's words, stand Tender's own (`utils/biosPlaceWords.ts`, the same on the game
+  page's BIOS tab): a store copy not linked here yet, a link to another platform's copy ("Linked to Tender's copy for
+  `<platform>`"), another file lying at the place, a file matched by name, RomM stating no checksum, a folder that does
+  not exist yet, a place under a root the row's source's settings do not name or of a source whose roots could not be
+  asked (D32), an emulator the source states is not installed ("`<emulator>` is not installed here, so Tender links
+  nothing for it.", a `place_refusal` of reason `not_installed`, said in place of what lies at the place, D39), a store
+  copy recorded under another Tender folder than the settings name, also while its drive is not connected ("Tender's
+  copy is recorded under `<folder>`, which the settings do not name as Tender's folder, so Tender links nothing here.",
+  a `place_refusal` of reason `folder_not_current`, said in place of the not-linked line, #2736 D4), and what the latest
+  attempt on this page did — a link that could not be placed, a damaged download, "Replaced. The old file is in
+  `<backup path>`." — kept until the page is left or another Replace… on that row says otherwise, and never recorded
+  (#2191 D22). What else a press did is said in the status line under the buttons: a replacement refused or failed
+  ("Failed to replace the file: `<reason>`"), and a file a download moved out of the store ("A different `<file name>`
+  was already in Tender's firmware store. It was moved to `<backup path>`."). The table, its buttons, their
+  confirmations and lines, and where focus goes after a press are one module the game page's BIOS tab draws too
+  (`frontend/src/bigpicture/bios/`, with row marks in `frontend/src/utils/biosFileNote.ts`, confirmation wording in
+  `frontend/src/utils/biosConfirmWording.ts`, and the table composition `useBiosTable`, bulk offer `biosBulkOffer`, and
+  presses in `frontend/src/utils/useBiosActions.ts`, shared with `frontend/src/desktop/gameview/EmulationSettings.tsx`;
   [#2429](https://github.com/danielcopper/romm-tender/issues/2429) D3). Above the table, a sentence says where a
   download lands in the store only (`store_only`: an emulator the resolver does not cover, no emulator source for the
   platform, why the source that would answer was not asked, or the platform's own reason where the source answered with
@@ -1985,46 +1988,52 @@ it, for the focused platform:
   "Downloaded _X_" notice any more: a success says itself. A **failure** of a download still gets words, in the same
   status line under the section, carrying the backend's own message, and the pressed button itself says `Failed` in red
   for two seconds before everything returns. For a DOWNLOAD that line is otherwise failure-only, except that the two
-  batches (`Download required`, `Download all`) carry on past a file whose download is refused or meets a RomM error —
-  any other fault ends the batch — and answer success, naming those files in a `failed` list beside the message; the
-  line then carries the backend's sentence ("Downloaded 2 firmware files (1 failed: scph5501.bin)"). The button says
-  `Failed` as well only when every file the batch tried failed. The platform-wide delete still writes its result there
-  on success too ("Deleted 3 BIOS file(s)"), which is the one outcome on this pane no row can show; a row's own Delete
-  says it by the row changing. Either Delete adds one line per folder where it left a link of Tender's because the
-  folder lies under a root the source's settings did not name, or the source's roots could not be asked — "Left a link
-  in `<folder>`: `<source>`'s settings could not be read. Tender removes it once they can be read." (#2191 D20, D27),
-  the source named as Settings › Emulator sources names it — and one line per older download it left, saying why (D29):
-  "Left `<file name>` in `<folder>`: `<source>`'s settings could not be read. Delete it again once they can be read.",
-  "… RetroDECK is not installed. Delete it again once it is.", "… RetroDECK names no BIOS folder. Delete it again once
-  it does." or "… it lies outside RetroDECK's BIOS folder, so Tender does not remove it. Delete it yourself if you no
-  longer need it." — and a download adds one line per file it found in the store without a record and moved aside — "A
-  different `<file name>` was already in Tender's firmware store. It was moved to `<backup path>`." (D25, D27). After a
-  batch in which a file failed, the line names the failed files and still says what was left in place. These are lines
-  of this status line alone, kept until the pane is left. A delete that could not remove every file answers
-  `delete_incomplete`: its line says so, and the rows are re-read as after a success, because it may have removed files
-  or dropped records before the file it stopped on. The platform-wide one names no file; the rows still offering Delete
-  after the re-read are the files that stayed. An open game page is told of a BIOS change (`romm_data_changed`, `bios`)
-  only when a run moved a file — a download that fetched one, a delete that removed one — because each page that matches
-  pays a live BIOS read for it. The event carries the platform's slug and its `fs_slug`, and every open game page whose
-  platform has that slug reads its answer again, because platforms that share a slug share their emulators' places
-  ([#2452](https://github.com/danielcopper/romm-tender/issues/2452) D16). The spinner is keyed on the run's platform as
-  well as the button's identity, so walking to another platform mid-download shows disabled buttons and the "Working on
-  _X_" line rather than a spinner that belongs elsewhere.
+  batches (`Download required`, `Download all`) carry on past a file whose download is refused or meets a RomM error — a
+  store file kept under another Tender folder than the settings name included, while the folder the settings name being
+  unreachable or any other fault ends the batch — and answer success, naming those files in a `failed` list beside the
+  message; the line then carries the backend's sentence ("Downloaded 2 firmware files (1 failed: scph5501.bin)"), with
+  the reason after it for a file kept under another folder ("… Left scph5501.bin where it is: Tender's files are
+  recorded under …"). The button says `Failed` as well only when every file the batch tried failed. The platform-wide
+  delete still writes its result there on success too ("Deleted 3 BIOS file(s)"), which is the one outcome on this pane
+  no row can show; a row's own Delete says it by the row changing. Either Delete adds one line per folder where it left
+  a link of Tender's because the folder lies under a root the source's settings did not name, or the source's roots
+  could not be asked — "Left a link in `<folder>`: `<source>`'s settings could not be read. Tender removes it once they
+  can be read." (#2191 D20, D27), the source named as Settings › Emulator sources names it — and one line per older
+  download it left, saying why (D29): "Left `<file name>` in `<folder>`: `<source>`'s settings could not be read. Delete
+  it again once they can be read.", "… RetroDECK is not installed. Delete it again once it is.", "… RetroDECK names no
+  BIOS folder. Delete it again once it does." or "… it lies outside RetroDECK's BIOS folder, so Tender does not remove
+  it. Delete it yourself if you no longer need it." — and a download adds one line per file it found in the store
+  without a record and moved aside — "A different `<file name>` was already in Tender's firmware store. It was moved to
+  `<backup path>`." (D25, D27). After a batch in which a file failed, the line names the failed files and still says
+  what was left in place. These are lines of this status line alone, kept until the pane is left. A delete that could
+  not remove every file answers `delete_incomplete`: its line says so, beside how many files it removed where it removed
+  any ("Deleted 1 file(s). Left …") — the platform-wide one whose removal failed says "Deleted 1 file(s), 1 error(s)",
+  also with 0 removed — and the rows are re-read as after a success, because it may have removed files or dropped
+  records before the file it stopped on. The platform-wide one names no file that failed; the rows still offering Delete
+  after the re-read are the files that stayed, but for a store file held back for its folder, which offers none and
+  which the line names, or counts where it held back several. An open game page is told of a BIOS change
+  (`romm_data_changed`, `bios`) only when a run moved a file — a download that fetched one, a delete that removed one —
+  because each page that matches pays a live BIOS read for it. The event carries the platform's slug and its `fs_slug`,
+  and every open game page whose platform has that slug reads its answer again, because platforms that share a slug
+  share their emulators' places ([#2452](https://github.com/danielcopper/romm-tender/issues/2452) D16). The spinner is
+  keyed on the run's platform as well as the button's identity, so walking to another platform mid-download shows
+  disabled buttons and the "Working on _X_" line rather than a spinner that belongs elsewhere.
 
   **The per-row Delete is authorised by Tender's own records and nothing else** — the row carries `deletable_count` and
   the `delete_name` the delete is asked by, which the backend derives from the same records the platform count comes
-  from (`_stamp_deletable`): the firmware store's record of the file, or the `downloaded_bios` record of a download made
-  before the store existed — of the library file that fills the row, or lying at the row's own place. The removal
-  re-reads the record and takes the path it holds; a store file goes with every link of Tender's to it, and a link under
-  a root the resolver only assumed, or of a source whose roots could not be asked, stays, named in the answer (#2191
-  D20), as does an older download Tender may not remove now, with why: while RetroDECK's settings cannot be read,
-  RetroDECK is not installed, or it names no BIOS folder, it stays counted, so its Delete stays offered, and outside
-  RetroDECK's BIOS folder its record goes (D29). `downloaded` is whether a file is at the row's place and is equally
-  true of firmware RetroDECK ships: `dolphin-emu/Sys/codehandler.bin` sits one row above a real download on a GameCube
-  pane, no RomM library can hand it back, and authorising on presence destroyed exactly that file on a real device. Both
-  buttons — the platform's and a row's, a file of a folder's included, since each file there is a row of its own (#2191
-  D26) — run **one** removal loop (`PlatformBiosDeleter._delete_io`) under different record predicates, because a second
-  copy of that loop is exactly what the register's BIOS-delete rule warns about.
+  from (`_stamp_deletable`): the firmware store's record of the file, unless the file is held back for its Tender folder
+  (#2736 D2), or the `downloaded_bios` record of a download made before the store existed — of the library file that
+  fills the row, or lying at the row's own place. The removal re-reads the record and takes the path it holds; a store
+  file goes with every link of Tender's to it, and a link under a root the resolver only assumed, or of a source whose
+  roots could not be asked, stays, named in the answer (#2191 D20), as does an older download Tender may not remove now,
+  with why: while RetroDECK's settings cannot be read, RetroDECK is not installed, or it names no BIOS folder, it stays
+  counted, so its Delete stays offered, and outside RetroDECK's BIOS folder its record goes (D29). `downloaded` is
+  whether a file is at the row's place and is equally true of firmware RetroDECK ships:
+  `dolphin-emu/Sys/codehandler.bin` sits one row above a real download on a GameCube pane, no RomM library can hand it
+  back, and authorising on presence destroyed exactly that file on a real device. Both buttons — the platform's and a
+  row's, a file of a folder's included, since each file there is a row of its own (#2191 D26) — run **one** removal loop
+  (`PlatformBiosDeleter._delete_io`) under different record predicates, because a second copy of that loop is exactly
+  what the register's BIOS-delete rule warns about.
 
   **`On disk` holds marks and never text**, and it is the only place presence is stated. A cell carries **one or two**
   of them.

@@ -109,7 +109,7 @@ class FirmwareReplacer:
         if placement.emulator in catalogue.not_installed:
             raise _not_replaceable(place)
         look = self._files.look(place)
-        owned = self._store.do_owned(self._store.do_read_records())
+        owned = self._store.do_view(self._store.do_read_records()).owned
         refusal = place_refusal(place, look, catalogue.roots, unreadable=placement.place_unreadable)
         if (
             not look.lexists
@@ -131,7 +131,11 @@ class FirmwareReplacer:
         self._store.do_fetch(platform_slug, platform_folder, firmware)
         records = self._store.do_read_records()
         copy = next(
-            (c for c in self._store.do_copies(records, platform_folder) if c.file_name == firmware.get("file_name")),
+            (
+                c
+                for c in self._store.do_view(records).copies_of(platform_folder)
+                if c.file_name == firmware.get("file_name")
+            ),
             None,
         )
         if copy is None or not copy.present:

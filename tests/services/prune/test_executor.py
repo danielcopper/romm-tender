@@ -14,6 +14,7 @@ import logging
 from typing import Any, cast
 
 import pytest
+from _factories import _make_install_bounds
 from fakes.fake_running_rom_ids import FakeRunningRomIds
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 
@@ -100,6 +101,7 @@ def _executor(rows: list[Rom], settings: dict[str, Any], emitted: list[tuple[str
             drift_probe=drift_probe,
             running_rom_ids=FakeRunningRomIds(),
             remove_installed_files=cast("Any", _Unusable()),
+            install_bounds=_make_install_bounds(cast("Any", _Unusable()), FakeUnitOfWorkFactory(uow)),
             settings=settings,
             recovery=cast("Any", _Unusable()),
             registry=PruneRegistry(config=PruneRegistryConfig(uow_factory=FakeUnitOfWorkFactory(uow))),

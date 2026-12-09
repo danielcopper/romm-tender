@@ -23,12 +23,14 @@ from typing import TYPE_CHECKING, Any
 from domain.tender_folder import (
     FOLDER_MISSING,
     FOLDER_NAME,
+    FOLDER_NOT_CURRENT,
     FOLDER_NOT_WRITABLE,
     PLACE_SETTING,
     already_current,
     current_folder_refusal,
     drive_below,
     drive_not_mounted,
+    not_current_message,
     not_writable,
     place_asks,
     place_drive,
@@ -162,8 +164,9 @@ class TenderFolderService:
         """Have every store forget what it recorded under *folder*, and answer the state as it now stands.
 
         No file is touched. Refuses ``invalid_value`` for a folder nothing is
-        recorded under. Holds the rules forgetting a download holds; never the
-        folder rule, which this is the way out of.
+        recorded under, and for Tender's folder while it can be reached. Holds
+        the rules forgetting a download holds; never the folder rule, which
+        this is the way out of.
         """
         text = _typed(folder)
         async with self._conflict_rules.hold("forget_tender_folder_records", update=True, migration=True, prune=True):
@@ -210,6 +213,33 @@ class TenderFolderService:
             return None
         state = self._store.condition(place)
         return None if state is None else _unreachable(place.folder, state)
+
+    def records_refusal(self, folder: str) -> Refused | None:
+        """Why a change to what is recorded under *folder* waits, or ``None``.
+
+        Refuses as :meth:`not_current_refusal` does, and for the folder the
+        settings name while its drive is gone, it is missing or it cannot be
+        written. Looks at the folder.
+        """
+        not_current = self.not_current_refusal(folder)
+        if not_current is not None:
+            return not_current
+        place = self._store.place()
+        state = self._store.condition(place)
+        return None if state is None else _unreachable(place.folder, state)
+
+    def not_current_refusal(self, folder: str) -> Refused | None:
+        """Why a change to what is recorded under *folder* waits because the settings name another folder, or ``None``.
+
+        Refuses ``folder_unreachable`` with the state ``folder_not_current``
+        whatever *folder*'s own state; looks at no folder's condition.
+        """
+        place = self._store.place()
+        if self._store.resolved(folder) == self._store.resolved(place.folder):
+            return None
+        return Refused(
+            FOLDER_UNREACHABLE, not_current_message(folder, place.folder), folder=folder, state=FOLDER_NOT_CURRENT
+        )
 
     def _state_io(self) -> dict[str, Any]:
         place = self._store.place()
@@ -298,10 +328,18 @@ class TenderFolderService:
         return self._state_io()
 
     def _forget_io(self, text: str) -> dict[str, Any]:
-        if self._store.resolved(text) not in self._recorded():
+        target = self._store.resolved(text)
+        if target not in self._recorded():
             raise Refused("invalid_value", _nothing_recorded(text))
+        if self.records_refusal(text) is None:
+            raise Refused(
+                "invalid_value",
+                f"{text} is Tender's folder and can be reached, so nothing recorded under it is forgotten.",
+            )
         for records in self._records:
-            records.forget_records_under(text)
+            for folder in records.recorded_folders():
+                if self._store.resolved(folder) == target:
+                    records.forget_records_under(folder)
         self._log_debug(f"[folder] forgot what is recorded under {text}")
         return self._state_io()
 

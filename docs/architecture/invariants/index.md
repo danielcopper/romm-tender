@@ -38,13 +38,13 @@ Each area, the paths it covers, and its file:
 - [Install and update](install-update.md) — `install.sh`, `backend/check.py`, `backend/*/update_*.py`,
   `scripts/package.sh`
 - [The resolver](resolver.md) — `backend/adapters/atlas_*.py`, `emulator_sources.py`, `retrodeck_folders.py`,
-  `backend/services/downloads/`, `backend/services/rom_removal.py`
+  `backend/services/downloads/`, `backend/services/rom_removal.py`, `backend/services/install_bounds.py`
 - Library sync — `backend/services/library/`, `backend/domain/sync_diff.py`, `platform_skip.py`, `collection_skip.py`:
   the run, [library-sync.md](library-sync.md); skips and stamps, [library-sync-skips.md](library-sync-skips.md);
   representatives and removals, [library-sync-removals.md](library-sync-removals.md)
 - Firmware — `backend/services/firmware/`, `backend/domain/bios_status.py`, `firmware_*.py`,
-  `services/tender_folder.py`, `frontend/src/utils/bios*.ts`: answers and verdicts, [firmware.md](firmware.md); files,
-  links and Tender's folder, [firmware-files.md](firmware-files.md)
+  `services/tender_folder.py`, `install_bounds.py`, `install_records.py`, `frontend/src/utils/bios*.ts`: answers and
+  verdicts, [firmware.md](firmware.md); files, links and Tender's folder, [firmware-files.md](firmware-files.md)
 - [Save-file sync](saves.md) — `backend/services/saves/`, `backend/domain/save_*.py`, `adapters/atlas_saves.py`,
   `adapters/gavel_native.py`
 - [Removed-game cleanup](prune.md) — `backend/services/prune/`, `frontend/src/utils/prune*.ts`

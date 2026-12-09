@@ -22,8 +22,10 @@ if TYPE_CHECKING:
     from domain.emulator_commands import EmulatorOption, LaunchingEmulator
     from domain.emulator_sources import SourcesReading
     from domain.platform_system import PlatformKeys
-    from domain.rom_install import InstallOrigin, RomInstall
+    from domain.refusal import DomainRefused
+    from domain.rom_install import InstallOrigin, RemovalBounds, RomInstall
     from domain.update_release import LatestRelease
+    from lib.errors import Refused
     from lib.partial_failure import PartialFailure
     from models.prune import InstalledContentRemoval, PruneSaveBackup, SourceClaim
     from models.shortcut_artwork import SlotAnswer, WrittenIcon
@@ -172,8 +174,7 @@ class SiblingSupersedeProvider(Protocol):
 
     The supersede lives on DownloadService, which is constructed *after*
     RomAdoptionService (it consumes the adoption service's occupancy gate), so
-    the composition root binds this after both exist — the same two-phase shape
-    ``RomRemoverProvider`` uses for the download↔removal cycle.
+    the composition root binds this after both exist.
     """
 
     def __call__(self) -> SiblingSupersedeFn: ...
@@ -451,19 +452,6 @@ class InstalledRomFilesRemoverFn(Protocol):
     """
 
     def __call__(self, rom_id: int, claims: dict[str, SourceClaim] | None = None) -> InstalledContentRemoval: ...
-
-
-class RomRemoverProvider(Protocol):
-    """Deferred access to the installed-ROM remover consumed by DownloadService.
-
-    DownloadService and RomRemovalService form a construction cycle
-    (RomRemovalService needs DownloadService's queue-cleanup seam), so the
-    composition root binds the remover after both exist and hands DownloadService
-    this getter (a ``LateBinding``). Each call returns the live
-    :class:`InstalledRomRemoverFn`; DownloadService awaits it per removal.
-    """
-
-    def __call__(self) -> InstalledRomRemoverFn: ...
 
 
 class SaveDirectoriesRecorderFn(Protocol):
@@ -957,6 +945,69 @@ class TenderFolderRecordReader(Protocol):
     def recorded_folders(self) -> frozenset[str]: ...
 
     def forget_records_under(self, folder: str) -> None: ...
+
+
+class ForgetDownloadsUnderFn(Protocol):
+    """Forgets every download recorded under one Tender folder, as forgetting a download does; deletes no file.
+
+    Takes no removal claim. Called from a worker thread: the download-queue
+    entries are dropped on the event loop, which owns the queue.
+    """
+
+    def __call__(self, folder: str) -> None: ...
+
+
+class ForgetDownloadsUnderProvider(Protocol):
+    """Deferred read of :class:`ForgetDownloadsUnderFn`.
+
+    It lives on RomRemovalService, which is built after Tender's folder: its
+    install bounds ask Tender's folder, whose stores include the install
+    records this is handed to — so the composition root binds it after both
+    exist.
+    """
+
+    def __call__(self) -> ForgetDownloadsUnderFn: ...
+
+
+class TenderFolderRecordsRefusalFn(Protocol):
+    """Why a change to what is recorded under one Tender folder waits — a ``folder_unreachable`` refusal — or ``None``.
+
+    Looks at the folder, so it is called from a worker thread.
+    """
+
+    def __call__(self, folder: str) -> Refused | None: ...
+
+
+class TenderFolderNotCurrentRefusalFn(Protocol):
+    """Why a change to what is recorded under one Tender folder waits because the settings name another, or ``None``.
+
+    Resolves both folders' paths, so it is called from a worker thread.
+    """
+
+    def __call__(self, folder: str) -> Refused | None: ...
+
+
+class TenderFolderNotCurrentRefusalProvider(Protocol):
+    """Deferred read of a :class:`TenderFolderNotCurrentRefusalFn`, consumed by the firmware store.
+
+    Tender's folder asks the firmware store what is recorded under it, so the
+    store is built first; the composition root binds this once the folder
+    service exists.
+    """
+
+    def __call__(self) -> TenderFolderNotCurrentRefusalFn: ...
+
+
+class InstallBoundReader(Protocol):
+    """Where an install's content may be removed, and what holds a change to an install back.
+
+    Both look at folders, and ``bounds`` also reads the database in its own
+    Unit of Work, so they are called from a worker thread outside any.
+    """
+
+    def refusal(self, install: RomInstall) -> Refused | None: ...
+
+    def bounds(self, installs: Sequence[RomInstall]) -> RemovalBounds[Refused | DomainRefused]: ...
 
 
 class PrepareTenderFolderFn(Protocol):

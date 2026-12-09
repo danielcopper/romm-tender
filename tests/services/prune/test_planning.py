@@ -7,11 +7,15 @@ import logging
 from typing import Any, cast
 
 import pytest
+from _factories import _make_install_bounds
+from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_running_rom_ids import FakeRunningRomIds
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 
 from domain.rom import Rom
+from domain.rom_install import InstallOrigin, RomInstall
 from domain.version_metadata import VersionMetadata
+from lib.errors import Refused
 from services.prune._models import PruneOptions
 from services.prune.planning import GroupPlan, GroupPlanner, GroupPlannerConfig
 from services.prune.registry import PruneRegistry, PruneRegistryConfig
@@ -39,10 +43,18 @@ class _FakeLiveness:
         }
 
 
-def _rom(rom_id: int, *, group: str | None = "g", app_id: int | None = None, main: bool = False) -> Rom:
+def _rom(
+    rom_id: int,
+    *,
+    group: str | None = "g",
+    app_id: int | None = None,
+    main: bool = False,
+    platform_folder: str | None = "gba",
+) -> Rom:
     return Rom.synced(
         rom_id=rom_id,
         platform_slug="gba",
+        platform_fs_slug=platform_folder,
         name=f"Game {rom_id}",
         fs_name=f"Game {rom_id}.gba",
         shortcut_app_id=app_id,
@@ -71,11 +83,15 @@ def _planner(
     drift_answer: dict[str, Any] | None = None,
     running: set[int] | None = None,
     unread: bool = False,
+    installs: tuple[RomInstall, ...] = (),
+    unreachable: dict[str, Refused] | None = None,
 ) -> tuple[GroupPlanner, _FakeLiveness]:
     uow = FakeUnitOfWork()
     with uow:
         for row in rows:
             uow.roms.save(row)
+        for install in installs:
+            uow.rom_installs.save(install)
     liveness = _FakeLiveness(statuses)
 
     async def drift_probe(rom_id: int) -> dict[str, Any]:
@@ -98,6 +114,9 @@ def _planner(
             active_downloads=lambda: active_downloads or set(),
             drift_probe=drift_probe,
             running_rom_ids=FakeRunningRomIds(running or (), unread=unread),
+            install_bounds=_make_install_bounds(
+                FakeRetroDeckFolders(roms="/roms"), FakeUnitOfWorkFactory(uow), unreachable=unreachable
+            ),
         )
     )
     return planner, liveness
@@ -385,3 +404,77 @@ class TestARunningGameIsLeftOut:
         result, _ = await _plan(rows, {1: "vanished"}, running={1})
 
         assert isinstance(result, GroupPlan)
+
+
+_TENDER = "/run/media/deck/SD/Tender"
+_UNREACHABLE = Refused(
+    "folder_unreachable",
+    f"Tender's folder at {_TENDER} cannot be reached: the drive is not connected.",
+    folder=_TENDER,
+    state="drive_not_mounted",
+)
+
+
+def _install(rom_id: int, *, in_library: bool = True) -> RomInstall:
+    place = f"{_TENDER}/roms/gba" if in_library else "/roms/gba"
+    return RomInstall.mark_installed(
+        rom_id=rom_id,
+        file_path=f"{place}/Game {rom_id}.gba",
+        rom_dir=None,
+        platform_slug="gba",
+        system="gba",
+        installed_at="now",
+        origin=InstallOrigin.DOWNLOADED,
+        folder=_TENDER if in_library else None,
+    )
+
+
+class TestWhileTheLibraryCannotBeReached:
+    async def test_a_group_removing_a_game_in_it_is_left_as_it_is_with_the_reason(self):
+        rows = [_rom(1, app_id=0x8001)]
+        result, _ = await _plan(rows, {1: "vanished"}, installs=(_install(1),), unreachable={_TENDER: _UNREACHABLE})
+
+        assert not isinstance(result, GroupPlan)
+        assert (result["status"], result["reason"], result["message"]) == (
+            "skipped",
+            "folder_unreachable",
+            _UNREACHABLE.message,
+        )
+
+    async def test_a_group_removing_a_game_in_retrodecks_folder_goes_on(self):
+        rows = [_rom(1, app_id=0x8001)]
+        plan, _ = await _plan(
+            rows, {1: "vanished"}, installs=(_install(1, in_library=False),), unreachable={_TENDER: _UNREACHABLE}
+        )
+
+        assert isinstance(plan, GroupPlan)
+        assert plan.delete_ids == {1}
+
+    async def test_a_version_in_it_the_group_keeps_does_not_hold_the_group_back(self):
+        rows = [_rom(1), _rom(2, app_id=0x8001, main=True)]
+        plan, _ = await _plan(
+            rows,
+            {1: "vanished", 2: "live"},
+            candidates={1},
+            installs=(_install(2),),
+            unreachable={_TENDER: _UNREACHABLE},
+        )
+
+        assert isinstance(plan, GroupPlan)
+        assert plan.delete_ids == {1}
+
+
+async def test_a_game_in_the_library_with_no_platform_folder_yet_is_left_until_a_sync():
+    rows = [_rom(1, app_id=0x8001, platform_folder=None)]
+    result, _ = await _plan(rows, {1: "vanished"}, installs=(_install(1),))
+
+    assert not isinstance(result, GroupPlan)
+    assert result["reason"] == "platform_folder_unknown"
+
+
+async def test_a_group_removing_a_game_in_a_library_that_can_be_reached_goes_on():
+    rows = [_rom(1, app_id=0x8001)]
+    plan, _ = await _plan(rows, {1: "vanished"}, installs=(_install(1),))
+
+    assert isinstance(plan, GroupPlan)
+    assert plan.delete_ids == {1}

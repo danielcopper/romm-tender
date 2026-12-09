@@ -47,6 +47,8 @@ from services.firmware.store import FirmwareStore, FirmwareStoreConfig
 from services.game_detail import GameDetailService, GameDetailServiceConfig
 from services.game_process import GameProcessService, GameProcessServiceConfig
 from services.game_start import START_FOLDER, GameStartService, GameStartServiceConfig
+from services.install_bounds import InstallBounds, InstallBoundsConfig
+from services.install_records import InstallRecords, InstallRecordsConfig
 from services.leftover_tmp_cleanup import LeftoverTmpCleanupService, LeftoverTmpCleanupServiceConfig
 from services.metadata import MetadataService, MetadataServiceConfig
 from services.migration import MigrationService, MigrationServiceConfig
@@ -89,11 +91,12 @@ if TYPE_CHECKING:
     from models.shortcut_launcher import ShortcutLauncher
     from services.library import LibraryService
     from services.protocols import (
-        InstalledRomRemoverFn,
+        ForgetDownloadsUnderFn,
         ListingKeeper,
         RendererAboveCeilingFn,
         SaveDirectoriesRecorderFn,
         SiblingSupersedeFn,
+        TenderFolderNotCurrentRefusalFn,
     )
     from services.saves import SaveService
 
@@ -287,9 +290,11 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
 
     # The firmware store records files under Tender's folder, which asks it
     # what is recorded there, while every write into the store goes through
-    # the folder made ready for it — so the store is built first and reaches
-    # the folder service through this binding.
+    # the folder made ready for it and every change to a store file asks
+    # whether the settings name another folder than its own — so the store is
+    # built first and reaches the folder service through these bindings.
     prepare_folder_binding: LateBinding[str] = LateBinding("prepare_folder")
+    not_current_binding: LateBinding[TenderFolderNotCurrentRefusalFn] = LateBinding("not_current_refusal")
     firmware_store = FirmwareStore(
         config=FirmwareStoreConfig(
             romm_api=cfg.adapters.romm_api,
@@ -297,10 +302,19 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             platform_firmware_resolver=cfg.adapters.platform_firmware_resolver,
             platform_systems=platform_systems,
             prepare_folder=prepare_folder_binding.get,
+            not_current_refusal=not_current_binding.get,
             uow_factory=cfg.callbacks.uow_factory,
             clock=cfg.runtime.clock,
             data_dir=cfg.directories.data_dir,
             logger=cfg.runtime.logger,
+        )
+    )
+
+    forget_downloads_binding: LateBinding[ForgetDownloadsUnderFn] = LateBinding("forget_downloads")
+    install_records = InstallRecords(
+        config=InstallRecordsConfig(
+            uow_factory=cfg.callbacks.uow_factory,
+            forget_downloads_under=forget_downloads_binding.get,
         )
     )
 
@@ -309,7 +323,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         config=TenderFolderServiceConfig(
             store=cfg.adapters.tender_folder,
             sources=cfg.adapters.emulator_sources,
-            records=(firmware_store,),
+            records=(firmware_store, install_records),
             settings=cfg.stores.settings,
             settings_persister=cfg.callbacks.settings_persister,
             uow_factory=cfg.callbacks.uow_factory,
@@ -321,6 +335,14 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     )
     folder_unreachable_binding.set(tender_folder_service.unreachable_refusal)
     prepare_folder_binding.set(tender_folder_service.do_prepare_for_write)
+    not_current_binding.set(lambda: tender_folder_service.not_current_refusal)
+    install_bounds = InstallBounds(
+        config=InstallBoundsConfig(
+            retrodeck_folders=cfg.callbacks.retrodeck_folders,
+            records_refusal=tender_folder_service.records_refusal,
+            uow_factory=cfg.callbacks.uow_factory,
+        )
+    )
 
     # Forward-reference bindings for producers constructed later in this
     # function. Consumers receive ``binding.get`` (a bound method); the
@@ -328,13 +350,9 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # Accessing ``.get()`` before ``.set()`` raises RuntimeError instead of
     # the NameError a bare forward-ref lambda would produce.
     pending_sync_binding: LateBinding[dict[int, dict[str, Any]]] = LateBinding("pending_sync")
-    # DownloadService needs RomRemovalService.remove_rom_unchecked for the sibling
-    # supersede, but RomRemovalService needs DownloadService's queue-cleanup seam —
-    # a construction cycle. Bind the remover after both services exist.
-    rom_remover_binding: LateBinding[InstalledRomRemoverFn] = LateBinding("rom_remover")
     # RomAdoptionService needs DownloadService's sibling supersede (#1298), but
-    # DownloadService needs the adoption service's occupancy gate — the same
-    # shape of cycle, bound after both exist.
+    # DownloadService needs the adoption service's occupancy gate — a construction
+    # cycle, bound after both exist.
     sibling_supersede_binding: LateBinding[SiblingSupersedeFn] = LateBinding("sibling_supersede")
     # MigrationService re-records the save directories once a home migration has
     # moved the files, but SaveService is built after it (it takes the migration
@@ -607,6 +625,20 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             logger=cfg.runtime.logger,
         ),
     )
+    rom_removal_service = RomRemovalService(
+        config=RomRemovalServiceConfig(
+            logger=cfg.runtime.logger,
+            loop=cfg.runtime.loop,
+            clock=cfg.runtime.clock,
+            emit=cfg.runtime.emit,
+            rom_file_store=cfg.adapters.rom_file_store,
+            install_bounds=install_bounds,
+            download_queue_cleanup=download_queue,
+            uow_factory=cfg.callbacks.uow_factory,
+            conflict_rules=conflict_rules,
+        ),
+    )
+    forget_downloads_binding.set(lambda: rom_removal_service.forget_downloads_under)
     download_unpacker = DownloadUnpacker(
         config=DownloadUnpackerConfig(
             download_file_store=cfg.adapters.download_file_store,
@@ -642,7 +674,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             retrodeck_folders=cfg.callbacks.retrodeck_folders,
             target_gate=rom_adoption_service.check_download_target,
             uow_factory=cfg.callbacks.uow_factory,
-            rom_remover=rom_remover_binding.get,
+            rom_remover=rom_removal_service.remove_rom_unchecked,
             conflict_rules=conflict_rules,
         ),
     )
@@ -656,22 +688,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
-    rom_removal_service = RomRemovalService(
-        config=RomRemovalServiceConfig(
-            logger=cfg.runtime.logger,
-            loop=cfg.runtime.loop,
-            clock=cfg.runtime.clock,
-            emit=cfg.runtime.emit,
-            rom_file_store=cfg.adapters.rom_file_store,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
-            download_queue_cleanup=download_service,
-            uow_factory=cfg.callbacks.uow_factory,
-            conflict_rules=conflict_rules,
-        ),
-    )
-    # Close the download↔removal cycle: DownloadService's sibling supersede now
-    # resolves the live remover through this binding (#1298).
-    rom_remover_binding.set(lambda: rom_removal_service.remove_rom_unchecked)
     sibling_supersede_binding.set(lambda: download_service.supersede_sibling_installs)
 
     firmware_service = FirmwareService(
@@ -840,6 +856,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             drift_probe=save_sync_service.check_local_drift,
             reachability_probe=connection_service.probe_reachability,
             active_downloads=download_service.active_download_rom_ids,
+            install_bounds=install_bounds,
             conflict_rules=conflict_rules,
         ),
     )
@@ -911,6 +928,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             drift_probe=save_sync_service.check_local_drift,
             running_rom_ids=running_games.running_rom_ids,
             remove_installed_files=rom_removal_service.delete_rom_files,
+            install_bounds=install_bounds,
             settings=cfg.stores.settings,
             run_claim=prune_conflicts,
             conflict_rules=conflict_rules,

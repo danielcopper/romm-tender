@@ -84,6 +84,24 @@ class TestScanSourceViolations:
         assert len(findings) == 1
         assert "platform_system" in findings[0]
 
+    @pytest.mark.parametrize(
+        ("holder", "seam"), [("self._install_bounds", "bounds"), ("self", "_bounds"), ("self", "_bound")]
+    )
+    def test_an_installs_bound_asked_inside_uow_is_flagged(self, holder: str, seam: str):
+        # InstallBounds reads the games' platform folders in a UoW of its own.
+        findings = check.scan_source(
+            "class S:\n"
+            "    def go(self, rom_id):\n"
+            "        with self._uow_factory() as uow:\n"
+            "            install = uow.rom_installs.get(rom_id)\n"
+            f"            bounds = {holder}.{seam}([install])\n"
+            "        return bounds\n",
+            "svc.py",
+        )
+        assert len(findings) == 1
+        assert seam in findings[0]
+        assert "UoW-opening seam" in findings[0]
+
     def test_a_games_system_asked_inside_uow_is_flagged(self):
         findings = check.scan_source(
             "class S:\n"
@@ -308,7 +326,6 @@ class TestIoSeamsViolations:
         ("holder", "wrapper"),
         [
             ("self", "_rom_folder"),
-            ("self", "_rom_folders"),
             ("self", "_resolve_target"),
             ("self", "_platform_dir"),
             ("self", "_saves_root"),
@@ -328,6 +345,20 @@ class TestIoSeamsViolations:
         )
         assert len(findings) == 1
         assert wrapper in findings[0]
+        assert "file-I/O seam" in findings[0]
+
+    def test_whether_an_install_waits_asked_inside_uow_is_flagged(self):
+        findings = check.scan_source(
+            "class S:\n"
+            "    def go(self, rom_id):\n"
+            "        with self._uow_factory() as uow:\n"
+            "            install = uow.rom_installs.get(rom_id)\n"
+            "            refusal = self._install_bounds.refusal(install)\n"
+            "        return refusal\n",
+            "svc.py",
+        )
+        assert len(findings) == 1
+        assert "refusal" in findings[0]
         assert "file-I/O seam" in findings[0]
 
     def test_realpath_inside_uow_is_flagged(self):

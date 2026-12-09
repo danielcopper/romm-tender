@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any, cast
 
 import pytest
 import pytest_asyncio
-from _factories import _make_conflict_rules
+from _factories import _make_conflict_rules, _make_install_bounds
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_running_rom_ids import FakeRunningRomIds
 from fakes.fake_shortcut_artwork_job import FakeShortcutArtworkJob
@@ -354,6 +354,7 @@ async def harness() -> Harness:
         release_tasks=BackgroundTasks(logger=logging.getLogger("test-prune-conflicts")),
     )
     artwork_job = FakeShortcutArtworkJob()
+    retrodeck = FakeRetroDeckFolders(saves="/saves", roms="/roms", bios="/bios", home="/retrodeck")
     service = PruneService(
         config=PruneServiceConfig(
             loop=loop,
@@ -375,12 +376,13 @@ async def harness() -> Harness:
             prepare_folder=folder,
             prune_artifacts=artifacts,
             steam_recovery=steam_recovery,
-            retrodeck_folders=FakeRetroDeckFolders(saves="/saves", roms="/roms", bios="/bios", home="/retrodeck"),
+            retrodeck_folders=retrodeck,
             save_coordinator=saves,
             active_downloads=lambda: set(active),
             drift_probe=drift,
             running_rom_ids=FakeRunningRomIds(),
             remove_installed_files=installed_remover,
+            install_bounds=_make_install_bounds(retrodeck, FakeUnitOfWorkFactory(uow)),
             settings={"preferred_region": "USA"},
             run_claim=conflicts,
             conflict_rules=_make_conflict_rules(prune_conflicts=conflicts),

@@ -21,10 +21,9 @@ from typing import TYPE_CHECKING
 from domain.bios_status import BiosFileEntry, build_file_entry
 from domain.firmware_groups import fetched_as_required
 from domain.firmware_match import MATCHED_CONTENT
-from domain.firmware_places import REFUSED_NOT_INSTALLED, PlaceRefusal, place_refusal
+from domain.firmware_places import REFUSED_NOT_INSTALLED, PlaceRefusal, wanted_refusal
 from domain.firmware_rows import (
     LibraryFirmware,
-    OwnedLinks,
     StoreCopy,
     folder_entries,
     folder_place,
@@ -42,6 +41,7 @@ if TYPE_CHECKING:
 
     from domain.firmware_places import PlaceLook
     from domain.firmware_wants import FirmwareCatalogue, FirmwarePlacement, FolderFile
+    from services.firmware.store import StoreView
     from services.protocols import FirmwareFileStore
 
 
@@ -51,17 +51,20 @@ class RowInputs:
 
     ``library`` is the files RomM lists under this platform's own folder
     (:func:`~domain.firmware_rows.platform_library`) whose names can lie in the
-    store, and ``copies`` this platform's store files. ``looks`` keeps one look
-    per place, so a place two rows name is looked at once.
+    store, and ``copies`` this platform's store files. ``looks`` keeps one
+    look per place, so a place two rows name is looked at once.
     """
 
     catalogue: FirmwareCatalogue
     platform_folder: str
     library: tuple[LibraryFirmware, ...]
-    copies: tuple[StoreCopy, ...]
-    owned: OwnedLinks
+    store: StoreView
     files: FirmwareFileStore
     looks: dict[str, PlaceLook] = field(default_factory=dict)
+    copies: tuple[StoreCopy, ...] = field(init=False)
+
+    def __post_init__(self) -> None:
+        self.copies = self.store.copies_of(self.platform_folder)
 
     def look(self, place: str) -> PlaceLook:
         if place not in self.looks:
@@ -125,6 +128,7 @@ def _file_row(inputs: RowInputs, placement: FirmwarePlacement, emulator: str | N
     place = placement.place
     look = inputs.look(place) if place is not None else None
     library = library_match(placement, inputs.library)
+    copy = store_copy(placement, inputs.copies)
     entry = build_file_entry(
         placement.file_name,
         placement.present is True,
@@ -138,24 +142,32 @@ def _file_row(inputs: RowInputs, placement: FirmwarePlacement, emulator: str | N
     facts = place_facts(
         place=place,
         look=look,
-        refusal=_refusal(catalogue, placement, place, look),
+        refusal=_refusal(inputs, placement, place, look, copy),
         library=library,
-        copy=store_copy(placement, inputs.copies),
+        copy=copy,
         platform_folder=inputs.platform_folder,
         source=catalogue.source or "",
-        owned=inputs.owned,
+        owned=inputs.store.owned,
         satisfied=placement.satisfied,
     )
     return entry.with_changes(**facts)
 
 
 def _refusal(
-    catalogue: FirmwareCatalogue, placement: FirmwarePlacement, place: str | None, look: PlaceLook | None
+    inputs: RowInputs, placement: FirmwarePlacement, place: str | None, look: PlaceLook | None, copy: StoreCopy | None
 ) -> PlaceRefusal | None:
-    """Why no link goes to *place*: first that the source states the emulator is not installed, then the place's own."""
+    catalogue = inputs.catalogue
     if placement.emulator in catalogue.not_installed:
         return PlaceRefusal(REFUSED_NOT_INSTALLED)
-    return place_refusal(place, look, catalogue.roots, unreadable=placement.place_unreadable)
+    return wanted_refusal(
+        place,
+        look,
+        catalogue.roots,
+        target=copy.path if copy is not None else None,
+        unreadable=placement.place_unreadable,
+        held=inputs.store.held,
+        present=inputs.store.owned.present,
+    )
 
 
 def _folder_rows(
@@ -213,12 +225,12 @@ def _recognised_folder_rows(
         facts = place_facts(
             place=place,
             look=look,
-            refusal=_refusal(catalogue, placement, place, look),
+            refusal=_refusal(inputs, placement, place, look, copy),
             library=library,
             copy=copy,
             platform_folder=inputs.platform_folder,
             source=catalogue.source or "",
-            owned=inputs.owned,
+            owned=inputs.store.owned,
             satisfied=satisfied,
         )
         rows.append(entry.with_changes(**facts))
@@ -255,7 +267,7 @@ def _stated_folder_rows(
     """The rows of every other file in the folder the resolver stated something about, none of *named*."""
     rows: list[BiosFileEntry] = []
     for statement in placement.folder_files:
-        if statement.path in named or (statement.target or "") in inputs.owned.store_targets:
+        if statement.path in named or (statement.target or "") in inputs.store.owned.store_targets:
             continue
         name = os.path.basename(statement.path)
         entry = _in_folder(
@@ -275,7 +287,7 @@ def _stated_folder_rows(
             copy=None,
             platform_folder=inputs.platform_folder,
             source=inputs.catalogue.source or "",
-            owned=inputs.owned,
+            owned=inputs.store.owned,
             satisfied=statement.satisfied,
         )
         rows.append(entry.with_changes(**facts))

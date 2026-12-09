@@ -18,8 +18,11 @@ removes such a link where none does. It removes a link of Tender's that no
 emulator of a source read whole wants any more on this platform, unless the
 caller found another platform that wants it or could not ask one. It records a
 link of Tender's found at a new place, and drops the record of a place it may
-touch where no link of Tender's to the recorded file lies any more. It
-downloads nothing.
+touch where no link of Tender's to the recorded file lies any more. A link to
+a store file recorded under another Tender folder than the settings name it
+neither places, puts back, removes nor records, and that link's record stays: a
+place wanted for such a file carries a refusal naming that folder
+(:func:`held_refusal`). It downloads nothing.
 
 Pure compute — the caller looks at the places and carries the plan out.
 """
@@ -41,19 +44,22 @@ if TYPE_CHECKING:
 # the folder it lies in is not there, and Tender creates none. ``unreadable``:
 # the resolver could not look at it. ``no_place``: the answer names no place
 # for the file. ``not_installed``: the source states the emulator is not
-# installed, so nothing is linked for it.
+# installed, so nothing is linked for it. ``folder_not_current``: the store
+# file wanted there is recorded under another Tender folder than the settings
+# name, which the refusal names.
 REFUSED_ROOT_ASSUMED = "root_assumed"
 REFUSED_FOLDER_MISSING = "folder_missing"
 REFUSED_UNREADABLE = "unreadable"
 REFUSED_NO_PLACE = "no_place"
 REFUSED_NOT_INSTALLED = "not_installed"
+REFUSED_FOLDER_NOT_CURRENT = "folder_not_current"
 
 # What lies at a place, as a row states it. ``linked``: Tender's link to this
 # platform's store copy. ``linked_elsewhere``: Tender's link to another
 # platform's store copy. ``not_linked``: free, or a link of Tender's that points
-# at nothing, while a store copy waits to be linked there. ``occupied``: a file,
-# a folder or a link that is not Tender's. ``free``: nothing, and no store copy
-# to link.
+# at nothing, while this platform's store holds a copy for it. ``occupied``: a
+# file, a folder or a link that is not Tender's. ``free``: nothing, and no store
+# copy to link.
 LINK_LINKED = "linked"
 LINK_ELSEWHERE = "linked_elsewhere"
 LINK_NOT_LINKED = "not_linked"
@@ -174,6 +180,37 @@ def place_refusal(
     return None
 
 
+def held_refusal(
+    target: str | None, look: PlaceLook | None, held: Mapping[str, str], present: frozenset[str]
+) -> PlaceRefusal | None:
+    """Why a place gets no link to the store file at *target*: it is held back, or ``None``.
+
+    *held* maps the store path of each file recorded under another Tender
+    folder than the settings name to that folder. A place where Tender's link
+    to that very file lies while the file is on disk is refused nothing: the
+    link stays and serves.
+    """
+    if target is None or target not in held:
+        return None
+    if look is not None and look.link_target == target and target in present:
+        return None
+    return PlaceRefusal(REFUSED_FOLDER_NOT_CURRENT, held[target])
+
+
+def wanted_refusal(
+    place: str | None,
+    look: PlaceLook | None,
+    roots: SourceRoots | None,
+    *,
+    target: str | None,
+    unreadable: bool,
+    held: Mapping[str, str],
+    present: frozenset[str],
+) -> PlaceRefusal | None:
+    """Why *place* gets no link to the store file at *target*: the place's own refusal first, then the file's."""
+    return place_refusal(place, look, roots, unreadable=unreadable) or held_refusal(target, look, held, present)
+
+
 def is_own_link(
     place: str, look: PlaceLook, store_targets: Mapping[str, str], records: Mapping[str, FirmwareLink]
 ) -> bool:
@@ -228,6 +265,7 @@ def plan_link_update(
     blocked: frozenset[str],
     judged: frozenset[str] = frozenset(),
     wanted_elsewhere: frozenset[tuple[str, str]] = frozenset(),
+    held: frozenset[str] = frozenset(),
 ) -> LinkUpdatePlan:
     """Bring *platform_folder*'s links up to date over every place an emulator wants a store file at.
 
@@ -241,18 +279,20 @@ def plan_link_update(
     any more, for this platform or for another. *wanted_elsewhere* holds, by
     source and place, every link another platform wants or could not be asked
     about. Such a link in any other source stays. A link of Tender's whose
-    store file is gone goes wherever its place may be touched.
+    store file is gone goes wherever its place may be touched. A place where a
+    link to a store path of *held* lies is left as it is, and so is a record
+    naming one.
     """
     plan = _Plan()
     seen: set[str] = set()
     for want in wanted:
-        if want.place in seen or want.refusal is not None:
+        if want.place in seen or want.refusal is not None or looks[want.place].link_target in held:
             seen.add(want.place)
             continue
         seen.add(want.place)
         _plan_wanted(plan, want, looks[want.place], store_targets, present, records)
     for place, record in records.items():
-        if place in seen or record.platform_folder != platform_folder or place in blocked:
+        if place in seen or record.platform_folder != platform_folder or place in blocked or record.target in held:
             continue
         unwanted = record.source in judged and (record.source, place) not in wanted_elsewhere
         _plan_recorded(plan, record, looks[place], present, unwanted=unwanted)

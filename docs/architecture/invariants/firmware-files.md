@@ -32,12 +32,42 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   `TenderFolderRecordReader` off its `firmware_store` rows, forgets its records under a folder by removing Tender's
   links to those files — except one under a root the resolver only assumed or whose source's roots could not be asked —
   and deleting no file, and every firmware use case that writes into the store or links into it names the folder rule
-  (`tests/services/test_firmware_store.py::TestTendersFolderRecords` and `::TestFolderRule`). That it makes every write
-  ready through `do_prepare_for_write` is prompt-only: its tests hand it a stub in that function's place. Prompt-only: a
-  new store that writes there must call `do_prepare_for_write` first, answer `TenderFolderRecordReader` and join the
-  `records` tuple in `bootstrap/services.py`, and a use case that touches the folder's files names the folder rule
-  (`folder=True`); a recovery bundle is never a record — Tender lists bundles from the folder and keeps no record of
-  them
+  (`tests/services/test_firmware_store.py::TestTendersFolderRecords` and `::TestFolderRule`). The folder rule looks only
+  at the folder the settings name, so the store also asks `TenderFolderService.not_current_refusal` for the folder of
+  each store file it would delete or replace, and holds back one recorded under another folder than the settings name
+  (`StoreFileHeldBack`): it stays with its links and its record — a row's Delete that reaches nothing else refuses
+  `folder_unreachable`, any other Delete answers `delete_incomplete` with the reason while the rest goes, a download or
+  "Replace…" of it refuses `folder_unreachable` before anything is written, and "Download all" passes over it with the
+  reason and fetches the rest; bringing the links up to date neither removes a link of Tender's to it nor drops that
+  link's record, and places no new link to it, whether that folder's drive is there or not
+  (`domain/firmware_places.py::plan_link_update`'s `held`), and a place wanted for it carries the refusal
+  `folder_not_current` naming that folder, the one answer the rows and the link update share
+  (`domain/firmware_places.py::wanted_refusal`); it counts as the store's copy whether its drive is there or not
+  (`StoreCopy.held_under`), so its row offers no download and "Download required" leaves it out
+  (`tests/services/test_firmware_store.py::TestAStoreFileUnderAFolderWhoseRecordsMayNotChange`,
+  `tests/domain/test_firmware_places.py::TestAPlaceWantedForAHeldStoreFile` and
+  `::TestALinkToAStoreFileWhoseRecordsMayNotChange`,
+  `tests/services/test_tender_folder.py::TestARecordUnderAnotherFolder`, `tests/contract/test_tender_folder.py`). That
+  it makes every write ready through `do_prepare_for_write` is prompt-only: its tests hand it a stub in that function's
+  place. The installs are the second store: `InstallRecords` answers `TenderFolderRecordReader` off
+  `rom_installs.folder` and forgets a folder's installs through `RomRemovalService.forget_downloads_under`, which drops
+  their records and queue entries and deletes no file
+  (`tests/services/test_rom_removal.py::TestForgettingTheDownloadsUnderAFolder`,
+  `tests/contract/test_tender_folder.py`). Their use cases do not name the folder rule, which refuses a call whole:
+  uninstalling, forgetting a download, a version switch and the removed-game cleanup ask
+  `TenderFolderService.records_refusal` for each install's folder through `InstallBounds`, so an install under a folder
+  that cannot be reached — or under another folder than the settings name — waits with `folder_unreachable` while one in
+  RetroDECK's folder goes on, and a bulk uninstall reports the waiting ones in its partial result
+  (`tests/services/test_tender_folder.py::TestAChangeToARecord`,
+  `tests/services/test_rom_removal.py::TestWhileTheLibraryCannotBeReached`,
+  `tests/services/test_version_switch.py::TestWhileTheLibraryCannotBeReached`,
+  `tests/services/prune/test_planning.py::TestWhileTheLibraryCannotBeReached`). Prompt-only: a new store that writes
+  there must call `do_prepare_for_write` first, answer `TenderFolderRecordReader` and join the `records` tuple in
+  `bootstrap/services.py`; a use case that writes into the folder names the folder rule (`folder=True`), and every path
+  that deletes or replaces a recorded file, or places or removes a link to one — all but forgetting that record's
+  folder, which is the way out — asks `records_refusal` for that record's folder, or `not_current_refusal` where the
+  folder rule already holds the call, since the folder rule alone passes a record under another folder; a recovery
+  bundle is never a record — Tender lists bundles from the folder and keeps no record of them
 - **No link is placed at a place the resolver could not look at (`firmware-path-inaccessible`)** — test + prompt-only —
   nobody could see what lies there, so a link could not be judged against it, and a place the resolver cannot read is
   usually one the emulator cannot read either (#2190). The row's verdict is withheld, grey, and its sentence names the
@@ -88,15 +118,16 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   `on_server` describes what the library holds _now_, not who wrote the file: authorise on it and a file dropped from
   RomM after we downloaded it is stranded on disk. The count the UI offers is bound to the same set: `deletable_count`
   on the `get_platform_firmware_status` payload counts every file of this platform's store that Tender has a record of
-  and that is on disk — a copy only another emulator uses and a second copy of the same bytes included — and the older
-  downloads still on disk, one a Delete could not reach included (#2191 D29;
+  and that is on disk — a copy only another emulator uses and a second copy of the same bytes included, one held back
+  for its Tender folder not, whether its drive is there or not (`StoreCopy.deletable`) — and the older downloads still
+  on disk, one a Delete could not reach included (#2191 D29;
   `tests/services/test_firmware.py::TestGetFirmwareStatusDeletableCount`); each row carries the name its Delete is
-  addressed by (`delete_name`) — its store file, the older download of the library file that fills it, or the older
-  download lying at its own place — and `delete_name` and `deletable_count` alone gate a row's Delete offer. **Both
-  buttons reach one removal** (`PlatformBiosDeleter._delete_io` over `FirmwareStore.do_remove`, under a name selection
-  per button): a second copy of that loop is the shape this rule is about, because the copies would drift silently.
-  **Nothing mechanical stands behind any of this.** A delete path looping a status list on `downloaded` alone would go
-  green — which is exactly the shape the older one had when it destroyed that file
+  addressed by (`delete_name`) — its store file where the count takes it, the older download of the library file that
+  fills it, or the older download lying at its own place — and `delete_name` and `deletable_count` alone gate a row's
+  Delete offer. **Both buttons reach one removal** (`PlatformBiosDeleter._delete_io` over `FirmwareStore.do_remove`,
+  under a name selection per button): a second copy of that loop is the shape this rule is about, because the copies
+  would drift silently. **Nothing mechanical stands behind any of this.** A delete path looping a status list on
+  `downloaded` alone would go green — which is exactly the shape the older one had when it destroyed that file
 - **A BIOS link goes only to a place the resolver states, for an emulator its source does not state not installed on
   every entry it lists it under (`FirmwareCatalogue.linkable`), in every enabled source, a sealed catalogue's places
   included while its rows stay withheld** — test + prompt-only
@@ -107,7 +138,8 @@ are in [firmware](firmware.md); which RetroDECK folders a download or removal ma
   sync, and any kept since — or that Tender holds store files for; it keeps the link where no listing was ever kept or
   such a platform or its source could not be read, and the next update asks again; an installed emulator whose wants the
   resolver could not read wants no place, since the resolver states none; a link whose store file is gone goes wherever
-  its place may be touched
+  its place may be touched; none of this touches a link to a store file recorded under another Tender folder than the
+  settings name (the first entry)
 
   `tests/services/test_firmware_store.py::TestOnlyAnInstalledEmulatorIsLinkedFor` (no link for an emulator stated not
   installed; a link nobody wants removed; a link the user put there, one under a root only assumed, one in a source not

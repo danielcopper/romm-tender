@@ -16,7 +16,6 @@ from dataclasses import dataclass
 from functools import partial
 from typing import TYPE_CHECKING, Any
 
-from domain.retrodeck_folders import FolderRefused, folder_of
 from lib.background_tasks import BackgroundTasks
 from lib.errors import NamedRefused, NotInstalled, Refused
 from lib.partial_failure import PartialFailure
@@ -25,8 +24,9 @@ from models.prune import InstalledContentRemoval
 
 if TYPE_CHECKING:
     import logging
-    from collections.abc import AsyncIterator, Callable, Iterable
+    from collections.abc import AsyncIterator, Callable, Mapping, Sequence
 
+    from domain.refusal import DomainRefused
     from domain.rom_install import RomInstall
     from models.prune import MutationOutcome, SourceClaim
     from services.protocols import (
@@ -34,7 +34,7 @@ if TYPE_CHECKING:
         ConflictRules,
         DownloadQueueCleanup,
         EventEmitter,
-        RetroDeckFolders,
+        InstallBoundReader,
         RomFileStore,
         UnitOfWorkFactory,
     )
@@ -63,8 +63,8 @@ class RomRemovalServiceConfig:
     """Frozen wiring bundle handed to ``RomRemovalService.__init__``.
 
     Holds the runtime infrastructure, the Protocol-typed filesystem
-    adapter, RetroDECK's folders (a system's own ROM folder bounds the removal
-    of its games), the ``DownloadQueueCleanup`` eviction seam (``None`` when no
+    adapter, the install bounds (the folder each removal stays inside, and
+    what holds a change to an install back), the ``DownloadQueueCleanup`` eviction seam (``None`` when no
     download cleanup is wired), the SQLite Unit-of-Work factory (the transactional seam over the
     ``rom_installs`` repository), and the ``ConflictRules`` a use case an
     endpoint calls checks at its entry.
@@ -77,7 +77,7 @@ class RomRemovalServiceConfig:
     clock: Clock
     emit: EventEmitter
     rom_file_store: RomFileStore
-    retrodeck_folders: RetroDeckFolders
+    install_bounds: InstallBoundReader
     download_queue_cleanup: DownloadQueueCleanup | None
     uow_factory: UnitOfWorkFactory
     conflict_rules: ConflictRules
@@ -102,7 +102,7 @@ class RomRemovalService:
         self._clock = config.clock
         self._emit = config.emit
         self._rom_file_store = config.rom_file_store
-        self._retrodeck_folders = config.retrodeck_folders
+        self._install_bounds = config.install_bounds
         self._download_queue_cleanup = config.download_queue_cleanup
         self._uow_factory = config.uow_factory
         self._rules = config.conflict_rules
@@ -114,25 +114,25 @@ class RomRemovalService:
         # (`.importlinter`, no-stdlib-io-in-services).
         self._removals_in_flight: set[int] = set()
 
-    def _rom_folders(self, systems: Iterable[str]) -> dict[str, str | FolderRefused]:
-        """Each of *systems*' own ROM folder, which bounds the removal of its games, or that system's refusal.
+    def _bounds(self, installs: Sequence[RomInstall]) -> Mapping[int, str | Refused | DomainRefused]:
+        """Each install's bound, or the refusal that stands for it.
 
-        Raises the refusal that stands for every system — RetroDECK not
-        detected, naming no ROM folder, reporting that its folders are
-        defaults, or failing to answer — so a removal never runs against a
-        guessed bound.
+        Raises RetroDECK's refusal where it stands for every install —
+        RetroDECK not detected, naming no ROM folder, reporting that its
+        folders are defaults, or failing to answer — so a removal never runs
+        against a guessed bound.
         """
-        folders = self._retrodeck_folders.rom_folders(systems)
-        if isinstance(folders, FolderRefused):
-            raise folders
-        return folders
+        bounds = self._install_bounds.bounds(installs)
+        if bounds.whole is not None:
+            raise bounds.whole
+        return bounds.by_rom_id
 
-    def _rom_folder(self, system: str) -> str:
-        """*system*'s own ROM folder, which bounds the removal of its games; raises its refusal where there is none."""
-        folder = folder_of(self._rom_folders([system]), system)
-        if isinstance(folder, FolderRefused):
-            raise folder
-        return folder
+    def _bound(self, install: RomInstall) -> str:
+        """The folder a removal of *install* stays inside; raises the refusal that stands for it where there is none."""
+        bound = self._install_bounds.bounds([install]).by_rom_id[install.rom_id]
+        if not isinstance(bound, str):
+            raise bound
+        return bound
 
     def _delete_rom_files(
         self,
@@ -150,9 +150,8 @@ class RomRemovalService:
         it lives as a bare file in its system's shared folder, which must
         **never** be removed — so only the launch file itself is deleted.
         ``is_inside_folder`` stays the path-containment guard before any
-        removal, against *folder*: the install's system's own ROM folder, which
-        a caller removing many installs asked for once, or :meth:`_rom_folder`
-        answers here.
+        removal, against *folder*: the install's bound, which a caller
+        removing many installs asked for once, or :meth:`_bound` answers here.
 
         *claims* is the claim map a cleanup run that sealed a recovery bundle
         hands in; its absence marks a caller that has no bundle at all and
@@ -162,7 +161,7 @@ class RomRemovalService:
         file_path = install.file_path
 
         if folder is None:
-            folder = self._rom_folder(install.system)
+            folder = self._bound(install)
         if rom_dir:
             if not is_inside_folder(rom_dir, folder):
                 raise ValueError(f"Refusing to delete path outside roms directory: {rom_dir}")
@@ -252,8 +251,8 @@ class RomRemovalService:
         if install is None:
             return InstalledContentRemoval(changed=False, ambiguous=False)
         # No bound, so nothing was touched: a refusal, never an ambiguity.
-        folder = folder_of(self._retrodeck_folders.rom_folders([install.system]), install.system)
-        if isinstance(folder, FolderRefused):
+        folder = self._install_bounds.bounds([install]).by_rom_id[install.rom_id]
+        if not isinstance(folder, str):
             return InstalledContentRemoval(changed=False, ambiguous=False, failure=folder.message)
         try:
             outcome = self._delete_rom_files(install, claims, folder=folder)
@@ -275,6 +274,15 @@ class RomRemovalService:
         with self._uow_factory() as uow:
             uow.rom_installs.delete(rom_id)
 
+    def forget_downloads_under(self, folder: str) -> None:
+        with self._uow_factory() as uow:
+            forgotten = [install.rom_id for install in uow.rom_installs.iter_all() if install.folder == folder]
+            for rom_id in forgotten:
+                uow.rom_installs.delete(rom_id)
+        if self._download_queue_cleanup is not None:
+            for rom_id in forgotten:
+                self._loop.call_soon_threadsafe(self._download_queue_cleanup.evict, rom_id)
+
     def _remove_rom_io(self, rom_id: int, install: RomInstall) -> None:
         """Sync helper for remove_rom — file deletion (outside UoW), then the install record dropped.
 
@@ -294,8 +302,13 @@ class RomRemovalService:
         Answers the recorded folder or file it finds on disk instead, dropping
         nothing: forgetting it would leave content on disk that no record
         accounts for, which only an uninstall may remove. ``None`` once the
-        record is dropped.
+        record is dropped. Raises the refusal of an install whose Tender folder
+        cannot be reached or is not the one the settings name, where a file
+        would only look gone.
         """
+        refusal = self._install_bounds.refusal(install)
+        if refusal is not None:
+            raise refusal
         for path in (install.rom_dir, install.file_path):
             if path and self._rom_file_store.exists(path):
                 return path
@@ -319,11 +332,15 @@ class RomRemovalService:
         rules. Every caller calls it inside a ``hold(..., prune=True)`` block,
         which a cancelled call's operation outlives (:meth:`_removal_claim`).
 
-        Raises :class:`NotInstalled` for a ROM with nothing installed, and
-        ``uninstall_failed`` for a removal that failed the ways a removal can —
-        an ``OSError`` from the file store, a path the guards refuse
-        (``ValueError``), or a removal the store reported as failed
-        (``RuntimeError``); anything else it raises is a bug.
+        Raises :class:`NotInstalled` for a ROM with nothing installed, the
+        refusal that stands for its bound — ``folder_unreachable`` while the
+        Tender folder it lies under cannot be reached or is not the one the
+        settings name, ``platform_folder_unknown``, ``path_traversal``, or
+        RetroDECK's — before any file is touched, and ``uninstall_failed`` for a
+        removal that failed the ways a removal can — an ``OSError`` from the
+        file store, a path the guards refuse (``ValueError``), or a removal the
+        store reported as failed (``RuntimeError``); anything else it raises is
+        a bug.
         """
         rom_id_int = int(rom_id)
         install = self._admit_removal(rom_id_int, "This ROM is already being uninstalled")
@@ -345,10 +362,12 @@ class RomRemovalService:
         through the same writer.
 
         Raises :class:`NotInstalled` for a ROM with no install record,
-        ``in_progress`` while another removal holds the ROM, and
-        :class:`FilePresent` while the recorded folder or file exists. It
-        removes no file, so it has no failure of its own to refuse: anything the
-        record drop raises, a database error included, propagates.
+        ``in_progress`` while another removal holds the ROM,
+        ``folder_unreachable`` while the Tender folder it lies under cannot be
+        reached or is not the one the settings name, and :class:`FilePresent`
+        while the recorded folder or file exists. It removes no file, so it has
+        no failure of its own to refuse: anything the record drop raises, a
+        database error included, propagates.
         """
         async with self._rules.hold("forget_download", update=True, migration=True, prune=True):
             return await self._forget_download(int(rom_id))
@@ -461,14 +480,14 @@ class RomRemovalService:
         """
         if not installs:
             return 0, []
-        folders = self._rom_folders(install.system for install in installs)
+        bounds = self._bounds(installs)
         count = 0
         errors: list[dict[str, str]] = []
         successfully_deleted: list[int] = []
         for install in installs:
             try:
-                folder = folders[install.system]
-                if isinstance(folder, FolderRefused):
+                folder = bounds[install.rom_id]
+                if not isinstance(folder, str):
                     raise folder
                 outcome = self._delete_rom_files(install, folder=folder)
                 if not outcome["success"]:
@@ -492,8 +511,10 @@ class RomRemovalService:
         ``errors`` (empty). A run in which any deletion failed answers
         :class:`UninstallIncomplete` with the same ``removed_count`` and
         ``errors``, ``errors`` holding one ``{"rom_id", "error"}`` entry per
-        failed deletion. Install records for the failing entries are left intact
-        so the user can retry. The kept shortcuts are left as they are: their
+        failed deletion, and per install refused with its bound's reason — one
+        whose Tender folder cannot be reached among them — while the others go
+        on. Install records for the failing entries are left intact so the
+        user can retry. The kept shortcuts are left as they are: their
         launch options are their appIds.
 
         Claims every ROM it is about to remove before dispatching the worker, so

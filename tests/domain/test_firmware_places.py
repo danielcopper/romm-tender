@@ -9,17 +9,21 @@ from domain.firmware_places import (
     LINK_NOT_LINKED,
     LINK_OCCUPIED,
     REFUSED_FOLDER_MISSING,
+    REFUSED_FOLDER_NOT_CURRENT,
     REFUSED_NO_PLACE,
     REFUSED_ROOT_ASSUMED,
     REFUSED_UNREADABLE,
+    LinkUpdatePlan,
     PlaceLook,
     PlaceRefusal,
     WantedLink,
+    held_refusal,
     is_own_link,
     link_state,
     place_refusal,
     plan_link_update,
     root_over,
+    wanted_refusal,
 )
 from domain.firmware_store import FirmwareLink
 from domain.source_roots import SourceRoot, SourceRoots
@@ -271,3 +275,112 @@ class TestBringingTheLinksUpToDate:
         plan = self._plan([want, want], {want.place: _FREE})
 
         assert plan.place == (want,)
+
+
+_OLD_TENDER = "/run/media/deck/SD/Tender"
+_HELD = {_GBC_COPY: _OLD_TENDER}
+_ON_DISK = frozenset({_GBC_COPY})
+
+
+def _wanted_refusal(place: str, target: str | None, *, roots: SourceRoots | None = None) -> PlaceRefusal | None:
+    return wanted_refusal(
+        place,
+        _FREE,
+        roots if roots is not None else _roots(),
+        target=target,
+        unreadable=False,
+        held=_HELD,
+        present=_ON_DISK,
+    )
+
+
+class TestAPlaceWantedForAHeldStoreFile:
+    def test_a_free_place_is_refused_naming_the_folder_the_file_is_recorded_under(self):
+        refusal = held_refusal(_GBC_COPY, _FREE, _HELD, _ON_DISK)
+
+        assert refusal == PlaceRefusal(REFUSED_FOLDER_NOT_CURRENT, _OLD_TENDER)
+
+    def test_a_free_place_is_refused_too_while_the_files_drive_is_gone(self):
+        assert held_refusal(_GBC_COPY, _FREE, _HELD, frozenset()) == PlaceRefusal(
+            REFUSED_FOLDER_NOT_CURRENT, _OLD_TENDER
+        )
+
+    def test_a_place_another_file_lies_at_is_refused_too(self):
+        look = PlaceLook(lexists=True)
+
+        assert held_refusal(_GBC_COPY, look, _HELD, _ON_DISK) == PlaceRefusal(REFUSED_FOLDER_NOT_CURRENT, _OLD_TENDER)
+
+    def test_a_place_its_own_link_lies_at_is_refused_nothing(self):
+        look = PlaceLook(lexists=True, link_target=_GBC_COPY)
+
+        assert held_refusal(_GBC_COPY, look, _HELD, _ON_DISK) is None
+
+    def test_a_place_its_own_link_lies_at_is_refused_while_the_files_drive_is_gone(self):
+        look = PlaceLook(lexists=True, link_target=_GBC_COPY)
+
+        assert held_refusal(_GBC_COPY, look, _HELD, frozenset()) == PlaceRefusal(
+            REFUSED_FOLDER_NOT_CURRENT, _OLD_TENDER
+        )
+
+    def test_a_file_that_is_not_held_or_no_file_is_refused_nothing(self):
+        assert held_refusal(_GB_COPY, _FREE, _HELD, _ON_DISK) is None
+        assert held_refusal(None, _FREE, _HELD, _ON_DISK) is None
+
+    def test_the_places_own_refusal_comes_first(self):
+        refusal = _wanted_refusal(f"{_BIOS}/gb_bios.bin", _GBC_COPY, roots=_roots(bios="assumed"))
+
+        assert refusal == PlaceRefusal(REFUSED_ROOT_ASSUMED, _BIOS)
+
+    def test_a_usable_place_carries_the_files_refusal(self):
+        refusal = _wanted_refusal(f"{_BIOS}/gb_bios.bin", _GBC_COPY)
+
+        assert refusal == PlaceRefusal(REFUSED_FOLDER_NOT_CURRENT, _OLD_TENDER)
+
+
+class TestALinkToAStoreFileWhoseRecordsMayNotChange:
+    def _plan(self, wanted, looks, *, records=(), present=frozenset({_GBC_COPY})):
+        return plan_link_update(
+            "gbc",
+            wanted,
+            looks,
+            store_targets={_GBC_COPY: "gbc"},
+            present=present,
+            records={record.place: record for record in records},
+            blocked=frozenset(),
+            judged=frozenset({"retrodeck"}),
+            held=frozenset({_GBC_COPY}),
+        )
+
+    def test_no_link_to_it_is_placed_at_a_free_place_its_refusal_names(self):
+        want = _want(f"{_BIOS}/gb_bios.bin", _GBC_COPY)
+        refusal = _wanted_refusal(want.place, want.target)
+
+        assert self._plan([_want(want.place, want.target, refusal=refusal)], {want.place: _FREE}) == LinkUpdatePlan()
+
+    def test_its_link_at_a_place_wanted_for_it_is_left_without_a_record_written(self):
+        place = f"{_BIOS}/gb_bios.bin"
+
+        plan = self._plan([_want(place, _GBC_COPY)], {place: PlaceLook(lexists=True, link_target=_GBC_COPY)})
+
+        assert plan == LinkUpdatePlan()
+
+    def test_its_link_that_points_at_nothing_stays_with_its_record(self):
+        place = f"{_BIOS}/gb_bios.bin"
+
+        plan = self._plan(
+            [_want(place, None)],
+            {place: PlaceLook(lexists=True, link_target=_GBC_COPY)},
+            records=[_record(place, _GBC_COPY)],
+            present=frozenset(),
+        )
+
+        assert plan == LinkUpdatePlan()
+
+    def test_its_link_no_emulator_wants_any_more_stays_with_its_record(self):
+        place = f"{_BIOS}/gb_bios.bin"
+
+        plan = self._plan(
+            [], {place: PlaceLook(lexists=True, link_target=_GBC_COPY)}, records=[_record(place, _GBC_COPY)]
+        )
+
+        assert plan == LinkUpdatePlan()

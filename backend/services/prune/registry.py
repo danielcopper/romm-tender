@@ -10,6 +10,7 @@ from domain.sibling_resolution import group_rows
 
 if TYPE_CHECKING:
     from domain.rom import Rom
+    from domain.rom_install import RomInstall
     from services.protocols import UnitOfWork, UnitOfWorkFactory
 
 
@@ -62,6 +63,15 @@ class PruneRegistry:
                 served |= current_generation_ids(platform_rows, stamp)
         marked = {row.rom_id for row in rows if row.gone_from_romm is not None}
         return sorted(served - marked - exclude)[:limit]
+
+    def library_installs(self, rom_ids: set[int]) -> list[RomInstall]:
+        """The installs of *rom_ids* that lie under a Tender folder."""
+        with self._uow_factory() as uow:
+            return [
+                install
+                for rom_id in sorted(rom_ids)
+                if (install := uow.rom_installs.get(rom_id)) is not None and install.folder is not None
+            ]
 
     def reread_group(self, rom_id: int) -> list[Rom]:
         with self._uow_factory() as uow:
