@@ -538,16 +538,17 @@ You can remove BIOS files from a platform's pane in **Library › Platforms**, o
 games, one at a time or all at once. Both only ever remove what Tender downloaded; because deletion is local, both work
 with your RomM server offline.
 
-The **Delete downloads** button under **For all of _platform_** takes every BIOS file Tender downloaded for the
-platform, and its label shows how many (e.g. "Delete downloads (3)"). Its confirmation reads _Delete Tender's BIOS
-downloads for Saturn?_ — _Tender removes every BIOS file it downloaded for Saturn and every link to them. Files you
-placed yourself stay._ It is always there and greys out when there is nothing to remove.
+The **Delete downloads** button under **For all of _platform_** takes every BIOS file Tender downloaded for the platform
+but one kept under another Tender folder (see below), and its label shows how many (e.g. "Delete downloads (3)"). Its
+confirmation reads _Delete Tender's BIOS downloads for Saturn?_ — _Tender removes every BIOS file it downloaded for
+Saturn and every link to them. Files you placed yourself stay._ It is always there and greys out when there is nothing
+to remove.
 
-Each row also carries its own **Delete** where Tender downloaded that row's file for this platform, whichever emulator
-is chosen; each file of a folder the emulator reads (PS2's `pcsx2/bios`) has its own. Its confirmation reads _Delete
-saturn_bios.bin?_ — _Tender removes its own copy of this file and every link to it. Files you placed yourself stay._ A
-file Saturn's Kronos and YabaSanshiro both want lies once in the store with a link at each emulator's place, and one
-**Delete** removes the file and both links.
+Each row also carries its own **Delete** where Tender downloaded that row's file for this platform, but for a file kept
+under another Tender folder (see below), whichever emulator is chosen; each file of a folder the emulator reads (PS2's
+`pcsx2/bios`) has its own. Its confirmation reads _Delete saturn_bios.bin?_ — _Tender removes its own copy of this file
+and every link to it. Files you placed yourself stay._ A file Saturn's Kronos and YabaSanshiro both want lies once in
+the store with a link at each emulator's place, and one **Delete** removes the file and both links.
 
 1. In **Library › Platforms**, pick the platform whose BIOS files you want to remove — or open the **BIOS** tab of one
    of its games
