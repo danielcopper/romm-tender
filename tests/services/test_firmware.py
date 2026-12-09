@@ -7001,7 +7001,7 @@ class TestDeletePlatformBiosIOLogsWarnings:
 
         # One file deleted (the second), one failed with a logged warning.
         assert result == FirmwareDeletionIncomplete(
-            reason="delete_incomplete", message="Deleted 1 file(s). Could not delete 1 file(s)", deleted_count=1
+            reason="delete_incomplete", message="Deleted 1 file(s), 1 error(s)", deleted_count=1
         )
         assert any("scph5501.bin" in record.getMessage() for record in caplog.records)
         # The failing file's BIOS record must remain (it wasn't actually removed).
@@ -7041,7 +7041,7 @@ class TestAPartialBiosDeleteIsIncomplete:
         result = await fw.delete_platform_bios("ps2", "ps2")
 
         assert result == FirmwareDeletionIncomplete(
-            reason="delete_incomplete", message="Deleted 1 file(s). Could not delete 1 file(s)", deleted_count=1
+            reason="delete_incomplete", message="Deleted 1 file(s), 1 error(s)", deleted_count=1
         )
         assert list(store.files) == ["/fake/bios/pcsx2/bios/scph39001.bin"]
 

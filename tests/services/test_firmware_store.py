@@ -1619,7 +1619,7 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         assert result == FirmwareDeletionIncomplete(
             reason="delete_incomplete",
             message=(
-                f"Could not delete 1 file(s). Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}"
+                f"Deleted 0 file(s), 1 error(s). Left sega_101.bin where it is: {self._not_current(machine, elsewhere)}"
             ),
             deleted_count=0,
         )

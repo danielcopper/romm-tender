@@ -219,7 +219,7 @@ class PlatformBiosDeleter:
     async def delete_platform_bios(self, platform_slug, platform_folder) -> dict[str, Any] | FirmwareDeletionIncomplete:
         outcome = await self._loop.run_in_executor(None, self._delete_io, platform_slug, platform_folder, None)
         self._listing.invalidate()
-        incomplete = _incomplete(outcome, f"Could not delete {len(outcome.errors)} file(s)" if outcome.errors else None)
+        incomplete = _incomplete(outcome, tally_errors=True)
         if incomplete is not None:
             return incomplete
         deleted = outcome.deleted
@@ -227,10 +227,16 @@ class PlatformBiosDeleter:
         return {"success": True, "deleted_count": deleted, "message": message, "kept": outcome.kept}
 
 
-def _incomplete(outcome: RemovalOutcome, failed: str | None) -> FirmwareDeletionIncomplete | None:
+def _incomplete(
+    outcome: RemovalOutcome, failed: str | None = None, *, tally_errors: bool = False
+) -> FirmwareDeletionIncomplete | None:
     if not (outcome.errors or outcome.held_back):
         return None
-    deleted = f"Deleted {outcome.deleted} file(s)" if outcome.deleted else None
+    deleted: str | None = f"Deleted {outcome.deleted} file(s)"
+    if tally_errors and outcome.errors:
+        deleted = f"{deleted}, {len(outcome.errors)} error(s)"
+    elif not outcome.deleted:
+        deleted = None
     lines = [line for line in (deleted, failed, held_back_sentence(outcome.held_back)) if line is not None]
     return FirmwareDeletionIncomplete(
         reason="delete_incomplete", message=". ".join(lines), deleted_count=outcome.deleted
