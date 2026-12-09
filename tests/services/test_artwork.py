@@ -23,7 +23,7 @@ from domain.cover_refresh import scan_cover_refresh_candidates
 from domain.rom import Rom
 from lib.errors import DeviceWriteError, Refused, RommConnectionError, RommNotFoundError, RommServerError
 from models.cover import CoverRevalidation
-from services.artwork import ArtworkService, ArtworkServiceConfig
+from services.artwork import ArtworkOrphanSweep, ArtworkOrphanSweepConfig, ArtworkService, ArtworkServiceConfig
 
 
 def _seed_rom(
@@ -179,6 +179,16 @@ def artwork_service(steam_config, file_store, romm_api, pending_sync_data, uow, 
             get_pending_sync=lambda: pending_sync_data,
             uow_factory=FakeUnitOfWorkFactory(uow=uow),
             conflict_rules=_make_conflict_rules(),
+            orphan_sweep=ArtworkOrphanSweep(
+                config=ArtworkOrphanSweepConfig(
+                    steam_config=steam_config,
+                    cover_art_file_store=file_store,
+                    cover_cache_dir=cover_cache_dir,
+                    loop=running_loop(),
+                    logger=logger,
+                    uow_factory=FakeUnitOfWorkFactory(uow=uow),
+                ),
+            ),
         ),
     )
 
@@ -1995,6 +2005,19 @@ class TestPruneOrphanedStagingArtwork:
         artwork_service.prune_orphaned_staging_artwork()
         assert staging in file_store.files
 
+    def test_removes_a_staging_name_its_bound_rom_would_not_write(
+        self, artwork_service, uow, steam_config, file_store, tmp_path
+    ):
+        grid_dir = str(tmp_path / "grid")
+        staging = os.path.join(grid_dir, "romm_042_cover.png")
+        file_store.files[staging] = b"fake staging"
+
+        steam_config.grid_dir.return_value = grid_dir
+        _seed_rom(uow, 42, app_id=1001, name="Game A")
+
+        artwork_service.prune_orphaned_staging_artwork()
+        assert staging not in file_store.files
+
     def test_ignores_non_staging_files(self, artwork_service, steam_config, file_store, tmp_path):
         grid_dir = str(tmp_path / "grid")
         final = os.path.join(grid_dir, "1001p.png")
@@ -2346,13 +2369,13 @@ class TestCleanupOrphanedGridImages:
 
         loop = MagicMock()
         loop.run_in_executor = AsyncMock(return_value={"success": True, "candidate_count": 1})
-        artwork_service._loop = loop
+        artwork_service._orphan_sweep._loop = loop
 
         result = await artwork_service.cleanup_orphaned_grid_images([self.FOREIGN], dry_run=True)
         assert result == {"success": True, "candidate_count": 1}
         loop.run_in_executor.assert_awaited_once_with(
             None,
-            artwork_service._cleanup_orphaned_grid_images_io,
+            artwork_service._orphan_sweep._cleanup_orphaned_grid_images_io,
             grid,
             {self.FOREIGN},
             True,

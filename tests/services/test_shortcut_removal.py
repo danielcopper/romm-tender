@@ -579,19 +579,31 @@ def _artwork_integration_service(uow, steam_config, tmp_path, logger) -> Shortcu
     from fakes.fake_unit_of_work import FakeUnitOfWorkFactory
 
     from adapters.cover_art_file_store import CoverArtFileStoreAdapter
-    from services.artwork import ArtworkService, ArtworkServiceConfig
+    from services.artwork import ArtworkOrphanSweep, ArtworkOrphanSweepConfig, ArtworkService, ArtworkServiceConfig
 
+    file_store = CoverArtFileStoreAdapter()
+    cover_cache_dir = str(tmp_path / "covers")
     artwork_svc = ArtworkService(
         config=ArtworkServiceConfig(
             romm_api=MagicMock(),
             steam_config=steam_config,
-            cover_art_file_store=CoverArtFileStoreAdapter(),
-            cover_cache_dir=str(tmp_path / "covers"),
+            cover_art_file_store=file_store,
+            cover_cache_dir=cover_cache_dir,
             loop=asyncio.get_running_loop(),
             logger=logger,
             get_pending_sync=dict,
             uow_factory=FakeUnitOfWorkFactory(uow),
             conflict_rules=_make_conflict_rules(),
+            orphan_sweep=ArtworkOrphanSweep(
+                config=ArtworkOrphanSweepConfig(
+                    steam_config=steam_config,
+                    cover_art_file_store=file_store,
+                    cover_cache_dir=cover_cache_dir,
+                    loop=asyncio.get_running_loop(),
+                    logger=logger,
+                    uow_factory=FakeUnitOfWorkFactory(uow),
+                ),
+            ),
         ),
     )
     svc = ShortcutRemovalService(

@@ -15,6 +15,7 @@ import threading
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from domain.artwork_paths import COVER_CACHE_SUBDIR
 from domain.identity import VERSION
 from lib.background_tasks import BackgroundTasks
 from lib.conflict_rules import ConflictRuleSet
@@ -22,7 +23,7 @@ from lib.late_binding import LateBinding
 from lib.prune_conflicts import PruneConflicts
 from services.achievements import AchievementsService, AchievementsServiceConfig
 from services.active_core_resolver import ActiveCoreResolver, ActiveCoreResolverConfig
-from services.artwork import ArtworkService, ArtworkServiceConfig
+from services.artwork import ArtworkOrphanSweep, ArtworkOrphanSweepConfig, ArtworkService, ArtworkServiceConfig
 from services.connection import ConnectionService, ConnectionServiceConfig
 from services.controller_focus import ControllerFocusSeams, ControllerFocusService, ControllerFocusServiceConfig
 from services.cores import CoreService, CoreServiceConfig
@@ -453,17 +454,29 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
+    cover_cache_dir = os.path.join(cfg.directories.cache_dir, COVER_CACHE_SUBDIR)
+    artwork_orphan_sweep = ArtworkOrphanSweep(
+        config=ArtworkOrphanSweepConfig(
+            steam_config=cfg.adapters.steam_config,
+            cover_art_file_store=cfg.adapters.cover_art_file_store,
+            cover_cache_dir=cover_cache_dir,
+            loop=cfg.runtime.loop,
+            logger=cfg.runtime.logger,
+            uow_factory=cfg.callbacks.uow_factory,
+        ),
+    )
     artwork_service = ArtworkService(
         config=ArtworkServiceConfig(
             romm_api=cfg.adapters.romm_api,
             steam_config=cfg.adapters.steam_config,
             cover_art_file_store=cfg.adapters.cover_art_file_store,
-            cover_cache_dir=os.path.join(cfg.directories.cache_dir, "covers"),
+            cover_cache_dir=cover_cache_dir,
             loop=cfg.runtime.loop,
             logger=cfg.runtime.logger,
             get_pending_sync=pending_sync_binding.get,
             uow_factory=cfg.callbacks.uow_factory,
             conflict_rules=conflict_rules,
+            orphan_sweep=artwork_orphan_sweep,
         ),
     )
 

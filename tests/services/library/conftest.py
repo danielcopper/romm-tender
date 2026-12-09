@@ -34,7 +34,7 @@ from adapters.steam_config import SteamConfigAdapter
 from bootstrap import LibraryWiring, wire_library
 from lib.prune_conflicts import PruneConflicts
 from services.active_core_resolver import ActiveCoreResolver, ActiveCoreResolverConfig
-from services.artwork import ArtworkService, ArtworkServiceConfig
+from services.artwork import ArtworkOrphanSweep, ArtworkOrphanSweepConfig, ArtworkService, ArtworkServiceConfig
 from services.library import (
     ChunkDispatcher,
     CollectionFetcher,
@@ -149,17 +149,29 @@ async def make_library(tmp_path, emit, logger, home) -> MakeLibrary:
             ),
         )
 
+        cover_art_file_store = CoverArtFileStoreAdapter()
+        cover_cache_dir = str(tmp_path / "covers")
         artwork_service = ArtworkService(
             config=ArtworkServiceConfig(
                 romm_api=api,
                 steam_config=steam_config,
-                cover_art_file_store=CoverArtFileStoreAdapter(),
-                cover_cache_dir=str(tmp_path / "covers"),
+                cover_art_file_store=cover_art_file_store,
+                cover_cache_dir=cover_cache_dir,
                 loop=running,
                 logger=logger,
                 get_pending_sync=dict,
                 uow_factory=FakeUnitOfWorkFactory(uow=uow),
                 conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),
+                orphan_sweep=ArtworkOrphanSweep(
+                    config=ArtworkOrphanSweepConfig(
+                        steam_config=steam_config,
+                        cover_art_file_store=cover_art_file_store,
+                        cover_cache_dir=cover_cache_dir,
+                        loop=running,
+                        logger=logger,
+                        uow_factory=FakeUnitOfWorkFactory(uow=uow),
+                    ),
+                ),
             ),
         )
 
