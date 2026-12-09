@@ -1197,6 +1197,18 @@ class TestDeleting:
         assert entry["deletable_count"] == 3
         assert deleted["deleted_count"] == 3
 
+    async def test_a_games_answer_offers_the_delete_of_a_store_file(self, machine):
+        _saturn(machine)
+        machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
+        await machine.service.download_all_firmware("saturn", "saturn")
+
+        answer = await machine.service.check_platform_bios("saturn", "saturn")
+
+        stored = [row for row in _rows(answer) if row["store_file"] == "sega_101.bin"]
+        assert stored
+        assert {(row["delete_name"], row["deletable_count"]) for row in stored} == {("sega_101.bin", 1)}
+        assert answer["deletable_count"] == 1
+
     async def test_a_file_the_user_placed_stays(self, machine):
         _saturn(machine)
         (machine.bios / "saturn_bios.bin").write_bytes(b"mine")
@@ -1642,6 +1654,19 @@ class TestAStoreFileUnderAFolderWhoseRecordsMayNotChange:
         (extra,) = [row for row in entry["files"] if row["file_name"] == "kronos_extra.bin"]
         assert (extra["delete_name"], extra["deletable_count"]) == ("kronos_extra.bin", 1)
         assert entry["deletable_count"] == 1
+
+    @pytest.mark.parametrize("drive", ["there", "gone"])
+    async def test_a_games_answer_offers_no_delete_of_it_and_does_not_count_it(self, machine, drive):
+        await self._recorded_elsewhere(machine)
+        if drive == "gone":
+            machine.tender.rename(machine.tender.parent / "unmounted")
+
+        answer = await machine.service.check_platform_bios("saturn", "saturn")
+
+        held = [row for row in _rows(answer) if row["store_file"] == "sega_101.bin"]
+        assert held
+        assert {(row["delete_name"], row["deletable_count"]) for row in held} == {(None, 0)}
+        assert answer["deletable_count"] == 0
 
     async def test_a_row_beside_an_older_download_of_it_offers_the_delete_of_that_download_alone(self, machine):
         await self._recorded_elsewhere(machine)
