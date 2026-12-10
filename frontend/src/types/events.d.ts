@@ -56,6 +56,24 @@ export interface RommPlaytimeChangedDetail {
   lastPlayedWritten: boolean;
 }
 
+/**
+ * Achievement counts read by the desktop Achievements card
+ * (`docs/architecture/desktop-dom-architecture.md`).
+ */
+export interface RommAchievementsUpdatedDetail {
+  romId: number;
+  earned: number;
+  total: number;
+}
+
+/**
+ * Request to open the desktop Achievements modal for a ROM (dispatched by
+ * `requestOpenAchievementsModal` in `desktop/gameview/achievementsModalRequest.ts`).
+ */
+export interface RommOpenAchievementsModalDetail {
+  romId: number;
+}
+
 declare global {
   interface WindowEventMap {
     romm_data_changed: CustomEvent<RommDataChangedDetail>;
@@ -63,5 +81,7 @@ declare global {
     romm_tab_switch: CustomEvent<RommTabSwitchDetail>;
     romm_session_changed: CustomEvent<RommSessionChangedDetail>;
     romm_playtime_changed: CustomEvent<RommPlaytimeChangedDetail>;
+    romm_achievements_updated: CustomEvent<RommAchievementsUpdatedDetail>;
+    romm_open_achievements_modal: CustomEvent<RommOpenAchievementsModalDetail>;
   }
 }

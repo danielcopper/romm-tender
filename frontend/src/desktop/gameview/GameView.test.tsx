@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor } from "@testing-library/react";
 import { _resetArtworkSlotsForTests, loadArtworkSlots, noteArtworkWritten } from "../../utils/artworkSlotsStore";
+import { requestOpenAchievementsModal } from "./achievementsModalRequest";
 import { GameView } from "./GameView";
 import * as backend from "../../api/backend";
 import * as gameDetailStore from "../../utils/gameDetailStore";
@@ -78,10 +79,12 @@ describe("GameView", () => {
     });
   });
 
-  it("draws the About, Emulation, and Saves cards for the page's game", async () => {
+  it("draws the About, Emulation, and Saves cards for the page's game, and Achievements in the right column when raId is set", async () => {
     vi.mocked(sharedReads.getRomMetadataShared).mockResolvedValue(METADATA);
+    vi.mocked(backend.getAchievements).mockReturnValue(new Promise(() => {}));
+    vi.mocked(backend.getAchievementProgress).mockReturnValue(new Promise(() => {}));
 
-    render(<GameView appId={APP_ID} />);
+    const { rerender } = render(<GameView appId={APP_ID} />);
 
     const heading = screen.getByRole("heading", { name: "Mario Golf: Advance Tour" });
     const emulationCard = screen.getByTestId("desktop-emulation-card");
@@ -105,6 +108,26 @@ describe("GameView", () => {
     await waitFor(() => expect(screen.getByText("A golf game.")).toBeInTheDocument());
     expect(sharedReads.getRomMetadataShared).toHaveBeenCalledWith(42);
     expect(sharedReads.getBiosStatusShared).toHaveBeenCalledWith(42);
+    expect(backend.getAchievements).not.toHaveBeenCalled();
+
+    vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detail({ raId: 999 }));
+    rerender(<GameView appId={APP_ID} />);
+
+    const achievementsCard = screen.getByTestId("desktop-achievements-card");
+    const rightColumn = columnsGrid.children[1]!;
+    expect(rightColumn.children[0]).toBe(savesCard);
+    expect(rightColumn.children[1]).toBe(achievementsCard);
+    expect(backend.getAchievements).toHaveBeenCalledWith(42);
+
+    act(() => {
+      requestOpenAchievementsModal(42);
+    });
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.querySelector("h2")).toHaveTextContent("Mario Golf: Advance Tour");
+    expect(dialog.querySelector("img")).toHaveAttribute(
+      "src",
+      expect.stringMatching(/^https:\/\/steamloopback\.host\/customimages\/12345p\.jpg\?v=9&t=/),
+    );
   });
 
   it("signs the cover by the ARTWORK read held for the page's ROM", async () => {

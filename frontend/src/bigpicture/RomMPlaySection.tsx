@@ -67,7 +67,7 @@ import { useGamePlaytime } from "../utils/playtimeReconcile";
 import { buildEmulatorMenu } from "../utils/emulatorMenu";
 import { formatBytes } from "../utils/formatters";
 import { BIOS_MISSING_RED } from "../utils/biosColor";
-import { timeoutMs } from "../utils/playSection";
+import { formatAchievementCount, timeoutMs } from "../utils/playSection";
 import { getGameDetail, refreshCoreAndBios, refreshSaveStatus, useGameDetail } from "../utils/gameDetailStore";
 
 /** How long the authoritative connection check may run before the wait itself is
@@ -676,8 +676,7 @@ export const RomMPlaySection: FC<RomMPlaySectionProps> = ({ appId }) => { // NOS
   // the tab it opens has given way to the stranded card.
   if (detail.raId && !stranded) {
     const hasEarned = detail.achievementEarned > 0;
-    const countLabel =
-      detail.achievementTotal > 0 ? `${detail.achievementEarned}/${detail.achievementTotal}` : `${detail.achievementEarned}`;
+    const countLabel = formatAchievementCount(detail.achievementEarned, detail.achievementTotal);
 
     // Generate sparkle dots at random fixed positions (only when earned > 0)
     // Positions are deterministic per-index so they don't shift on re-render
