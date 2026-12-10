@@ -1,11 +1,74 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { render, act, fireEvent } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { HostTransportError, toaster } from "../api/host";
 import * as backend from "../api/backend";
 import * as artwork from "../utils/artwork";
 import { mountPruneLeaseOwner, PruneLeaseAdmissionCancelled, releasePruneLeasesByOwner } from "../utils/pruneLease";
 import { SgdbGamePickerModalContent } from "./SgdbGamePickerModal";
+
+// Per-file @decky/ui mock so ConfirmModal renders strTitle and strOKButtonText
+// (the shared test-setup stub drops them) while preserving the Focusable,
+// TextField, and DialogButton behaviour this suite drives.
+vi.mock("@decky/ui", async () => {
+  type AnyProps = Record<string, unknown> & { children?: unknown };
+  const { createElement: ce } = await import("react");
+  return {
+    ConfirmModal: (p: AnyProps & { strTitle?: unknown; strOKButtonText?: unknown; onOK?: () => void }) =>
+      ce(
+        "div",
+        { "data-testid": "confirm-modal" },
+        ce("h1", { "data-testid": "confirm-modal-title" }, p.strTitle as never),
+        p.children as never,
+        ce("button", { "data-testid": "confirm-modal-ok", onClick: p.onOK }, p.strOKButtonText as never),
+      ),
+    DialogButton: ({ children, onClick, onFocus, disabled }: AnyProps & { disabled?: boolean }) =>
+      ce("button", { onClick, onFocus, disabled }, children as never),
+    Focusable: ({ children, onButtonDown }: AnyProps & { onButtonDown?: (evt: unknown) => void }) =>
+      ce(
+        "div",
+        {
+          "data-testid": "focusable",
+          ref: (el: HTMLDivElement | null) => {
+            if (!el) return;
+            const prev = (el as unknown as { _deckyButtonDown?: EventListener })._deckyButtonDown;
+            if (prev) el.removeEventListener("decky-button-down", prev);
+            if (!onButtonDown) return;
+            const listener = ((e: Event) => onButtonDown(e)) as EventListener;
+            (el as unknown as { _deckyButtonDown?: EventListener })._deckyButtonDown = listener;
+            el.addEventListener("decky-button-down", listener);
+          },
+        },
+        children as ReactNode,
+      ),
+    GamepadButton: {
+      OK: 1,
+      CANCEL: 2,
+      SECONDARY: 3,
+      BUMPER_LEFT: 5,
+      BUMPER_RIGHT: 6,
+      TRIGGER_LEFT: 7,
+      TRIGGER_RIGHT: 8,
+      DIR_UP: 9,
+      DIR_DOWN: 10,
+    },
+    TextField: (
+      p: AnyProps & {
+        value?: string;
+        label?: unknown;
+        onChange?: (e: unknown) => void;
+        onKeyDown?: (e: unknown) => void;
+      },
+    ) =>
+      ce("input", {
+        "data-testid": "text-field",
+        "data-label": typeof p.label === "string" ? p.label : undefined,
+        value: p.value ?? "",
+        onChange: (e: unknown) => p.onChange?.(e),
+        onKeyDown: (e: unknown) => p.onKeyDown?.(e),
+      }),
+  };
+});
 
 // applyAutomaticArtwork is mocked so the modal's apply path is observable without
 // reaching into SteamClient / getSgdbArtworkBase64 plumbing.
@@ -171,7 +234,7 @@ describe("SgdbGamePickerModal", () => {
   // ----- search flow -----
 
   describe("search", () => {
-    function renderPicker() {
+    function renderPicker(candidates?: backend.SgdbCandidate[]) {
       const onApplied = vi.fn();
       const closeModal = vi.fn();
       const ui = render(
@@ -179,12 +242,24 @@ describe("SgdbGamePickerModal", () => {
           romId: 99,
           appId: 7000,
           romName: "Zelda",
+          ...(candidates !== undefined ? { candidates } : {}),
           onApplied,
           closeModal,
         }),
       );
       return { ...ui, onApplied, closeModal };
     }
+
+    it("renders modal title, close button, and search field label from the picker wording", () => {
+      const { container } = renderPicker();
+      expect(container.querySelector('[data-testid="confirm-modal-title"]')?.textContent).toBe(
+        "Choose SteamGridDB Game",
+      );
+      expect(container.querySelector('[data-testid="confirm-modal-ok"]')?.textContent).toBe("Close");
+      expect(buttonContaining(container, "Search").textContent).toBe("Search");
+      const input = container.querySelector('input[data-testid="text-field"]') as HTMLInputElement;
+      expect(input.getAttribute("data-label")).toBe("Search SteamGridDB");
+    });
 
     it("prefills the search field with the rom name", () => {
       const { container } = renderPicker();
@@ -204,6 +279,7 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       expect(vi.mocked(backend.searchSgdbGames)).toHaveBeenCalledWith("Zelda");
       expect(container.textContent).toContain("Link's Awakening");
+      expect(container.textContent).not.toContain("No matches found.");
     });
 
     it("shows the throbber while the search is out, and none once it answered", async () => {
@@ -239,6 +315,7 @@ describe("SgdbGamePickerModal", () => {
       // Enter runs the search (not a close) — same as the Search button.
       expect(vi.mocked(backend.searchSgdbGames)).toHaveBeenCalledWith("Zelda");
       expect(container.textContent).toContain("Link's Awakening");
+      expect(container.textContent).not.toContain("No matches found.");
     });
 
     it("selecting a search result applies (2-arg)", async () => {
@@ -277,7 +354,9 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       // Catch's observable effects: the inline error + the debugLog.
       expect(container.textContent).toContain("Search failed");
-      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(expect.stringContaining("searchSgdbGames rejected"));
+      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+        "SgdbGamePickerModal: searchSgdbGames rejected: Error: net",
+      );
     });
 
     it("R2 (TRIGGER_RIGHT) on the body fires a search", async () => {
@@ -296,6 +375,7 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       expect(vi.mocked(backend.searchSgdbGames)).toHaveBeenCalledWith("Zelda");
       expect(container.textContent).toContain("Link's Awakening");
+      expect(container.textContent).not.toContain("No matches found.");
     });
 
     it("a non-R2 button on the body does NOT fire a search", async () => {
@@ -335,6 +415,34 @@ describe("SgdbGamePickerModal", () => {
       await flushAsync();
       expect(container.textContent).toContain(message);
       expect(container.textContent).not.toContain("Search failed");
+    });
+
+    it("clears previously shown candidates when a follow-up search returns no matches", async () => {
+      vi.mocked(backend.searchSgdbGames).mockResolvedValue({ success: true, games: [] });
+      const { container } = renderPicker([{ id: 1, name: "Super Mario", release_year: 1985, thumb_url: null }]);
+      expect(container.textContent).toContain("Super Mario");
+      await act(async () => {
+        fireEvent.click(buttonContaining(container, "Search"));
+      });
+      await flushAsync();
+      expect(container.textContent).not.toContain("Super Mario");
+      expect(container.textContent).toContain("No matches found.");
+    });
+
+    it("clears previously shown candidates when a follow-up search fails", async () => {
+      vi.mocked(backend.searchSgdbGames).mockResolvedValue({
+        success: false,
+        reason: "server_unreachable",
+        message: "Could not reach SteamGridDB",
+      });
+      const { container } = renderPicker([{ id: 1, name: "Super Mario", release_year: 1985, thumb_url: null }]);
+      expect(container.textContent).toContain("Super Mario");
+      await act(async () => {
+        fireEvent.click(buttonContaining(container, "Search"));
+      });
+      await flushAsync();
+      expect(container.textContent).not.toContain("Super Mario");
+      expect(container.textContent).toContain("Could not reach SteamGridDB");
     });
   });
 
@@ -413,7 +521,9 @@ describe("SgdbGamePickerModal", () => {
       expect(vi.mocked(toaster.toast)).toHaveBeenCalledWith(
         expect.objectContaining({ body: "Failed to apply artwork selection" }),
       );
-      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(expect.stringContaining("applySgdbGameId rejected"));
+      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+        "SgdbGamePickerModal: applySgdbGameId rejected: Error: net",
+      );
     });
 
     it("applyAutomaticArtwork returning -1 → key toast", async () => {
@@ -461,8 +571,8 @@ describe("SgdbGamePickerModal", () => {
         expect(vi.mocked(toaster.toast)).not.toHaveBeenCalledWith(
           expect.objectContaining({ body: "No artwork available for this game" }),
         );
-        expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(
-          expect.stringContaining("applyAutomaticArtwork rejected"),
+        expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+          `SgdbGamePickerModal: applyAutomaticArtwork rejected: ${error}`,
         );
         expect(onApplied).toHaveBeenCalledWith(0);
       },
@@ -479,7 +589,9 @@ describe("SgdbGamePickerModal", () => {
       expect(onApplied).not.toHaveBeenCalled();
       expect(closeModal).toHaveBeenCalled();
       expect(vi.mocked(artwork.applySteamGridDbCover)).not.toHaveBeenCalled();
-      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledWith(expect.stringContaining("was cancelled"));
+      expect(vi.mocked(backend.debugLog)).toHaveBeenCalledExactlyOnceWith(
+        "SgdbGamePickerModal: the artwork apply was cancelled: Error: cancelled",
+      );
     });
 
     it("an apply that fails after the game page was left says nothing (#2776)", async () => {
