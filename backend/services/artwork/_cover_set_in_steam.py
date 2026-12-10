@@ -13,9 +13,10 @@ import hashlib
 import os
 from typing import TYPE_CHECKING
 
-from domain.artwork_paths import cache_filename, final_filename
+from domain.artwork_paths import final_filename
 from domain.artwork_slot import ArtworkSlot, is_set_in_steam
 from domain.artwork_slot_outcome import SlotOutcome
+from services.artwork._cover_cache import cover_cache_path
 
 if TYPE_CHECKING:
     import logging
@@ -109,7 +110,7 @@ def _is_cover_set_in_steam(
         return is_set_in_steam(
             file_names, app_id, ArtworkSlot.COVER, png_sha256=png_sha256, tenders_sha256=outcome.image_sha256
         )
-    cache_path = os.path.join(cover_cache_dir, cache_filename(rom_id))
+    cache_path = cover_cache_path(cover_cache_dir, rom_id)
     return _differs_from_the_cache_copy(file_names, app_id, png_path, cache_path, file_store=file_store, logger=logger)
 
 

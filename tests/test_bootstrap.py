@@ -139,6 +139,31 @@ def _bootstrap_for(tmp_path) -> BootstrapResult:
     )
 
 
+def _wiring_for(tmp_path, result: BootstrapResult, loop: asyncio.AbstractEventLoop) -> WiringConfig:
+    return WiringConfig(
+        adapters=result.adapters,
+        stores=result.stores,
+        runtime=RuntimeBundle(
+            loop=loop,
+            logger=logging.getLogger("test"),
+            emit=AsyncMock(),
+            clock=result.runtime_adapters.clock,
+            uuid_gen=result.runtime_adapters.uuid_gen,
+            sleeper=result.runtime_adapters.sleeper,
+            hostname_provider=result.runtime_adapters.hostname_provider,
+            machine_id_provider=result.runtime_adapters.machine_id_provider,
+            steam=FakeSteamInterface(),
+            panel_connected=lambda: False,
+        ),
+        callbacks=result.callbacks,
+        min_required_version=MIN_ROMM_VERSION,
+        directories=_directories_at(tmp_path),
+        launcher=result.launcher,
+        update_source=_UPDATE_SOURCE,
+        installer_environment=(),
+    )
+
+
 class TestBootstrap:
     def test_returns_typed_bootstrap_result(self, tmp_path):
         result = _bootstrap_for(tmp_path)
@@ -284,30 +309,7 @@ class TestTheCacheRootAndTheDataRootStayApart:
         directories = _directories_at(tmp_path)
         result = _bootstrap_for(tmp_path)
         loop = asyncio.new_event_loop()
-        services = wire_services(
-            WiringConfig(
-                adapters=result.adapters,
-                stores=result.stores,
-                runtime=RuntimeBundle(
-                    loop=loop,
-                    logger=logging.getLogger("test"),
-                    emit=AsyncMock(),
-                    clock=result.runtime_adapters.clock,
-                    uuid_gen=result.runtime_adapters.uuid_gen,
-                    sleeper=result.runtime_adapters.sleeper,
-                    hostname_provider=result.runtime_adapters.hostname_provider,
-                    machine_id_provider=result.runtime_adapters.machine_id_provider,
-                    steam=FakeSteamInterface(),
-                    panel_connected=lambda: False,
-                ),
-                callbacks=result.callbacks,
-                min_required_version=MIN_ROMM_VERSION,
-                directories=directories,
-                launcher=result.launcher,
-                update_source=_UPDATE_SOURCE,
-                installer_environment=(),
-            )
-        )
+        services = wire_services(_wiring_for(tmp_path, result, loop))
 
         try:
             # Where the covers are written, and where the purge goes looking —
@@ -324,30 +326,7 @@ class TestTheCacheRootAndTheDataRootStayApart:
         """Both write the per-platform picks from threads of their own; one lock keeps them apart (#2452 D7)."""
         result = _bootstrap_for(tmp_path)
         loop = asyncio.new_event_loop()
-        services = wire_services(
-            WiringConfig(
-                adapters=result.adapters,
-                stores=result.stores,
-                runtime=RuntimeBundle(
-                    loop=loop,
-                    logger=logging.getLogger("test"),
-                    emit=AsyncMock(),
-                    clock=result.runtime_adapters.clock,
-                    uuid_gen=result.runtime_adapters.uuid_gen,
-                    sleeper=result.runtime_adapters.sleeper,
-                    hostname_provider=result.runtime_adapters.hostname_provider,
-                    machine_id_provider=result.runtime_adapters.machine_id_provider,
-                    steam=FakeSteamInterface(),
-                    panel_connected=lambda: False,
-                ),
-                callbacks=result.callbacks,
-                min_required_version=MIN_ROMM_VERSION,
-                directories=_directories_at(tmp_path),
-                launcher=result.launcher,
-                update_source=_UPDATE_SOURCE,
-                installer_environment=(),
-            )
-        )
+        services = wire_services(_wiring_for(tmp_path, result, loop))
 
         try:
             platform_systems = cast("PlatformSystemService", services.core_service._platform_systems)
@@ -372,6 +351,28 @@ class TestTheCacheRootAndTheDataRootStayApart:
 
         assert (pathlib.Path(directories.data_dir) / "romm-tender.db").exists()
         assert not (pathlib.Path(directories.cache_dir) / "romm-tender.db").exists()
+
+
+class TestTheOrphanSweepIsWiredToTheCoverCache:
+    def test_the_orphan_sweep_prunes_the_cover_cache_and_nothing_beside_it(self, tmp_path):
+        directories = _directories_at(tmp_path)
+        result = _bootstrap_for(tmp_path)
+        loop = asyncio.new_event_loop()
+        services = wire_services(_wiring_for(tmp_path, result, loop))
+        covers = pathlib.Path(directories.cache_dir) / "covers"
+        covers.mkdir(parents=True, exist_ok=True)
+        orphan = covers / "999.png"
+        decoy = pathlib.Path(directories.cache_dir) / "999.png"
+        orphan.write_bytes(b"cover")
+        decoy.write_bytes(b"not a cover")
+
+        try:
+            services.artwork_service.prune_orphaned_cover_cache()
+
+            assert not orphan.exists()
+            assert decoy.exists()
+        finally:
+            loop.close()
 
 
 class TestBootstrapRenamesTheOldDatabase:
