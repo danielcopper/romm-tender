@@ -27,12 +27,7 @@ import type {
   SaveSyncAvailability,
   WireReason,
 } from "../../types";
-import {
-  reportServerReachable,
-  useRommConnectionState,
-  useServerRetryProgress,
-  type ServerRetryProgress,
-} from "../../utils/connectionState";
+import { reportServerReachable, useRommConnectionState } from "../../utils/connectionState";
 import { detach } from "../../utils/detach";
 import { formatBytes, formatTimestamp } from "../../utils/formatters";
 import { refreshSaveStatus, type GameDetailState } from "../../utils/gameDetailStore";
@@ -49,7 +44,6 @@ import {
   LAST_KNOWN_SLOTS_STALE_NOTE,
   NO_ACTIVE_SLOT_SETUP_PROMPT,
   SLOT_SWITCHING_OFFLINE_NOTICE,
-  connectingToRommText,
   strandedVersionNotice,
 } from "../../utils/saveSlotWording";
 import { useMountedRef, useRomSaveSyncListener } from "../../utils/savePanelHooks";
@@ -68,6 +62,7 @@ import { releaseUnsettledRun, runSlotLoad, type SlotLoadRun } from "../../utils/
 import { applyLoadSlotsResult, applyRefreshSlotResult, type LoadSlotsFields } from "../../utils/slotState";
 import { useStrandedAnswer } from "../../utils/strandedPanelStore";
 import { showToast } from "../../utils/toast";
+import { DesktopConnectingRow } from "./DesktopConnectingRow";
 import { DesktopSlotPanel, renderDesktopSaveFileRow } from "./DesktopSlotPanel";
 import { SvgThrobber } from "./SvgThrobber";
 import { useRomAnswer } from "./useRomAnswer";
@@ -502,7 +497,6 @@ const SaveSlotsSection: FC<{
   slotConfirmed: boolean | null;
   confirmingSlot: boolean;
   slotState: SlotState;
-  retryProgress: ServerRetryProgress | null;
   displaySlots: SaveSlotSummary[];
   saveStatus: SaveStatus | null;
   noSaveText: string;
@@ -517,7 +511,6 @@ const SaveSlotsSection: FC<{
   slotConfirmed,
   confirmingSlot,
   slotState,
-  retryProgress,
   displaySlots,
   saveStatus,
   noSaveText,
@@ -528,22 +521,7 @@ const SaveSlotsSection: FC<{
   onCopySave,
 }) => {
   if (slotState.slotsLoading && slotState.availableSlots.length === 0) {
-    return (
-      <div
-        data-testid="desktop-saves-connecting"
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: "8px",
-          padding: "12px 0",
-          fontSize: "13px",
-          color: MUTED_COLOR,
-        }}
-      >
-        <SvgThrobber style={{ width: "14px", height: "14px" }} />
-        <span>{connectingToRommText("Connecting to RomM", retryProgress)}</span>
-      </div>
-    );
+    return <DesktopConnectingRow testId="desktop-saves-connecting" style={{ padding: "12px 0" }} />;
   }
   const { activeSlot, activeSlotKnown } = slotState;
   const showUnslotted = !activeSlotKnown || activeSlot === null;
@@ -830,7 +808,6 @@ const SaveManagementCardContent: FC<{
 
   const connectionState = useRommConnectionState();
   const isOffline = connectionState === "offline";
-  const retryProgress = useServerRetryProgress();
 
   const [confirmingSlot, setConfirmingSlot] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -1044,7 +1021,6 @@ const SaveManagementCardContent: FC<{
           slotConfirmed={slotConfirmed}
           confirmingSlot={confirmingSlot}
           slotState={slotState}
-          retryProgress={retryProgress}
           displaySlots={displaySlots}
           saveStatus={saveStatus}
           noSaveText={noSaveText}

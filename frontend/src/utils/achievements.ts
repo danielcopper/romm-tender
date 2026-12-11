@@ -8,8 +8,9 @@
  */
 
 import { useState, useEffect, useRef } from "react";
-import { getAchievements, getAchievementProgress, logError } from "../api/backend";
+import { getAchievements, getAchievementProgress } from "../api/backend";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../types";
+import { logFailure } from "./backendLog";
 import {
   beginServerLoad,
   reportServerReachable,
@@ -19,12 +20,15 @@ import {
 } from "./connectionState";
 import { detach } from "./detach";
 
+export type ProgressFailure = "no_ra_username" | "offline" | "error";
+
 export interface AchievementsLoad {
   achievements: Achievement[];
   progress: AchievementProgress | null;
   loading: boolean;
   isOffline: boolean;
   loadFailed: boolean;
+  progressFailure: ProgressFailure | null;
 }
 
 /** One ROM's answers, tagged with the ROM they were read for. */
@@ -33,9 +37,37 @@ interface LoadedAchievements {
   achievements: Achievement[];
   progress: AchievementProgress | null;
   loadFailed: boolean;
+  progressFailure: ProgressFailure | null;
 }
 
 const NO_ACHIEVEMENTS: Achievement[] = [];
+
+function classifyProgressFailure(result: Awaited<ReturnType<typeof getAchievementProgress>>): ProgressFailure | null {
+  if (result.success) return null;
+  if (result.reason === "no_ra_username") return "no_ra_username";
+  if (result.reason === "server_unreachable") return "offline";
+  return "error";
+}
+
+function mergeLoadedAchievements(
+  prev: LoadedAchievements | null,
+  romId: number,
+  nextList: Achievement[] | null,
+  nextProgress: AchievementProgress | null,
+  listFailed: boolean,
+  progressFailure: ProgressFailure | null,
+): LoadedAchievements {
+  const kept = prev?.romId === romId ? prev : null;
+  const achievements = nextList ?? kept?.achievements ?? NO_ACHIEVEMENTS;
+  const progress = nextProgress ?? kept?.progress ?? null;
+  return {
+    romId,
+    achievements,
+    progress,
+    loadFailed: listFailed && achievements.length === 0,
+    progressFailure: progress === null ? progressFailure : null,
+  };
+}
 
 /** Load `romId`'s achievement list and progress the first time `isActive` is
  *  true with a `raId` while RomM is not known offline, and keep them while
@@ -104,34 +136,23 @@ export function useAchievements(romId: number | null, raId: number | null, isAct
         }
         // A failed answer keeps the last-known list or progress rather than
         // emptying it on a transient blip.
-        setLoaded((prev) => {
-          const kept = prev?.romId === forRom ? prev : null;
-          const nextAchievements = listResult.success
-            ? listResult.achievements
-            : (kept?.achievements ?? NO_ACHIEVEMENTS);
-          return {
-            romId: forRom,
-            achievements: nextAchievements,
-            progress: progressResult.success ? progressResult : (kept?.progress ?? null),
-            loadFailed: !listResult.success && !unreachable && nextAchievements.length === 0,
-          };
-        });
+        setLoaded((prev) =>
+          mergeLoadedAchievements(
+            prev,
+            forRom,
+            listResult.success ? listResult.achievements : null,
+            progressResult.success ? progressResult : null,
+            !listResult.success && !unreachable,
+            classifyProgressFailure(progressResult),
+          ),
+        );
         setLoadingFor(null);
       } catch (e) {
-        logError(`useAchievements: failed to load achievements for romId=${forRom}: ${e}`);
+        logFailure("useAchievements", "load achievements for", forRom, e);
         if (!cancelled) {
           settled = true;
           loadedRef.current = null;
-          setLoaded((prev) => {
-            const kept = prev?.romId === forRom ? prev : null;
-            const keptAchievements = kept?.achievements ?? NO_ACHIEVEMENTS;
-            return {
-              romId: forRom,
-              achievements: keptAchievements,
-              progress: kept?.progress ?? null,
-              loadFailed: keptAchievements.length === 0,
-            };
-          });
+          setLoaded((prev) => mergeLoadedAchievements(prev, forRom, null, null, true, "error"));
           setLoadingFor(null);
         }
       } finally {
@@ -159,6 +180,7 @@ export function useAchievements(romId: number | null, raId: number | null, isAct
     loading: loadingFor !== null && loadingFor === romId,
     isOffline,
     loadFailed: shown?.loadFailed ?? false,
+    progressFailure: shown?.progressFailure ?? null,
   };
 }
 

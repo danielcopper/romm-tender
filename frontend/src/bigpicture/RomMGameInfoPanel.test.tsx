@@ -2880,7 +2880,7 @@ describe("RomMGameInfoPanel", () => {
       });
       vi.mocked(backend.getAchievementProgress).mockResolvedValue({
         success: true,
-        earned: 1,
+        earned: 2,
         total: 0,
         earned_achievements: [{ id: "b1", date: "2025-02-14 15:45:38", date_hardcore: null }],
       });
@@ -2891,7 +2891,7 @@ describe("RomMGameInfoPanel", () => {
         await Promise.resolve();
         await Promise.resolve();
       });
-      expect(container.textContent).toContain("1 / 1 Achievements");
+      expect(container.textContent).toContain("2 / 1 Achievements");
       const fill = container.querySelector<HTMLElement>(".romm-cheevo-progress-fill");
       expect(fill?.style.width).toBe("100%");
     });
@@ -3115,7 +3115,7 @@ describe("RomMGameInfoPanel", () => {
           await Promise.resolve();
         });
         expect(logSpy).toHaveBeenCalledExactlyOnceWith(
-          "useAchievements: failed to load achievements for romId=88: Error: net",
+          "useAchievements: could not load achievements for romId=88: Error: net",
         );
       } finally {
         logSpy.mockRestore();

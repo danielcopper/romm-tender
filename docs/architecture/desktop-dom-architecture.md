@@ -62,15 +62,19 @@ on unmount or input changes, and draws nothing before the ROM identity is known 
 `detail.raId`, and the stranded-panel / per-ROM binding rules in the [invariant register](invariants/panel.md). It
 previews up to four achievements ordered with the most recently earned first (`orderEarnedRecentFirst`,
 `frontend/src/utils/achievements.ts`), broadcasts its loaded counts over `romm_achievements_updated` once progress is
-present, and opens the searchable full list in `AchievementsModal`
+present, shows the achievement count and status line (`achievementProgressUnavailableSentence`,
+`frontend/src/utils/achievementsWording.ts`) instead of `0 of N` when `progress` is absent (`progressFailure` from
+`useAchievements`), and opens the searchable full list in `AchievementsModal`
 (`frontend/src/desktop/gameview/AchievementsModal.tsx`), portalled via `DialogPortal`
 (`frontend/src/desktop/gameview/dialogs/useDialogHost.tsx`) into the desktop window's body with Steam's cover
 (`steamsCover`), shared row parts and localized unlock timestamps
 (`frontend/src/desktop/gameview/AchievementRowParts.tsx`, `formatCheevoUnlockDate` in
-`frontend/src/utils/formatters.ts`), retry-ladder progress while loading (`connectingToRommText`), and Escape bound on
-the dialog's own window (`useDialogFocusAndEscape`, `frontend/src/desktop/gameview/dialogs/DesktopDialog.tsx`). While
-`GameView` is drawn it holds two things `RomMPlaySection` holds on Big Picture's game page: the connection heartbeat,
-and the automatic artwork, whose apply in flight it cancels on leaving.
+`frontend/src/utils/formatters.ts`), retry-ladder progress while loading (`DesktopConnectingRow`,
+`frontend/src/desktop/gameview/DesktopConnectingRow.tsx`, shared with `SaveManagementCard` via `connectingToRommText`),
+and Escape bound on the dialog's own window (`useDialogFocusAndEscape`,
+`frontend/src/desktop/gameview/dialogs/DesktopDialog.tsx`). While `GameView` is drawn it holds two things
+`RomMPlaySection` holds on Big Picture's game page: the connection heartbeat, and the automatic artwork, whose apply in
+flight it cancels on leaving.
 
 While a RetroDECK migration is pending it draws the migration card
 (`frontend/src/desktop/gameview/MigrationBlockedCard.tsx`) in place of the columns, as the game page's section does on

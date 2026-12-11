@@ -3,10 +3,10 @@ import type { RommOpenAchievementsModalDetail } from "../../types/events";
 let pendingOpenModalRomId: number | null = null;
 
 /**
- * Request opening the desktop Achievements modal for `romId`: delivers
- * immediately if `romId`'s card is subscribed, or holds `romId` until the next
- * card subscribes. A request or card mount for another ROM drops any pending
- * request.
+ * Request opening the desktop Achievements modal for `romId`: delivers to
+ * `romId`'s subscribed card; with no card subscribed, holds it for the next
+ * card to subscribe, which opens it only for `romId`; a card subscribed for
+ * another ROM drops it.
  */
 export function requestOpenAchievementsModal(romId: number): void {
   pendingOpenModalRomId = romId;

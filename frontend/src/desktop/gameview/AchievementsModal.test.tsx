@@ -1,9 +1,10 @@
 import "@testing-library/jest-dom/vitest";
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, act } from "@testing-library/react";
 import { Window as HappyWindow } from "happy-dom";
 import { AchievementsModal } from "./AchievementsModal";
 import { CORE_ACHIEVEMENTS, makeAchievement } from "../../test-utils/achievementFixtures";
+import { setServerRetryProgress } from "../../utils/connectionState";
 import type { Achievement, AchievementProgress } from "../../types";
 
 const SAMPLE_ACHIEVEMENTS: Achievement[] = [
@@ -41,6 +42,8 @@ function modalElement(overrides: Partial<Parameters<typeof AchievementsModal>[0]
       progress={SAMPLE_PROGRESS}
       loading={false}
       isOffline={false}
+      loadFailed={false}
+      progressFailure={null}
       {...overrides}
     />
   );
@@ -52,6 +55,9 @@ function renderModal(overrides: Partial<Parameters<typeof AchievementsModal>[0]>
 
 describe("AchievementsModal", () => {
   afterEach(() => {
+    act(() => {
+      setServerRetryProgress(null);
+    });
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
@@ -313,10 +319,59 @@ describe("AchievementsModal", () => {
   ])(
     "renders %s state when opened with no achievements",
     (_label, loading, isOffline, loadFailed, retryProgress, expectedText) => {
-      renderModal({ achievements: [], progress: null, loading, isOffline, loadFailed, retryProgress });
+      setServerRetryProgress(retryProgress);
+      renderModal({ achievements: [], progress: null, loading, isOffline, loadFailed, progressFailure: null });
       const dialog = screen.getByRole("dialog");
       expect(screen.getByText(expectedText)).toBeInTheDocument();
       expect(dialog.querySelector("svg") !== null).toBe(loading);
+      expect(screen.queryByText(/ACHIEVEMENTS EARNED/)).not.toBeInTheDocument();
     },
   );
+
+  it.each([
+    ["no_ra_username", false, "no_ra_username" as const, "Set a RetroAchievements username in RomM to track progress."],
+    ["offline", true, "offline" as const, "RomM offline — achievement progress unavailable."],
+    ["error", false, "error" as const, "Couldn't load achievement progress from RomM."],
+  ])(
+    "shows achievement count, %s status line, and dimmed locked badges when progress is null",
+    (_label, isOffline, progressFailure, expectedStatus) => {
+      renderModal({
+        covers: [],
+        progress: null,
+        loading: false,
+        isOffline,
+        progressFailure,
+      });
+
+      const dialog = screen.getByRole("dialog");
+      expect(screen.getByText("3 ACHIEVEMENTS")).toBeInTheDocument();
+      expect(screen.getByText(expectedStatus)).toBeInTheDocument();
+      expect(screen.queryByText(/ACHIEVEMENTS EARNED/)).not.toBeInTheDocument();
+      expect(screen.queryByText("(0%)")).not.toBeInTheDocument();
+
+      const imgs = dialog.querySelectorAll("img");
+      expect(imgs).toHaveLength(3);
+      expect(imgs[0]).toHaveAttribute("src", "https://retroachievements.org/Badge/101_lock.png");
+      expect(imgs[0]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
+      expect(imgs[2]).toHaveAttribute("src", "https://retroachievements.org/Badge/103_lock.png");
+      expect(imgs[2]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
+    },
+  );
+
+  it("shows singular count and connecting row when reloading achievements with progress still null", () => {
+    renderModal({
+      covers: [],
+      achievements: [SAMPLE_ACHIEVEMENTS[0]!],
+      progress: null,
+      loading: true,
+      isOffline: false,
+      progressFailure: null,
+    });
+
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByText("1 ACHIEVEMENT")).toBeInTheDocument();
+    expect(screen.getByText("Loading achievements…")).toBeInTheDocument();
+    expect(dialog.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByText(/ACHIEVEMENTS EARNED/)).not.toBeInTheDocument();
+  });
 });

@@ -1,16 +1,15 @@
-import { useMemo, useState, type CSSProperties, type FC } from "react";
+import { useMemo, useState, type CSSProperties, type FC, type ReactNode } from "react";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../../types";
-import { achievementProgressCounts, earnedByBadgeId, orderEarnedRecentFirst } from "../../utils/achievements";
-import { achievementEmptySentence } from "../../utils/achievementsWording";
-import type { ServerRetryProgress } from "../../utils/connectionState";
-import { formatCheevoUnlockDate } from "../../utils/formatters";
 import {
-  AchievementRowBody,
-  AchievementsLoadingRow,
-  HardcoreDateTag,
-  POINTS_EARNED_STYLE,
-  POINTS_LOCKED_STYLE,
-} from "./AchievementRowParts";
+  achievementProgressCounts,
+  earnedByBadgeId,
+  orderEarnedRecentFirst,
+  type ProgressFailure,
+} from "../../utils/achievements";
+import { achievementEmptySentence, achievementProgressUnavailableSentence } from "../../utils/achievementsWording";
+import { formatCheevoUnlockDate } from "../../utils/formatters";
+import { AchievementRowBody, HardcoreDateTag, POINTS_EARNED_STYLE, POINTS_LOCKED_STYLE } from "./AchievementRowParts";
+import { DesktopConnectingRow } from "./DesktopConnectingRow";
 import { useDialogFocusAndEscape } from "./dialogs/DesktopDialog";
 import { DialogPortal } from "./dialogs/useDialogHost";
 import { BACKDROP_BUTTON_STYLE, DIALOG_BOX_BASE_STYLE, MODAL_CONTAINER_STYLE } from "./styles";
@@ -24,8 +23,8 @@ interface AchievementsModalProps {
   progress: AchievementProgress | null;
   loading: boolean;
   isOffline: boolean;
-  loadFailed?: boolean;
-  retryProgress?: ServerRetryProgress | null;
+  loadFailed: boolean;
+  progressFailure: ProgressFailure | null;
 }
 
 const DIALOG_BOX_STYLE: CSSProperties = {
@@ -126,6 +125,16 @@ const PROGRESS_FILL_BASE_STYLE: CSSProperties = {
   boxShadow: "0 0 8px rgba(0, 162, 255, 0.4)",
   borderRadius: "3px",
   transition: "width 0.4s ease-out",
+};
+
+const PROGRESS_STATUS_STYLE: CSSProperties = {
+  fontSize: "12px",
+  color: "#8f98a0",
+  marginBottom: "16px",
+};
+
+const PROGRESS_LOADING_STYLE: CSSProperties = {
+  marginBottom: "16px",
 };
 
 const FILTER_BAR_STYLE: CSSProperties = {
@@ -289,8 +298,8 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
   progress,
   loading,
   isOffline,
-  loadFailed = false,
-  retryProgress = null,
+  loadFailed,
+  progressFailure,
 }) => {
   const [searchQuery, setSearchQuery] = useState("");
   const [closeHovered, setCloseHovered] = useState(false);
@@ -298,6 +307,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
   const dialogRef = useDialogFocusAndEscape(onClose);
 
   const { earned, total, pct } = achievementProgressCounts(achievements, progress);
+  const hasProgress = progress !== null;
   const earnedMap = useMemo(() => earnedByBadgeId(progress), [progress]);
 
   const displayAchievements = useMemo(() => {
@@ -312,6 +322,36 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
 
   const emptyMessage =
     achievements.length === 0 ? achievementEmptySentence(isOffline, loadFailed) : "No achievements match your search.";
+
+  let progressHeader: ReactNode = null;
+  if (hasProgress) {
+    progressHeader = (
+      <>
+        <div style={PROGRESS_HEADER_STYLE}>
+          <span>{`${earned} OF ${total} ACHIEVEMENTS EARNED`}</span>
+          <span>{`(${Math.round(pct)}%)`}</span>
+        </div>
+        <div style={PROGRESS_TRACK_STYLE}>
+          <div style={{ ...PROGRESS_FILL_BASE_STYLE, width: `${pct}%` }} />
+        </div>
+      </>
+    );
+  } else if (achievements.length > 0) {
+    progressHeader = (
+      <>
+        <div style={PROGRESS_HEADER_STYLE}>
+          <span>{`${total} ${total === 1 ? "ACHIEVEMENT" : "ACHIEVEMENTS"}`}</span>
+        </div>
+        {loading ? (
+          <div style={PROGRESS_LOADING_STYLE}>
+            <DesktopConnectingRow label="Loading achievements" />
+          </div>
+        ) : (
+          <div style={PROGRESS_STATUS_STYLE}>{achievementProgressUnavailableSentence(isOffline, progressFailure)}</div>
+        )}
+      </>
+    );
+  }
 
   return (
     <div className="tender-desktop-achievements-modal" style={MODAL_CONTAINER_STYLE}>
@@ -343,13 +383,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
               ✕
             </button>
           </div>
-          <div style={PROGRESS_HEADER_STYLE}>
-            <span>{`${earned} OF ${total} ACHIEVEMENTS EARNED`}</span>
-            <span>{`(${Math.round(pct)}%)`}</span>
-          </div>
-          <div style={PROGRESS_TRACK_STYLE}>
-            <div style={{ ...PROGRESS_FILL_BASE_STYLE, width: `${pct}%` }} />
-          </div>
+          {progressHeader}
           <div style={FILTER_BAR_STYLE}>
             <input
               type="text"
@@ -370,7 +404,7 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
           {displayAchievements.length === 0 ? (
             <div style={EMPTY_LIST_STYLE}>
               {achievements.length === 0 && loading ? (
-                <AchievementsLoadingRow retryProgress={retryProgress} centered />
+                <DesktopConnectingRow label="Loading achievements" centered />
               ) : (
                 emptyMessage
               )}

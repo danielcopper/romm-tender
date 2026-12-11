@@ -1,10 +1,7 @@
 import type { CSSProperties, FC } from "react";
 import type { Achievement } from "../../types";
 import { achievementBadgeSrc } from "../../utils/achievements";
-import type { ServerRetryProgress } from "../../utils/connectionState";
 import { formatCheevoUnlockDate } from "../../utils/formatters";
-import { connectingToRommText } from "../../utils/saveSlotWording";
-import { SvgThrobber } from "./SvgThrobber";
 
 const BADGE_BASE_STYLE: CSSProperties = {
   borderRadius: "4px",
@@ -61,19 +58,6 @@ const HARDCORE_TAG_STYLE: CSSProperties = {
   borderRadius: "2px",
 };
 
-const LOADING_ROW_STYLE: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: "8px",
-  fontSize: "13px",
-  color: "#8f98a0",
-};
-
-const LOADING_ROW_CENTERED_STYLE: CSSProperties = {
-  ...LOADING_ROW_STYLE,
-  justifyContent: "center",
-};
-
 export const POINTS_EARNED_STYLE: CSSProperties = {
   fontSize: "12px",
   fontWeight: 600,
@@ -110,14 +94,4 @@ export const AchievementRowBody: FC<{
       {a.num_awarded > 0 && <div style={ROW_RARITY_STYLE}>{`${a.num_awarded.toLocaleString()} ${raritySuffix}`}</div>}
     </div>
   </>
-);
-
-export const AchievementsLoadingRow: FC<{ retryProgress: ServerRetryProgress | null; centered?: boolean }> = ({
-  retryProgress,
-  centered = false,
-}) => (
-  <div style={centered ? LOADING_ROW_CENTERED_STYLE : LOADING_ROW_STYLE}>
-    <SvgThrobber style={{ width: "14px", height: "14px" }} />
-    <span>{connectingToRommText("Loading achievements", retryProgress)}</span>
-  </div>
 );

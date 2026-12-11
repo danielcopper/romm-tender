@@ -7,19 +7,13 @@ import {
   orderEarnedRecentFirst,
   useAchievements,
 } from "../../utils/achievements";
-import { achievementEmptySentence } from "../../utils/achievementsWording";
-import { useServerRetryProgress } from "../../utils/connectionState";
+import { achievementEmptySentence, achievementProgressUnavailableSentence } from "../../utils/achievementsWording";
 import { formatCheevoUnlockDate } from "../../utils/formatters";
 import { useStrandedAnswer } from "../../utils/strandedPanelStore";
-import {
-  AchievementRowBody,
-  AchievementsLoadingRow,
-  HardcoreDateTag,
-  POINTS_EARNED_STYLE,
-  POINTS_LOCKED_STYLE,
-} from "./AchievementRowParts";
+import { AchievementRowBody, HardcoreDateTag, POINTS_EARNED_STYLE, POINTS_LOCKED_STYLE } from "./AchievementRowParts";
 import { AchievementsModal } from "./AchievementsModal";
 import { subscribeOpenAchievementsModal } from "./achievementsModalRequest";
+import { DesktopConnectingRow } from "./DesktopConnectingRow";
 import { CARD_STYLE } from "./styles";
 
 interface AchievementsCardProps {
@@ -41,6 +35,15 @@ const PREVIEW_LIMIT = 4;
 const EMPTY_STATE_TEXT_STYLE: CSSProperties = {
   color: "#8f98a0",
   fontSize: "13px",
+};
+
+const PROGRESS_STATUS_STYLE: CSSProperties = {
+  ...EMPTY_STATE_TEXT_STYLE,
+  marginBottom: "12px",
+};
+
+const PROGRESS_LOADING_STYLE: CSSProperties = {
+  marginBottom: "12px",
 };
 
 const HEADER_ROW_STYLE: CSSProperties = {
@@ -226,8 +229,11 @@ const PreviewRow: FC<{
 };
 
 const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId, title, covers }) => {
-  const { achievements, progress, loading, isOffline, loadFailed } = useAchievements(romId, raId, true);
-  const retryProgress = useServerRetryProgress();
+  const { achievements, progress, loading, isOffline, loadFailed, progressFailure } = useAchievements(
+    romId,
+    raId,
+    true,
+  );
   const [modalOpen, setModalOpen] = useState(false);
   const [hoveredRowId, setHoveredRowId] = useState<number | null>(null);
   const [showAllHovered, setShowAllHovered] = useState(false);
@@ -252,22 +258,43 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
   );
 
   const openModal = () => setModalOpen(true);
-  const summaryText =
-    earnedHardcore > 0 ? `${earned} of ${total} · ${earnedHardcore} hardcore` : `${earned} of ${total}`;
+  let summaryText: string;
+  if (hasProgress) {
+    summaryText = earnedHardcore > 0 ? `${earned} of ${total} · ${earnedHardcore} hardcore` : `${earned} of ${total}`;
+  } else {
+    summaryText = `${total} ${total === 1 ? "achievement" : "achievements"}`;
+  }
 
   let cardBody: ReactNode;
   if (achievements.length === 0) {
     cardBody = loading ? (
-      <AchievementsLoadingRow retryProgress={retryProgress} />
+      <DesktopConnectingRow label="Loading achievements" />
     ) : (
       <div style={EMPTY_STATE_TEXT_STYLE}>{achievementEmptySentence(isOffline, loadFailed)}</div>
     );
   } else {
-    cardBody = (
-      <>
+    let progressSection: ReactNode;
+    if (hasProgress) {
+      progressSection = (
         <div style={PROGRESS_TRACK_STYLE}>
           <div style={{ ...PROGRESS_BAR_FILL_STYLE, width: `${pct}%` }} />
         </div>
+      );
+    } else if (loading) {
+      progressSection = (
+        <div style={PROGRESS_LOADING_STYLE}>
+          <DesktopConnectingRow label="Loading achievements" />
+        </div>
+      );
+    } else {
+      progressSection = (
+        <div style={PROGRESS_STATUS_STYLE}>{achievementProgressUnavailableSentence(isOffline, progressFailure)}</div>
+      );
+    }
+
+    cardBody = (
+      <>
+        {progressSection}
 
         <div style={PREVIEW_LIST_STYLE}>
           {previewItems.map((a) => (
@@ -323,7 +350,7 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
         loading={loading}
         isOffline={isOffline}
         loadFailed={loadFailed}
-        retryProgress={retryProgress}
+        progressFailure={progressFailure}
       />
     </>
   );

@@ -36,8 +36,9 @@ there, and no cell for a game with none. Below the play row, the **Emulation** c
 for the game and check, download, replace or delete its BIOS files, and the **Saves** card lets you sync saves, confirm
 or switch slots, create or delete a slot, copy a save to another slot, restore an older version or delete local saves —
 and pressing **BIOS** or **Save Sync** in the play row scrolls straight to its card. Below Saves in the right column,
-the **Achievements** card previews recent unlocks and progress, and pressing a preview row, **Show all**, or
-**Achievements** in the play row opens a searchable dialog of every achievement for the game.
+the **Achievements** card previews recent unlocks and progress (or the achievement count and a short status note when
+progress is unavailable, such as when no RetroAchievements username is set in RomM), and pressing a preview row, **Show
+all**, or **Achievements** in the play row opens a searchable dialog of every achievement for the game.
 
 Below the play row stand the panel's tabs — **GAME INFO**, **ACHIEVEMENTS**, **SAVES**, **BIOS** and **ARTWORK** — on
 Steam's own tab row, the one a Steam game's page has. **ACHIEVEMENTS** is there for a game RetroAchievements knows;

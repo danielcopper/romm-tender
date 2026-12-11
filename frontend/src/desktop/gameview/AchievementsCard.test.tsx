@@ -385,6 +385,86 @@ describe("AchievementsCard", () => {
     });
   });
 
+  it.each([
+    [
+      "no_ra_username",
+      { success: false, reason: "no_ra_username", message: "No RA username configured in RomM" } as const,
+      "Set a RetroAchievements username in RomM to track progress.",
+    ],
+    [
+      "server_unreachable",
+      { success: false, reason: "server_unreachable", message: "down" } as const,
+      "RomM offline — achievement progress unavailable.",
+    ],
+    [
+      "auth_failed",
+      { success: false, reason: "auth_failed", message: "denied" } as const,
+      "Couldn't load achievement progress from RomM.",
+    ],
+  ])(
+    "shows achievement count, %s status line, and dimmed locked badges without false 0 of N when progress is unavailable",
+    async (_label, progressAnswer, expectedStatus) => {
+      vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(progressAnswer);
+
+      renderCard();
+
+      await waitFor(() => {
+        expect(screen.getByText(expectedStatus)).toBeInTheDocument();
+      });
+
+      const card = screen.getByTestId("desktop-achievements-card");
+      expect(screen.getByText("5 achievements")).toBeInTheDocument();
+      expect(screen.queryByText("0 of 5")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Show all 5" })).toBeInTheDocument();
+
+      const imgs = card.querySelectorAll("img");
+      expect(imgs).toHaveLength(4);
+      expect(imgs[0]).toHaveAttribute("src", "https://retroachievements.org/Badge/101_lock.png");
+      expect(imgs[0]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
+      expect(imgs[1]).toHaveAttribute("src", "https://retroachievements.org/Badge/102_lock.png");
+      expect(imgs[1]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
+
+      fireEvent.click(screen.getByRole("button", { name: "Show all 5" }));
+      const dialog = screen.getByRole("dialog");
+      expect(dialog).toHaveTextContent("5 ACHIEVEMENTS");
+      expect(dialog).toHaveTextContent(expectedStatus);
+      expect(dialog).not.toHaveTextContent("0 OF 5");
+    },
+  );
+
+  it("shows singular achievement count and connecting row while reloading progress for a cached list", async () => {
+    vi.mocked(backend.getAchievements).mockResolvedValueOnce({
+      success: true,
+      achievements: [SAMPLE_ACHIEVEMENTS[0]!],
+      total: 1,
+    });
+    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce({
+      success: false,
+      reason: "server_unreachable",
+      message: "down",
+    });
+
+    renderCard();
+
+    await waitFor(() => {
+      expect(screen.getByText("1 achievement")).toBeInTheDocument();
+    });
+    expect(screen.getByText("RomM offline — achievement progress unavailable.")).toBeInTheDocument();
+
+    vi.mocked(backend.getAchievements).mockReturnValueOnce(new Promise(() => {}));
+    vi.mocked(backend.getAchievementProgress).mockReturnValueOnce(new Promise(() => {}));
+
+    await act(async () => {
+      reportServerReachable(true);
+    });
+
+    const card = screen.getByTestId("desktop-achievements-card");
+    expect(screen.getByText("1 achievement")).toBeInTheDocument();
+    expect(screen.getByText("Loading achievements…")).toBeInTheDocument();
+    expect(card.querySelector("svg")).not.toBeNull();
+    expect(screen.queryByText("0 of 1")).not.toBeInTheDocument();
+  });
+
   it("remounts, closes an open modal, and reloads on a version switch (romId 42 -> 99)", async () => {
     const { rerender } = renderCard();
 
