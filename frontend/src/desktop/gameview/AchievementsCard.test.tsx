@@ -6,7 +6,7 @@ import { AchievementsCard } from "./AchievementsCard";
 import { requestOpenAchievementsModal } from "./achievementsModalRequest";
 import * as backend from "../../api/backend";
 import { reportServerReachable, setRommConnectionState, setServerRetryProgress } from "../../utils/connectionState";
-import { CORE_ACHIEVEMENTS, makeAchievement } from "../../test-utils/achievementFixtures";
+import { CORE_ACHIEVEMENTS, makeAchievement, stubNewYorkLocaleDate } from "../../test-utils/achievementFixtures";
 import { setStrandedAnswer } from "../../test-utils/stranded-panel";
 import type { Achievement, AchievementProgress } from "../../types";
 
@@ -104,12 +104,7 @@ describe("AchievementsCard", () => {
   });
 
   it("renders header, progress, top 4 recent-first preview rows as buttons with localized dates, and broadcasts counts", async () => {
-    vi.stubEnv("TZ", "America/New_York");
-    const realToLocaleDateString = Date.prototype.toLocaleDateString;
-    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, locales, options) {
-      expect(locales).toBeUndefined();
-      return realToLocaleDateString.call(this, "en-US", options);
-    });
+    stubNewYorkLocaleDate();
 
     await withAchievementUpdates(async (updates) => {
       renderCard({ covers: ["https://steamloopback.host/customimages/12345p.jpg"] });
@@ -204,39 +199,50 @@ describe("AchievementsCard", () => {
     });
   });
 
-  it("shows offline fallback under the heading when RomM is offline and opens modal showing offline state on request", () => {
+  it("shows offline fallback under the heading when RomM is offline, broadcasts unavailable progress, and opens modal showing offline state on request", async () => {
     setRommConnectionState("offline");
 
-    renderCard();
+    await withAchievementUpdates((updates) => {
+      renderCard();
 
-    expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
-    expect(screen.getByText("RomM offline — achievements unavailable.")).toBeInTheDocument();
-    expect(backend.getAchievements).not.toHaveBeenCalled();
+      expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
+      expect(screen.getByText("RomM offline — achievements unavailable.")).toBeInTheDocument();
+      expect(backend.getAchievements).not.toHaveBeenCalled();
+      expect(updates).toEqual([{ romId: 42, earned: null, total: 0 }]);
 
-    act(() => {
-      requestOpenAchievementsModal(42);
+      act(() => {
+        requestOpenAchievementsModal(42);
+      });
+      expect(screen.getByRole("dialog")).toHaveTextContent("RomM offline — achievements unavailable.");
     });
-    expect(screen.getByRole("dialog")).toHaveTextContent("RomM offline — achievements unavailable.");
   });
 
-  it("shows load error state when the list read fails without going offline", async () => {
+  it("shows load error state and broadcasts earned: null when both list and progress fail online", async () => {
     vi.mocked(backend.getAchievements).mockResolvedValue({
       success: false,
       reason: "not_found",
       message: "gone",
     });
-
-    renderCard();
-
-    await waitFor(() => {
-      expect(screen.getByText("Couldn't load achievements from RomM.")).toBeInTheDocument();
+    vi.mocked(backend.getAchievementProgress).mockResolvedValue({
+      success: false,
+      reason: "auth_failed",
+      message: "denied",
     });
-    expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
 
-    act(() => {
-      requestOpenAchievementsModal(42);
+    await withAchievementUpdates(async (updates) => {
+      renderCard();
+
+      await waitFor(() => {
+        expect(screen.getByText("Couldn't load achievements from RomM.")).toBeInTheDocument();
+      });
+      expect(screen.getByRole("heading", { name: "Achievements" })).toBeInTheDocument();
+      expect(updates).toEqual([{ romId: 42, earned: null, total: 0 }]);
+
+      act(() => {
+        requestOpenAchievementsModal(42);
+      });
+      expect(screen.getByRole("dialog")).toHaveTextContent("Couldn't load achievements from RomM.");
     });
-    expect(screen.getByRole("dialog")).toHaveTextContent("Couldn't load achievements from RomM.");
   });
 
   it("shows empty state under the heading when game has no achievements", async () => {
@@ -312,12 +318,12 @@ describe("AchievementsCard", () => {
     switchRender.unmount();
   });
 
-  it("removes its modal-open listener on unmount and broadcasts updates only once progress is present", async () => {
+  it("removes its modal-open listener on unmount and broadcasts earned: null while progress is unavailable before live counts land", async () => {
     const addSpy = vi.spyOn(globalThis, "addEventListener");
     const removeSpy = vi.spyOn(globalThis, "removeEventListener");
 
     await withAchievementUpdates(async (updates) => {
-      // First load: list succeeds, progress unreachable (progress stays null -> must not broadcast earned: 0)
+      // First load: list succeeds, progress unreachable (progress stays null -> broadcasts earned: null with total)
       vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce({
         success: false,
         reason: "server_unreachable",
@@ -326,7 +332,7 @@ describe("AchievementsCard", () => {
 
       const { unmount } = renderCard();
       await waitFor(() => expect(screen.getByRole("button", { name: "Show all 5" })).toBeInTheDocument());
-      expect(updates).toEqual([]);
+      expect(updates).toEqual([{ romId: 42, earned: null, total: 5 }]);
 
       const reconnectWith = async (
         progress: AchievementProgress,
@@ -341,11 +347,14 @@ describe("AchievementsCard", () => {
         await waitFor(() => expect(updates).toEqual(expected));
       };
 
-      // Reconnect 1: progress lands (earned=2, total=5) -> first broadcast
+      // Reconnect 1: progress lands (earned=2, total=5)
       await reconnectWith(
         { ...SAMPLE_PROGRESS, earned: 2, total: 5 },
         { success: false, reason: "server_unreachable", message: "down" },
-        [{ romId: 42, earned: 2, total: 5 }],
+        [
+          { romId: 42, earned: null, total: 5 },
+          { romId: 42, earned: 2, total: 5 },
+        ],
       );
 
       // Reconnect 2: total changes (5 -> 6) while earned stays 2
@@ -353,6 +362,7 @@ describe("AchievementsCard", () => {
         { ...SAMPLE_PROGRESS, earned: 2, total: 6 },
         { success: false, reason: "server_unreachable", message: "down" },
         [
+          { romId: 42, earned: null, total: 5 },
           { romId: 42, earned: 2, total: 5 },
           { romId: 42, earned: 2, total: 6 },
         ],
@@ -363,6 +373,7 @@ describe("AchievementsCard", () => {
         { ...SAMPLE_PROGRESS, earned: 3, total: 6 },
         { success: true, achievements: SAMPLE_ACHIEVEMENTS, total: 6 },
         [
+          { romId: 42, earned: null, total: 5 },
           { romId: 42, earned: 2, total: 5 },
           { romId: 42, earned: 2, total: 6 },
           { romId: 42, earned: 3, total: 6 },
@@ -404,31 +415,35 @@ describe("AchievementsCard", () => {
   ])(
     "shows achievement count, %s status line, and dimmed locked badges without false 0 of N when progress is unavailable",
     async (_label, progressAnswer, expectedStatus) => {
-      vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(progressAnswer);
+      await withAchievementUpdates(async (updates) => {
+        vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(progressAnswer);
 
-      renderCard();
+        renderCard();
 
-      await waitFor(() => {
-        expect(screen.getByText(expectedStatus)).toBeInTheDocument();
+        await waitFor(() => {
+          expect(screen.getByText(expectedStatus)).toBeInTheDocument();
+        });
+
+        expect(updates).toEqual([{ romId: 42, earned: null, total: 5 }]);
+
+        const card = screen.getByTestId("desktop-achievements-card");
+        expect(screen.getByText("5 achievements")).toBeInTheDocument();
+        expect(screen.queryByText("0 of 5")).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Show all 5" })).toBeInTheDocument();
+
+        const imgs = card.querySelectorAll("img");
+        expect(imgs).toHaveLength(4);
+        expect(imgs[0]).toHaveAttribute("src", "https://retroachievements.org/Badge/101_lock.png");
+        expect(imgs[0]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
+        expect(imgs[1]).toHaveAttribute("src", "https://retroachievements.org/Badge/102_lock.png");
+        expect(imgs[1]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
+
+        fireEvent.click(screen.getByRole("button", { name: "Show all 5" }));
+        const dialog = screen.getByRole("dialog");
+        expect(dialog).toHaveTextContent("5 ACHIEVEMENTS");
+        expect(dialog).toHaveTextContent(expectedStatus);
+        expect(dialog).not.toHaveTextContent("0 OF 5");
       });
-
-      const card = screen.getByTestId("desktop-achievements-card");
-      expect(screen.getByText("5 achievements")).toBeInTheDocument();
-      expect(screen.queryByText("0 of 5")).not.toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Show all 5" })).toBeInTheDocument();
-
-      const imgs = card.querySelectorAll("img");
-      expect(imgs).toHaveLength(4);
-      expect(imgs[0]).toHaveAttribute("src", "https://retroachievements.org/Badge/101_lock.png");
-      expect(imgs[0]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
-      expect(imgs[1]).toHaveAttribute("src", "https://retroachievements.org/Badge/102_lock.png");
-      expect(imgs[1]).toHaveStyle({ filter: "grayscale(0.85) opacity(0.4)" });
-
-      fireEvent.click(screen.getByRole("button", { name: "Show all 5" }));
-      const dialog = screen.getByRole("dialog");
-      expect(dialog).toHaveTextContent("5 ACHIEVEMENTS");
-      expect(dialog).toHaveTextContent(expectedStatus);
-      expect(dialog).not.toHaveTextContent("0 OF 5");
     },
   );
 

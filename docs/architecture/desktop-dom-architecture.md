@@ -48,7 +48,8 @@ slot... (`frontend/src/desktop/gameview/dialogs/DesktopCopySlotDialog.tsx`, `exe
 inline slot-tracking confirmation banner and active-slot prompt (`confirmSlotChoice`, plus auto-confirm when creating or
 activating a slot while unconfirmed; with tracking unconfirmed and no slot known active, a prompt pointing at + New Slot
 and Activate Slot, `NO_ACTIVE_SLOT_SETUP_PROMPT`, since the card has no setup wizard), the stranded-version notice
-(`findStrandedVersion`), the connecting retry indicator (`connectingToRommText`,
+(`findStrandedVersion`), the connecting retry indicator (`DesktopConnectingRow`,
+`frontend/src/desktop/gameview/DesktopConnectingRow.tsx`, over `connectingToRommText` in
 `frontend/src/utils/saveSlotWording.ts`) with its known-offline fast path and reconnect reload (the first slot load is
 `runSlotLoad`, `frontend/src/utils/slotLoadRun.ts`, the one Big Picture's SAVES tab runs), the unslotted local files and
 read-only last-known slots (`frontend/src/utils/slotState.ts`), the downloaded-game refusal and not-downloaded
@@ -61,20 +62,20 @@ on unmount or input changes, and draws nothing before the ROM identity is known 
 (`frontend/src/desktop/gameview/AchievementsCard.tsx`) for games with a RetroAchievements ID, gated on `detail.romId`,
 `detail.raId`, and the stranded-panel / per-ROM binding rules in the [invariant register](invariants/panel.md). It
 previews up to four achievements ordered with the most recently earned first (`orderEarnedRecentFirst`,
-`frontend/src/utils/achievements.ts`), broadcasts its loaded counts over `romm_achievements_updated` once progress is
-present, shows the achievement count and status line (`achievementProgressUnavailableSentence`,
-`frontend/src/utils/achievementsWording.ts`) instead of `0 of N` when `progress` is absent (`progressFailure` from
-`useAchievements`), and opens the searchable full list in `AchievementsModal`
-(`frontend/src/desktop/gameview/AchievementsModal.tsx`), portalled via `DialogPortal`
+`frontend/src/utils/achievements.ts`), broadcasts its loaded counts over `romm_achievements_updated` (with
+`earned: null` when progress is unavailable so `PlayButtonBadges`, `frontend/src/desktop/gameview/PlayButtonBadges.tsx`,
+draws the total or `—` instead of a bare `0` when no cached summary is held), shows the achievement count and status
+line (`achievementProgressUnavailableSentence`, `frontend/src/utils/achievementsWording.ts`) instead of `0 of N` when
+`progress` is absent (`progressFailure` from `useAchievements`), and opens the searchable full list in
+`AchievementsModal` (`frontend/src/desktop/gameview/AchievementsModal.tsx`), portalled via `DialogPortal`
 (`frontend/src/desktop/gameview/dialogs/useDialogHost.tsx`) into the desktop window's body with Steam's cover
-(`steamsCover`), shared row parts and localized unlock timestamps
+(`steamsCover`), shared row and progress-status parts and localized unlock timestamps
 (`frontend/src/desktop/gameview/AchievementRowParts.tsx`, `formatCheevoUnlockDate` in
 `frontend/src/utils/formatters.ts`), retry-ladder progress while loading (`DesktopConnectingRow`,
-`frontend/src/desktop/gameview/DesktopConnectingRow.tsx`, shared with `SaveManagementCard` via `connectingToRommText`),
-and Escape bound on the dialog's own window (`useDialogFocusAndEscape`,
-`frontend/src/desktop/gameview/dialogs/DesktopDialog.tsx`). While `GameView` is drawn it holds two things
-`RomMPlaySection` holds on Big Picture's game page: the connection heartbeat, and the automatic artwork, whose apply in
-flight it cancels on leaving.
+`frontend/src/desktop/gameview/DesktopConnectingRow.tsx`, shared with `SaveManagementCard`), and Escape bound on the
+dialog's own window (`useDialogFocusAndEscape`, `frontend/src/desktop/gameview/dialogs/DesktopDialog.tsx`). While
+`GameView` is drawn it holds two things `RomMPlaySection` holds on Big Picture's game page: the connection heartbeat,
+and the automatic artwork, whose apply in flight it cancels on leaving.
 
 While a RetroDECK migration is pending it draws the migration card
 (`frontend/src/desktop/gameview/MigrationBlockedCard.tsx`) in place of the columns, as the game page's section does on

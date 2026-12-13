@@ -1,7 +1,9 @@
 import type { CSSProperties, FC } from "react";
 import type { Achievement } from "../../types";
-import { achievementBadgeSrc } from "../../utils/achievements";
+import { achievementBadgeSrc, type ProgressFailure } from "../../utils/achievements";
+import { achievementProgressUnavailableSentence } from "../../utils/achievementsWording";
 import { formatCheevoUnlockDate } from "../../utils/formatters";
+import { DesktopConnectingRow } from "./DesktopConnectingRow";
 
 const BADGE_BASE_STYLE: CSSProperties = {
   borderRadius: "4px",
@@ -76,6 +78,25 @@ export const HardcoreDateTag: FC<{ date: string; fontSize: string }> = ({ date, 
     <span style={{ fontSize, color: "#8f98a0" }}>{formatCheevoUnlockDate(date)}</span>
   </div>
 );
+
+const PROGRESS_STATUS_BASE_STYLE: CSSProperties = {
+  color: "#8f98a0",
+};
+
+export const AchievementProgressStatus: FC<{
+  loading: boolean;
+  isOffline: boolean;
+  progressFailure: ProgressFailure | null;
+  fontSize: string;
+  marginBottom: string;
+}> = ({ loading, isOffline, progressFailure, fontSize, marginBottom }) =>
+  loading ? (
+    <DesktopConnectingRow label="Loading achievements" style={{ marginBottom }} />
+  ) : (
+    <div style={{ ...PROGRESS_STATUS_BASE_STYLE, fontSize, marginBottom }}>
+      {achievementProgressUnavailableSentence(isOffline, progressFailure)}
+    </div>
+  );
 
 export const AchievementRowBody: FC<{
   achievement: Achievement;

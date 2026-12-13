@@ -61,6 +61,14 @@ async function settle() {
   });
 }
 
+async function reconnect() {
+  await act(async () => {
+    reportServerReachable(true);
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+}
+
 function mount(romId = 88, raId: number | null = 42, isActive = true) {
   return renderHook((props: { isActive: boolean }) => useAchievements(romId, raId, props.isActive), {
     initialProps: { isActive },
@@ -160,11 +168,7 @@ describe("useAchievements", () => {
       progressFailure: null,
     });
 
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await reconnect();
     expect(backend.getAchievements).toHaveBeenCalledExactlyOnceWith(88);
     expect(hook.result.current.achievements).toEqual(LIST.achievements);
   });
@@ -181,11 +185,7 @@ describe("useAchievements", () => {
       expect(getRommConnectionState()).toBe("offline");
       expect(hook.result.current.loadFailed).toBe(false);
 
-      await act(async () => {
-        reportServerReachable(true);
-        await Promise.resolve();
-        await Promise.resolve();
-      });
+      await reconnect();
       expect(backend[call]).toHaveBeenCalledTimes(2);
     },
   );
@@ -243,21 +243,13 @@ describe("useAchievements", () => {
     const hook = await mountWithCachedList();
 
     vi.mocked(backend.getAchievements).mockResolvedValueOnce(UNREACHABLE);
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await reconnect();
     expect(backend.getAchievements).toHaveBeenCalledTimes(2);
     expect(hook.result.current.achievements).toEqual(LIST.achievements);
     expect(hook.result.current.progress).toEqual(PROGRESS);
 
     vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(UNREACHABLE);
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await reconnect();
     expect(backend.getAchievementProgress).toHaveBeenCalledTimes(3);
     expect(hook.result.current.progress).toEqual(PROGRESS);
   });
@@ -310,11 +302,7 @@ describe("useAchievements", () => {
     const hook = await mountWithCachedList();
 
     vi.mocked(backend.getAchievements).mockRejectedValueOnce(new Error("blip"));
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await reconnect();
     expect(hook.result.current.achievements).toEqual(LIST.achievements);
     expect(hook.result.current.loadFailed).toBe(false);
 
@@ -358,11 +346,7 @@ describe("useAchievements", () => {
     expect(hook.result.current.progress).toEqual(PROGRESS);
 
     vi.mocked(backend.getAchievements).mockRejectedValueOnce(new Error("boom"));
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await reconnect();
     expect(hook.result.current.achievements).toEqual([]);
     expect(hook.result.current.progress).toEqual(PROGRESS);
     expect(hook.result.current.loadFailed).toBe(true);
@@ -375,7 +359,6 @@ describe("useAchievements", () => {
       "no_ra_username" as const,
       { success: false, reason: "no_ra_username", message: "No RA username configured in RomM" } as const,
     ],
-    ["server_unreachable", "offline" as const, UNREACHABLE],
     ["auth_failed", "error" as const, { success: false, reason: "auth_failed", message: "denied" } as const],
   ])(
     "classifies a %s progress failure as progressFailure=%s and resets on ROM switch",
@@ -387,44 +370,61 @@ describe("useAchievements", () => {
       await settle();
       expect(hook.result.current.achievements).toEqual(LIST.achievements);
       expect(hook.result.current.progress).toBeNull();
+      expect(hook.result.current.isOffline).toBe(false);
       expect(hook.result.current.loadFailed).toBe(false);
       expect(hook.result.current.progressFailure).toBe(expectedFailure);
 
       hook.rerender({ romId: 99 });
       expect(hook.result.current.progressFailure).toBeNull();
-      if (expectedFailure === "offline") {
-        await act(async () => {
-          reportServerReachable(true);
-          await Promise.resolve();
-          await Promise.resolve();
-        });
-      } else {
-        await settle();
-      }
+      await settle();
       expect(hook.result.current.progress).toEqual(PROGRESS);
       expect(hook.result.current.progressFailure).toBeNull();
     },
   );
 
-  it("clears progressFailure when a reconnect delivers progress and keeps it null when cached progress survives", async () => {
-    const hook = await mountWithCachedList();
-    expect(hook.result.current.progressFailure).toBe("offline");
-
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
+  it("leaves progressFailure null on server_unreachable while reporting offline, then loads on ROM switch reconnect", async () => {
+    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(UNREACHABLE);
+    const hook = renderHook(({ romId }: { romId: number }) => useAchievements(romId, 42, true), {
+      initialProps: { romId: 88 },
     });
-    expect(hook.result.current.progress).toEqual(PROGRESS);
+    await settle();
+    expect(hook.result.current.achievements).toEqual(LIST.achievements);
+    expect(hook.result.current.progress).toBeNull();
+    expect(hook.result.current.isOffline).toBe(true);
+    expect(hook.result.current.loadFailed).toBe(false);
     expect(hook.result.current.progressFailure).toBeNull();
 
-    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(UNREACHABLE);
+    hook.rerender({ romId: 99 });
+    expect(hook.result.current.progressFailure).toBeNull();
+    await reconnect();
+    expect(hook.result.current.progress).toEqual(PROGRESS);
+    expect(hook.result.current.progressFailure).toBeNull();
+  });
+
+  it("clears progressFailure when a reconnect delivers progress and keeps it null when cached progress survives", async () => {
+    const authFailed = { success: false, reason: "auth_failed", message: "denied" } as const;
     vi.mocked(backend.getAchievements).mockResolvedValueOnce(UNREACHABLE);
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(authFailed);
+    const hook = mount();
+    await settle();
+    expect(hook.result.current.progress).toBeNull();
+    expect(hook.result.current.progressFailure).toBe("error");
+    expect(getRommConnectionState()).toBe("offline");
+
+    // Reconnect 1: progress lands (clearing progressFailure), while an unreachable list keeps the reconnect gate open.
+    vi.mocked(backend.getAchievements).mockResolvedValueOnce(UNREACHABLE);
+    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(PROGRESS);
+    await reconnect();
+    expect(backend.getAchievementProgress).toHaveBeenCalledTimes(2);
+    expect(hook.result.current.progress).toEqual(PROGRESS);
+    expect(hook.result.current.progressFailure).toBeNull();
+    expect(getRommConnectionState()).toBe("offline");
+
+    // Reconnect 2: progress fails with auth_failed, but cached progress survives so progressFailure stays null.
+    vi.mocked(backend.getAchievements).mockResolvedValueOnce(LIST);
+    vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(authFailed);
+    await reconnect();
+    expect(backend.getAchievementProgress).toHaveBeenCalledTimes(3);
     expect(hook.result.current.progress).toEqual(PROGRESS);
     expect(hook.result.current.progressFailure).toBeNull();
   });
@@ -460,11 +460,7 @@ describe("useAchievements", () => {
     expect(hook.result.current.achievements).toEqual([]);
     expect(getServerRetryProgress()).toBeNull();
 
-    await act(async () => {
-      reportServerReachable(true);
-      await Promise.resolve();
-      await Promise.resolve();
-    });
+    await reconnect();
     expect(backend.getAchievements).toHaveBeenCalledTimes(2);
     expect(hook.result.current.achievements).toEqual(LIST.achievements);
   });

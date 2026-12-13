@@ -916,10 +916,10 @@ or an uninstall: on STARTING..., on UNINSTALLING... and in cancel's place while 
 a manual sync, deleting local saves, loading an inactive slot's saves, activating or deleting a slot, loading previous
 versions, and restoring a version; its Achievements card and modal
 (`frontend/src/desktop/gameview/AchievementsCard.tsx`, `frontend/src/desktop/gameview/AchievementsModal.tsx`, sharing
-`frontend/src/desktop/gameview/DesktopConnectingRow.tsx` with `SaveManagementCard.tsx`, dev build only) show it while
-loading achievements. They draw it without that class: `frontend/src/desktop/gameview/SvgThrobber.tsx` turns an SVG with
-SMIL, because the class's keyframes would be a stylesheet on Steam's page outside the restoration ledger
-([desktop-dom-architecture.md](desktop-dom-architecture.md)).
+`frontend/src/desktop/gameview/DesktopConnectingRow.tsx` with `frontend/src/desktop/gameview/SaveManagementCard.tsx`,
+dev build only) show it while loading achievements. They draw it without that class:
+`frontend/src/desktop/gameview/SvgThrobber.tsx` turns an SVG with SMIL, because the class's keyframes would be a
+stylesheet on Steam's page outside the restoration ledger ([desktop-dom-architecture.md](desktop-dom-architecture.md)).
 
 The throbber puts its rules into the document it is drawn in (`Throbber.tsx`, with
 `frontend/src/utils/throbberStyle.ts`), because the panel's code runs in a different document from the ones it draws

@@ -166,7 +166,8 @@ export function extractCoreInfo(coreInfo: CoreInfo): CoreInfoFields {
   };
 }
 
-export function formatAchievementCount(earned: number, total: number): string {
+export function formatAchievementCount(earned: number | null, total: number): string {
+  if (earned === null) return total > 0 ? `${total}` : "\u2014";
   return total > 0 ? `${earned}/${total}` : `${earned}`;
 }
 

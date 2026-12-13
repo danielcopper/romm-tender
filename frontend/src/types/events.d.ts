@@ -62,7 +62,8 @@ export interface RommPlaytimeChangedDetail {
  */
 export interface RommAchievementsUpdatedDetail {
   romId: number;
-  earned: number;
+  /** Earned count, or `null` when achievement progress is unavailable. */
+  earned: number | null;
   total: number;
 }
 

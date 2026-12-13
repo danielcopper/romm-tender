@@ -16,7 +16,7 @@ page, and the rules every change to that page follows, are in
 - `gameview/GameView.tsx` — what `index.ts` hands the watcher as the page's `gameView`: the page's cards in two columns,
   with `AboutDetails.tsx` and `EmulationSettings.tsx` in the left column, `SaveManagementCard.tsx` (with
   `DesktopSlotPanel.tsx` and `DesktopVersionHistory.tsx`) and `AchievementsCard.tsx` (with its searchable dialog in
-  `AchievementsModal.tsx`, shared row pieces in `AchievementRowParts.tsx`, and modal-open bridge in
+  `AchievementsModal.tsx`, shared row and progress-status parts in `AchievementRowParts.tsx`, and modal-open bridge in
   `achievementsModalRequest.ts`, for games with a RetroAchievements ID; both cards share `DesktopConnectingRow.tsx` for
   server-connecting retry progress) in the right column, and `MigrationBlockedCard.tsx` taking the columns' place while
   a RetroDECK migration is pending (behaviour and cross-surface utilities in `../utils/` live in the doc linked above).

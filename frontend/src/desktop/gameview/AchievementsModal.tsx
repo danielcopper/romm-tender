@@ -6,9 +6,16 @@ import {
   orderEarnedRecentFirst,
   type ProgressFailure,
 } from "../../utils/achievements";
-import { achievementEmptySentence, achievementProgressUnavailableSentence } from "../../utils/achievementsWording";
+import { achievementEmptySentence } from "../../utils/achievementsWording";
 import { formatCheevoUnlockDate } from "../../utils/formatters";
-import { AchievementRowBody, HardcoreDateTag, POINTS_EARNED_STYLE, POINTS_LOCKED_STYLE } from "./AchievementRowParts";
+import { pluralize } from "../../utils/pluralize";
+import {
+  AchievementProgressStatus,
+  AchievementRowBody,
+  HardcoreDateTag,
+  POINTS_EARNED_STYLE,
+  POINTS_LOCKED_STYLE,
+} from "./AchievementRowParts";
 import { DesktopConnectingRow } from "./DesktopConnectingRow";
 import { useDialogFocusAndEscape } from "./dialogs/DesktopDialog";
 import { DialogPortal } from "./dialogs/useDialogHost";
@@ -125,16 +132,6 @@ const PROGRESS_FILL_BASE_STYLE: CSSProperties = {
   boxShadow: "0 0 8px rgba(0, 162, 255, 0.4)",
   borderRadius: "3px",
   transition: "width 0.4s ease-out",
-};
-
-const PROGRESS_STATUS_STYLE: CSSProperties = {
-  fontSize: "12px",
-  color: "#8f98a0",
-  marginBottom: "16px",
-};
-
-const PROGRESS_LOADING_STYLE: CSSProperties = {
-  marginBottom: "16px",
 };
 
 const FILTER_BAR_STYLE: CSSProperties = {
@@ -340,15 +337,15 @@ const AchievementsModalContent: FC<AchievementsModalContentProps> = ({
     progressHeader = (
       <>
         <div style={PROGRESS_HEADER_STYLE}>
-          <span>{`${total} ${total === 1 ? "ACHIEVEMENT" : "ACHIEVEMENTS"}`}</span>
+          <span>{pluralize(total, "achievement").toUpperCase()}</span>
         </div>
-        {loading ? (
-          <div style={PROGRESS_LOADING_STYLE}>
-            <DesktopConnectingRow label="Loading achievements" />
-          </div>
-        ) : (
-          <div style={PROGRESS_STATUS_STYLE}>{achievementProgressUnavailableSentence(isOffline, progressFailure)}</div>
-        )}
+        <AchievementProgressStatus
+          loading={loading}
+          isOffline={isOffline}
+          progressFailure={progressFailure}
+          fontSize="12px"
+          marginBottom="16px"
+        />
       </>
     );
   }

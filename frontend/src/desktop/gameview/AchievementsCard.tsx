@@ -7,10 +7,17 @@ import {
   orderEarnedRecentFirst,
   useAchievements,
 } from "../../utils/achievements";
-import { achievementEmptySentence, achievementProgressUnavailableSentence } from "../../utils/achievementsWording";
+import { achievementEmptySentence } from "../../utils/achievementsWording";
 import { formatCheevoUnlockDate } from "../../utils/formatters";
+import { pluralize } from "../../utils/pluralize";
 import { useStrandedAnswer } from "../../utils/strandedPanelStore";
-import { AchievementRowBody, HardcoreDateTag, POINTS_EARNED_STYLE, POINTS_LOCKED_STYLE } from "./AchievementRowParts";
+import {
+  AchievementProgressStatus,
+  AchievementRowBody,
+  HardcoreDateTag,
+  POINTS_EARNED_STYLE,
+  POINTS_LOCKED_STYLE,
+} from "./AchievementRowParts";
 import { AchievementsModal } from "./AchievementsModal";
 import { subscribeOpenAchievementsModal } from "./achievementsModalRequest";
 import { DesktopConnectingRow } from "./DesktopConnectingRow";
@@ -35,15 +42,6 @@ const PREVIEW_LIMIT = 4;
 const EMPTY_STATE_TEXT_STYLE: CSSProperties = {
   color: "#8f98a0",
   fontSize: "13px",
-};
-
-const PROGRESS_STATUS_STYLE: CSSProperties = {
-  ...EMPTY_STATE_TEXT_STYLE,
-  marginBottom: "12px",
-};
-
-const PROGRESS_LOADING_STYLE: CSSProperties = {
-  marginBottom: "12px",
 };
 
 const HEADER_ROW_STYLE: CSSProperties = {
@@ -244,12 +242,17 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
 
   const { earned, total, earnedHardcore, pct } = achievementProgressCounts(achievements, progress);
   const hasProgress = progress !== null;
+  const progressUnavailable = !hasProgress && !loading && (isOffline || progressFailure !== null);
 
   useEffect(() => {
-    if (!hasProgress) return;
-    const detail: RommAchievementsUpdatedDetail = { romId, earned, total };
+    if (!hasProgress && !progressUnavailable) return;
+    const detail: RommAchievementsUpdatedDetail = {
+      romId,
+      earned: hasProgress ? earned : null,
+      total,
+    };
     globalThis.dispatchEvent(new CustomEvent("romm_achievements_updated", { detail }));
-  }, [romId, hasProgress, earned, total]);
+  }, [romId, hasProgress, progressUnavailable, earned, total]);
 
   const earnedMap = useMemo(() => earnedByBadgeId(progress), [progress]);
   const previewItems = useMemo(
@@ -262,7 +265,7 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
   if (hasProgress) {
     summaryText = earnedHardcore > 0 ? `${earned} of ${total} · ${earnedHardcore} hardcore` : `${earned} of ${total}`;
   } else {
-    summaryText = `${total} ${total === 1 ? "achievement" : "achievements"}`;
+    summaryText = pluralize(total, "achievement");
   }
 
   let cardBody: ReactNode;
@@ -273,24 +276,19 @@ const AchievementsCardContent: FC<AchievementsCardContentProps> = ({ romId, raId
       <div style={EMPTY_STATE_TEXT_STYLE}>{achievementEmptySentence(isOffline, loadFailed)}</div>
     );
   } else {
-    let progressSection: ReactNode;
-    if (hasProgress) {
-      progressSection = (
-        <div style={PROGRESS_TRACK_STYLE}>
-          <div style={{ ...PROGRESS_BAR_FILL_STYLE, width: `${pct}%` }} />
-        </div>
-      );
-    } else if (loading) {
-      progressSection = (
-        <div style={PROGRESS_LOADING_STYLE}>
-          <DesktopConnectingRow label="Loading achievements" />
-        </div>
-      );
-    } else {
-      progressSection = (
-        <div style={PROGRESS_STATUS_STYLE}>{achievementProgressUnavailableSentence(isOffline, progressFailure)}</div>
-      );
-    }
+    const progressSection = hasProgress ? (
+      <div style={PROGRESS_TRACK_STYLE}>
+        <div style={{ ...PROGRESS_BAR_FILL_STYLE, width: `${pct}%` }} />
+      </div>
+    ) : (
+      <AchievementProgressStatus
+        loading={loading}
+        isOffline={isOffline}
+        progressFailure={progressFailure}
+        fontSize="13px"
+        marginBottom="12px"
+      />
+    );
 
     cardBody = (
       <>

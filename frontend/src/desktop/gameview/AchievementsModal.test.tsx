@@ -3,7 +3,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { Window as HappyWindow } from "happy-dom";
 import { AchievementsModal } from "./AchievementsModal";
-import { CORE_ACHIEVEMENTS, makeAchievement } from "../../test-utils/achievementFixtures";
+import { CORE_ACHIEVEMENTS, makeAchievement, stubNewYorkLocaleDate } from "../../test-utils/achievementFixtures";
 import { setServerRetryProgress } from "../../utils/connectionState";
 import type { Achievement, AchievementProgress } from "../../types";
 
@@ -68,12 +68,7 @@ describe("AchievementsModal", () => {
   });
 
   it("portals the native dialog into ownerDocument.body, focuses it, and renders header, progress, and rows", () => {
-    vi.stubEnv("TZ", "America/New_York");
-    const realToLocaleDateString = Date.prototype.toLocaleDateString;
-    vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, locales, options) {
-      expect(locales).toBeUndefined();
-      return realToLocaleDateString.call(this, "en-US", options);
-    });
+    stubNewYorkLocaleDate();
 
     const { container } = renderModal();
     const dialog = screen.getByRole("dialog");
@@ -314,6 +309,7 @@ describe("AchievementsModal", () => {
       "Loading achievements… (attempt 2/3)",
     ],
     ["offline", false, true, false, null, "RomM offline — achievements unavailable."],
+    ["offline over load error", false, true, true, null, "RomM offline — achievements unavailable."],
     ["load error", false, false, true, null, "Couldn't load achievements from RomM."],
     ["empty", false, false, false, null, "No achievements found for this game."],
   ])(
@@ -323,14 +319,25 @@ describe("AchievementsModal", () => {
       renderModal({ achievements: [], progress: null, loading, isOffline, loadFailed, progressFailure: null });
       const dialog = screen.getByRole("dialog");
       expect(screen.getByText(expectedText)).toBeInTheDocument();
-      expect(dialog.querySelector("svg") !== null).toBe(loading);
+      expect(dialog.querySelectorAll("svg")).toHaveLength(loading ? 1 : 0);
       expect(screen.queryByText(/ACHIEVEMENTS EARNED/)).not.toBeInTheDocument();
+      expect(screen.queryByText("0 ACHIEVEMENTS")).not.toBeInTheDocument();
+      expect(screen.queryByText("Set a RetroAchievements username in RomM to track progress.")).not.toBeInTheDocument();
+      expect(screen.queryByText("RomM offline — achievement progress unavailable.")).not.toBeInTheDocument();
+      expect(screen.queryByText("Couldn't load achievement progress from RomM.")).not.toBeInTheDocument();
     },
   );
 
   it.each([
     ["no_ra_username", false, "no_ra_username" as const, "Set a RetroAchievements username in RomM to track progress."],
-    ["offline", true, "offline" as const, "RomM offline — achievement progress unavailable."],
+    [
+      "no_ra_username over offline",
+      true,
+      "no_ra_username" as const,
+      "Set a RetroAchievements username in RomM to track progress.",
+    ],
+    ["offline", true, null, "RomM offline — achievement progress unavailable."],
+    ["offline over error", true, "error" as const, "RomM offline — achievement progress unavailable."],
     ["error", false, "error" as const, "Couldn't load achievement progress from RomM."],
   ])(
     "shows achievement count, %s status line, and dimmed locked badges when progress is null",

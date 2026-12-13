@@ -1,4 +1,14 @@
+import { expect, vi } from "vitest";
 import type { Achievement } from "../types";
+
+export function stubNewYorkLocaleDate(): void {
+  vi.stubEnv("TZ", "America/New_York");
+  const realToLocaleDateString = Date.prototype.toLocaleDateString;
+  vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (this: Date, locales, options) {
+    expect(locales).toBeUndefined();
+    return realToLocaleDateString.call(this, "en-US", options);
+  });
+}
 
 export function makeAchievement(
   raId: number,

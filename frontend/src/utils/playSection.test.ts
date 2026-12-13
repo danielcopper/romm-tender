@@ -315,11 +315,13 @@ describe("extractCoreInfo", () => {
 });
 
 describe("formatAchievementCount", () => {
-  it("formats earned/total when total is positive, and earned alone otherwise", () => {
+  it("formats earned/total when total is positive, earned alone when total is 0, and total or em-dash when earned is null", () => {
     expect(formatAchievementCount(5, 10)).toBe("5/10");
     expect(formatAchievementCount(0, 10)).toBe("0/10");
     expect(formatAchievementCount(3, 0)).toBe("3");
     expect(formatAchievementCount(0, 0)).toBe("0");
+    expect(formatAchievementCount(null, 5)).toBe("5");
+    expect(formatAchievementCount(null, 0)).toBe("\u2014");
   });
 });
 

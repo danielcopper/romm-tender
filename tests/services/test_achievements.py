@@ -14,7 +14,13 @@ from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
 
 from domain.rom import Rom
-from lib.errors import RommConnectionError, RommNotFoundError, RommServerError
+from lib.errors import (
+    RommConnectionError,
+    RommForbiddenError,
+    RommNotFoundError,
+    RommServerError,
+    RommTimeoutError,
+)
 from services.achievements import AchievementsService, AchievementsServiceConfig, NoRaUsername
 from services.game_detail import GameDetailService, GameDetailServiceConfig
 
@@ -236,23 +242,72 @@ class TestFetchRaUsername:
         assert result == ""
 
     @pytest.mark.asyncio
-    async def test_returns_empty_on_api_error(self, svc, achievements):
-        achievements.romm_api.get_current_user.side_effect = Exception("Network error")
-        result = await svc._fetch_ra_username()
+    @pytest.mark.parametrize(
+        "error",
+        [
+            pytest.param(RommTimeoutError("Request timed out"), id="timeout"),
+            pytest.param(RommServerError("HTTP 500", status_code=500), id="server-error"),
+            pytest.param(RommForbiddenError("HTTP 403"), id="forbidden"),
+        ],
+    )
+    async def test_romm_error_propagates_when_nothing_is_cached(self, svc, achievements, logger, caplog, error):
+        achievements.romm_api.get_current_user.side_effect = error
 
-        assert result == ""
+        with caplog.at_level(logging.DEBUG, logger=logger.name), pytest.raises(type(error)):
+            await svc._fetch_ra_username()
+
+        assert caplog.records == []
+        assert "_ra_user" not in svc._achievements_cache
 
     @pytest.mark.asyncio
-    async def test_returns_stale_cache_on_api_error(self, svc, achievements):
+    async def test_romm_error_propagates_when_stale_cache_has_empty_username(self, svc, achievements, logger, caplog):
+        svc._achievements_cache["_ra_user"] = {
+            "username": "",
+            "cached_at": svc._clock.time() - (2 * 3600),
+        }
+        achievements.romm_api.get_current_user.side_effect = RommConnectionError("Connection refused")
+
+        with caplog.at_level(logging.DEBUG, logger=logger.name), pytest.raises(RommConnectionError):
+            await svc._fetch_ra_username()
+
+        assert caplog.records == []
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        ("error", "level"),
+        [
+            pytest.param(RommConnectionError("Network error"), logging.INFO, id="unreachable"),
+            pytest.param(RommForbiddenError("HTTP 403"), logging.WARNING, id="forbidden"),
+        ],
+    )
+    async def test_returns_stale_cache_on_romm_error(self, svc, achievements, logger, caplog, error, level):
         svc._achievements_cache["_ra_user"] = {
             "username": "OldUser",
             "cached_at": svc._clock.time() - (2 * 3600),  # expired
         }
 
-        achievements.romm_api.get_current_user.side_effect = Exception("Network error")
-        result = await svc._fetch_ra_username()
+        achievements.romm_api.get_current_user.side_effect = error
+        with caplog.at_level(logging.DEBUG, logger=logger.name):
+            result = await svc._fetch_ra_username()
 
         assert result == "OldUser"
+        assert [(r.levelno, r.getMessage()) for r in caplog.records] == [
+            (
+                level,
+                f"Failed to fetch RA username from RomM, answering the stale username: {type(error).__name__}: {error}",
+            )
+        ]
+
+    @pytest.mark.asyncio
+    async def test_non_romm_error_propagates_past_stale_cache(self, svc, achievements):
+        svc._achievements_cache["_ra_user"] = {
+            "username": "OldUser",
+            "cached_at": svc._clock.time() - (2 * 3600),
+        }
+        achievements.romm_api.get_current_user.side_effect = ValueError("bad response")
+
+        with pytest.raises(ValueError, match="bad response"):
+            await svc._fetch_ra_username()
 
     @pytest.mark.asyncio
     async def test_empty_string_ra_username(self, svc, achievements):
@@ -613,6 +668,22 @@ class TestGetAchievementProgress:
             await fetching
 
         assert (refused.value.reason, refused.value.message) == ("no_ra_username", "No RA username configured in RomM")
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(
+        "error",
+        [
+            pytest.param(RommTimeoutError("Request timed out"), id="timeout"),
+            pytest.param(RommServerError("HTTP 500", status_code=500), id="server-error"),
+            pytest.param(RommForbiddenError("HTTP 403"), id="forbidden"),
+        ],
+    )
+    async def test_romm_error_fetching_ra_username_propagates_instead_of_no_ra_username(self, svc, achievements, error):
+        _seed_rom(achievements.uow, 42, ra_id=9999)
+        achievements.romm_api.get_current_user.side_effect = error
+
+        with pytest.raises(type(error)):
+            await svc.get_achievement_progress(42)
 
     @pytest.mark.asyncio
     async def test_no_ra_id_returns_zeros(self, svc, achievements):

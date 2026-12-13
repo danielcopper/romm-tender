@@ -138,7 +138,10 @@ function useMinuteTick(active: boolean): void {
   }, [active]);
 }
 
-function useAchievementCountsOverride(romId: number | null, wanted: boolean): { earned: number; total: number } | null {
+function useAchievementCountsOverride(
+  romId: number | null,
+  wanted: boolean,
+): { earned: number | null; total: number } | null {
   const [override, setOverride] = useState<RommAchievementsUpdatedDetail | null>(null);
   if (override !== null && (!wanted || override.romId !== romId)) setOverride(null);
 
@@ -192,7 +195,13 @@ export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, sav
     saveSyncAnswer,
   });
   const saveSyncColor = TONE_COLOR[saveSync.tone];
-  const earned = achievementOverride ? achievementOverride.earned : achievementEarned;
+  const hasCachedCounts = achievementEarned > 0 || achievementTotal > 0;
+  let earned: number | null;
+  if (achievementOverride) {
+    earned = achievementOverride.earned === null && hasCachedCounts ? achievementEarned : achievementOverride.earned;
+  } else {
+    earned = isOffline && !hasCachedCounts ? null : achievementEarned;
+  }
   const total = achievementOverride && achievementOverride.total > 0 ? achievementOverride.total : achievementTotal;
   const countLabel = formatAchievementCount(earned, total);
 

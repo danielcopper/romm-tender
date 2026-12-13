@@ -894,6 +894,73 @@ describe("PlayButtonBadges", () => {
       expect(screen.getByText("1/10")).toBeInTheDocument();
     });
 
+    it("draws total or em-dash instead of bare 0 when romm_achievements_updated reports earned: null or while offline", () => {
+      const { rerender } = render(draw(detail({ raId: 1234, achievementEarned: 0, achievementTotal: 0 })));
+      expect(screen.getByText("0")).toBeInTheDocument();
+
+      rerender(draw(detail({ raId: 1234, achievementEarned: 0, achievementTotal: 0 }), { isOffline: true }));
+      expect(screen.getByText("\u2014")).toBeInTheDocument();
+      expect(screen.queryByText("0")).not.toBeInTheDocument();
+
+      rerender(draw(detail({ raId: 1234, achievementEarned: 0, achievementTotal: 0 }), { isOffline: false }));
+      expect(screen.getByText("0")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: null, total: 5 } }),
+        );
+      });
+      expect(screen.getByText("5")).toBeInTheDocument();
+      expect(screen.queryByText("0")).not.toBeInTheDocument();
+      expect(screen.queryByText("0/5")).not.toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: null, total: 0 } }),
+        );
+      });
+      expect(screen.getByText("\u2014")).toBeInTheDocument();
+      expect(screen.queryByText("0")).not.toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: 2, total: 5 } }),
+        );
+      });
+      expect(screen.getByText("2/5")).toBeInTheDocument();
+    });
+
+    it("preserves cached detail counts when offline or when romm_achievements_updated reports earned: null", () => {
+      const { rerender } = render(
+        draw(detail({ raId: 1234, achievementEarned: 0, achievementTotal: 10 }), { isOffline: true }),
+      );
+      expect(screen.getByText("0/10")).toBeInTheDocument();
+
+      rerender(draw(detail({ raId: 1234, achievementEarned: 5, achievementTotal: 10 }), { isOffline: true }));
+      expect(screen.getByText("5/10")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: null, total: 0 } }),
+        );
+      });
+      expect(screen.getByText("5/10")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: null, total: 10 } }),
+        );
+      });
+      expect(screen.getByText("5/10")).toBeInTheDocument();
+
+      act(() => {
+        globalThis.dispatchEvent(
+          new CustomEvent("romm_achievements_updated", { detail: { romId: ROM_ID, earned: 8, total: 10 } }),
+        );
+      });
+      expect(screen.getByText("8/10")).toBeInTheDocument();
+    });
+
     it("calls requestOpenAchievementsModal with romId when pressed, and does nothing when romId is null", () => {
       const { rerender } = render(draw(detail({ raId: 1234, achievementEarned: 1, achievementTotal: 10 })));
 

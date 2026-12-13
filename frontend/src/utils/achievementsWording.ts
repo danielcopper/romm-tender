@@ -18,6 +18,6 @@ export function achievementProgressUnavailableSentence(
   progressFailure: ProgressFailure | null,
 ): string {
   if (progressFailure === "no_ra_username") return PROGRESS_NO_RA_USERNAME_MESSAGE;
-  if (isOffline || progressFailure === "offline") return PROGRESS_OFFLINE_MESSAGE;
+  if (isOffline) return PROGRESS_OFFLINE_MESSAGE;
   return PROGRESS_LOAD_ERROR_MESSAGE;
 }

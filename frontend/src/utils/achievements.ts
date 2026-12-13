@@ -20,7 +20,7 @@ import {
 } from "./connectionState";
 import { detach } from "./detach";
 
-export type ProgressFailure = "no_ra_username" | "offline" | "error";
+export type ProgressFailure = "no_ra_username" | "error";
 
 export interface AchievementsLoad {
   achievements: Achievement[];
@@ -43,9 +43,8 @@ interface LoadedAchievements {
 const NO_ACHIEVEMENTS: Achievement[] = [];
 
 function classifyProgressFailure(result: Awaited<ReturnType<typeof getAchievementProgress>>): ProgressFailure | null {
-  if (result.success) return null;
+  if (result.success || result.reason === "server_unreachable") return null;
   if (result.reason === "no_ra_username") return "no_ra_username";
-  if (result.reason === "server_unreachable") return "offline";
   return "error";
 }
 
