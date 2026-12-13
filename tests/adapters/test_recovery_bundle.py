@@ -12,7 +12,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from adapters import descriptor_paths, recovery_bundle
+from adapters import recovery_bundle
+from adapters.descriptor_paths import _claim as descriptor_claim
 from adapters.recovery_bundle import RecoveryBundleAdapter
 from domain.identity import DISPLAY_NAME
 from lib.errors import OperationAbortedError
@@ -499,7 +500,7 @@ def test_recovery_bundle_parent_replacement_is_not_reauthorized(tmp_path, monkey
 def test_failed_seal_preserves_staging_instead_of_crossing_nested_mount(tmp_path, monkeypatch):
     adapter = _adapter(tmp_path)
     _create_layout(adapter)
-    module = __import__("adapters.descriptor_paths", fromlist=["_mount_id"])
+    module = __import__("adapters.descriptor_paths._traversal", fromlist=["_mount_id"])
     original_mount_id = module._mount_id
     staging_path: Path | None = None
 
@@ -516,7 +517,7 @@ def test_failed_seal_preserves_staging_instead_of_crossing_nested_mount(tmp_path
         (mounted / "outside-marker").write_bytes(b"keep")
         raise OSError("injected seal failure")
 
-    monkeypatch.setattr("adapters.descriptor_paths._mount_id", fake_mount_id)
+    monkeypatch.setattr("adapters.descriptor_paths._traversal._mount_id", fake_mount_id)
     monkeypatch.setattr(adapter, "_verify_staging_checksums", add_mount_transition_then_fail)
 
     snapshot = _snapshot()
@@ -592,7 +593,7 @@ def test_measure_path_sums_the_whole_tree_without_hashing_any_byte(tmp_path, mon
     def forbidden(*_args, **_kwargs):
         raise AssertionError("measure_path must not read source content")
 
-    monkeypatch.setattr(descriptor_paths, "_sha256_fd", forbidden)
+    monkeypatch.setattr(descriptor_claim, "_sha256_fd", forbidden)
     monkeypatch.setattr(recovery_bundle, "claim_source", forbidden)
     monkeypatch.setattr(RecoveryBundleAdapter, "_sha256_fd", staticmethod(forbidden))
     monkeypatch.setattr(hashlib, "sha256", forbidden)

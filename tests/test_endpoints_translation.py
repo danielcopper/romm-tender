@@ -106,7 +106,7 @@ from lib.errors import (
 )
 from lib.partial_failure import PartialFailure
 from main import Endpoints
-from services.artwork import ArtworkService, ArtworkServiceConfig
+from services.artwork import ArtworkOrphanSweep, ArtworkOrphanSweepConfig, ArtworkService, ArtworkServiceConfig
 from services.connection import ConnectionService, ConnectionServiceConfig
 from services.cores import CoreService, CoreServiceConfig
 from services.downloads import (
@@ -1768,17 +1768,28 @@ def _dispatcher_over_artwork(romm_api: FakeRommApi) -> CallDispatcher:
         )
     steam_config = MagicMock()
     steam_config.grid_dir.return_value = "/steam/grid"
+    file_store = FakeCoverArtFileStore()
     service = ArtworkService(
         config=ArtworkServiceConfig(
             romm_api=romm_api,
             steam_config=steam_config,
-            cover_art_file_store=FakeCoverArtFileStore(),
+            cover_art_file_store=file_store,
             cover_cache_dir="/runtime/covers",
             loop=asyncio.get_running_loop(),
             logger=LOGGER,
             get_pending_sync=dict,
             uow_factory=FakeUnitOfWorkFactory(uow=uow),
             conflict_rules=_make_conflict_rules(),
+            orphan_sweep=ArtworkOrphanSweep(
+                config=ArtworkOrphanSweepConfig(
+                    steam_config=steam_config,
+                    cover_art_file_store=file_store,
+                    cover_cache_dir="/runtime/covers",
+                    loop=asyncio.get_running_loop(),
+                    logger=LOGGER,
+                    uow_factory=FakeUnitOfWorkFactory(uow=uow),
+                ),
+            ),
         )
     )
     endpoints = Endpoints(_make_application(_make_services_bundle(artwork_service=service)))

@@ -182,7 +182,7 @@ def test_controller_writer_exclusion_release_failure_is_ambiguous(tmp_path, monk
     _first, _second, grid = _layout(tmp_path, app_id)
     adapter = SteamRecoveryAdapter(user_home=str(tmp_path), logger=logging.getLogger("test"))
     snapshot = adapter.snapshot(app_id)
-    module = __import__("adapters.descriptor_paths", fromlist=["fcntl"])
+    module = __import__("adapters.descriptor_paths._mutation", fromlist=["fcntl"])
     original = module.fcntl.fcntl
 
     def fail_unlock(fd, command, *args):
@@ -206,7 +206,7 @@ def test_controller_writer_exclusion_setup_failure_surfaces_retained_claim(tmp_p
     _first, _second, grid = _layout(tmp_path, app_id)
     adapter = SteamRecoveryAdapter(user_home=str(tmp_path), logger=logging.getLogger("test"))
     snapshot = adapter.snapshot(app_id)
-    module = __import__("adapters.descriptor_paths", fromlist=["fcntl"])
+    module = __import__("adapters.descriptor_paths._mutation", fromlist=["fcntl"])
     original = module.fcntl.fcntl
 
     def fail_setup(fd, command, *args):

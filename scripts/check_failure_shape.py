@@ -38,8 +38,8 @@ What it does not see
   ``"success": len(errors) == 0`` (Sync All's also false where it passed a
   game over for a missing saves folder) and the removed-game cleanup's
   ``prune_complete`` event, whose ``success`` is a variable — and
-  ``adapters/descriptor_paths.py``'s ``_outcome``, which builds a failed
-  ``MutationOutcome`` as a dict from the ``success`` it is passed.
+  ``adapters/descriptor_paths/_mutation.py``'s ``_outcome``, which builds a
+  failed ``MutationOutcome`` as a dict from the ``success`` it is passed.
 * A falsy ``success`` the list above does not name, such as ``""``.
 * A failure without a ``success`` key: a status union's ``status`` (the save
   version history), a partial-success flag (``server_query_failed``,

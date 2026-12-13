@@ -998,7 +998,7 @@ class TestClaimDiscipline:
 
     def test_self_claimed_uninstall_reads_no_file_content(self, tmp_path, logger):
         """Regression seam (#1664): a self-claimed removal hashes nothing at all."""
-        import adapters.descriptor_paths as descriptor_paths
+        import adapters.descriptor_paths._claim as descriptor_paths
 
         roms = tmp_path / "roms"
         rom_dir = roms / "psx" / "Game"

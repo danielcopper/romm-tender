@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import ast
 import errno
 import os
 import resource
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -10,6 +12,7 @@ import pytest
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+import adapters.descriptor_paths
 from adapters.descriptor_paths import (
     claim_source,
     containing_root,
@@ -134,7 +137,7 @@ def test_replacement_in_pre_rename_window_is_verified_and_rolled_back(tmp_path, 
     source = safe / "source.srm"
     source.write_bytes(b"sealed")
     claim = claim_source(str(source), str(safe))
-    module = __import__("adapters.descriptor_paths", fromlist=["rename_noreplace_at"])
+    module = __import__("adapters.descriptor_paths._mutation", fromlist=["rename_noreplace_at"])
     original = module.rename_noreplace_at
     replaced = False
 
@@ -176,7 +179,9 @@ def test_regular_root_hash_rejects_held_fd_write_after_rename(tmp_path, monkeypa
     source.write_bytes(b"sealed")
     claim = claim_source(str(source), str(safe))
     writer = os.open(source, os.O_WRONLY)
-    original = __import__("adapters.descriptor_paths", fromlist=["_require_claimed_identity"])._require_claimed_identity
+    original = __import__(
+        "adapters.descriptor_paths._mutation", fromlist=["_require_claimed_identity"]
+    )._require_claimed_identity
     changed = False
 
     def mutate_after_rename(path, current, expected):
@@ -186,7 +191,7 @@ def test_regular_root_hash_rejects_held_fd_write_after_rename(tmp_path, monkeypa
             changed = True
             os.pwrite(writer, b"change", 0)
 
-    monkeypatch.setattr("adapters.descriptor_paths._require_claimed_identity", mutate_after_rename)
+    monkeypatch.setattr("adapters.descriptor_paths._mutation._require_claimed_identity", mutate_after_rename)
     try:
         with pytest.raises(RuntimeError, match=r"active writer.*retained"):
             remove_claimed(str(source), str(safe), claim)
@@ -204,7 +209,7 @@ def test_directory_child_write_after_post_rename_inventory_is_restored(tmp_path,
     child.write_bytes(b"sealed")
     claim = claim_source(str(source), str(safe))
     writer = os.open(child, os.O_WRONLY)
-    module = __import__("adapters.descriptor_paths", fromlist=["_inventory_directory"])
+    module = __import__("adapters.descriptor_paths._claim", fromlist=["_inventory_directory"])
     original = module._inventory_directory
     calls = 0
 
@@ -216,7 +221,7 @@ def test_directory_child_write_after_post_rename_inventory_is_restored(tmp_path,
             os.pwrite(writer, b"change", 0)
         return result
 
-    monkeypatch.setattr("adapters.descriptor_paths._inventory_directory", mutate_after_inventory)
+    monkeypatch.setattr("adapters.descriptor_paths._claim._inventory_directory", mutate_after_inventory)
     try:
         with pytest.raises(RuntimeError, match=r"active writer.*retained"):
             remove_claimed(str(source), str(safe), claim)
@@ -231,14 +236,14 @@ def test_claim_rejects_same_device_nested_mount_identity(tmp_path, monkeypatch):
     mounted = safe / "game" / "mounted"
     mounted.mkdir(parents=True)
     (mounted / "outside.bin").write_bytes(b"keep")
-    module = __import__("adapters.descriptor_paths", fromlist=["_mount_id"])
+    module = __import__("adapters.descriptor_paths._traversal", fromlist=["_mount_id"])
     original = module._mount_id
 
     def fake_mount_id(fd):
         target = os.readlink(f"/proc/self/fd/{fd}")
         return original(fd) + (1 if "/mounted" in target else 0)
 
-    monkeypatch.setattr("adapters.descriptor_paths._mount_id", fake_mount_id)
+    monkeypatch.setattr("adapters.descriptor_paths._traversal._mount_id", fake_mount_id)
 
     with pytest.raises(ValueError, match="mount boundary"):
         claim_source(str(safe / "game"), str(safe))
@@ -252,7 +257,9 @@ def test_remove_reports_post_unlink_fsync_uncertainty(tmp_path, monkeypatch):
     source = safe / "save.srm"
     source.write_bytes(b"save")
     claim = claim_source(str(source), str(safe))
-    monkeypatch.setattr("adapters.descriptor_paths.os.fsync", lambda _fd: (_ for _ in ()).throw(OSError("EIO")))
+    monkeypatch.setattr(
+        "adapters.descriptor_paths._mutation.os.fsync", lambda _fd: (_ for _ in ()).throw(OSError("EIO"))
+    )
 
     outcome = remove_claimed(str(source), str(safe), claim)
 
@@ -272,7 +279,9 @@ def test_rename_reports_post_move_fsync_uncertainty(tmp_path, monkeypatch):
     destination = safe / "backup.srm"
     source.write_bytes(b"save")
     claim = claim_source(str(source), str(safe))
-    monkeypatch.setattr("adapters.descriptor_paths.os.fsync", lambda _fd: (_ for _ in ()).throw(OSError("EIO")))
+    monkeypatch.setattr(
+        "adapters.descriptor_paths._mutation.os.fsync", lambda _fd: (_ for _ in ()).throw(OSError("EIO"))
+    )
 
     outcome = rename_claimed(str(source), str(destination), str(safe), claim)
 
@@ -289,7 +298,7 @@ def test_rename_never_replaces_a_destination_created_after_the_absence_check(tmp
     destination = safe / "backup.srm"
     source.write_bytes(b"current-save")
     claim = claim_source(str(source), str(safe))
-    module = __import__("adapters.descriptor_paths", fromlist=["rename_noreplace_at"])
+    module = __import__("adapters.descriptor_paths._mutation", fromlist=["rename_noreplace_at"])
     original = module.rename_noreplace_at
 
     def race_destination(*args, **kwargs):
@@ -318,7 +327,7 @@ def test_rename_reports_the_move_when_the_source_path_was_reoccupied(tmp_path, m
         source.write_bytes(b"emulator-recreated")
         raise RuntimeError("injected post-rename validation failure")
 
-    monkeypatch.setattr("adapters.descriptor_paths._require_claimed_identity", fail_and_reoccupy)
+    monkeypatch.setattr("adapters.descriptor_paths._mutation._require_claimed_identity", fail_and_reoccupy)
 
     outcome = rename_claimed(str(source), str(destination), str(safe), claim)
 
@@ -336,14 +345,14 @@ def test_ensure_directory_refuses_a_same_device_nested_mount_component(tmp_path,
     mounted = safe / "backups" / "mounted"
     mounted.mkdir(parents=True)
     (mounted / "outside.bin").write_bytes(b"keep")
-    module = __import__("adapters.descriptor_paths", fromlist=["_mount_id"])
+    module = __import__("adapters.descriptor_paths._traversal", fromlist=["_mount_id"])
     original = module._mount_id
 
     def fake_mount_id(fd):
         target = os.readlink(f"/proc/self/fd/{fd}")
         return original(fd) + (1 if "/mounted" in target else 0)
 
-    monkeypatch.setattr("adapters.descriptor_paths._mount_id", fake_mount_id)
+    monkeypatch.setattr("adapters.descriptor_paths._traversal._mount_id", fake_mount_id)
 
     with pytest.raises(ValueError, match="mount boundary"):
         ensure_directory(str(mounted / "created"), str(safe))
@@ -358,7 +367,7 @@ def test_measure_tree_refuses_to_cross_a_same_device_nested_mount(tmp_path, monk
     mounted.mkdir(parents=True)
     (safe / "game" / "disc.bin").write_bytes(b"1234")
     (mounted / "outside.bin").write_bytes(b"keep")
-    module = __import__("adapters.descriptor_paths", fromlist=["_mount_id"])
+    module = __import__("adapters.descriptor_paths._traversal", fromlist=["_mount_id"])
     original = module._mount_id
 
     def fake_mount_id(fd):
@@ -367,7 +376,7 @@ def test_measure_tree_refuses_to_cross_a_same_device_nested_mount(tmp_path, monk
 
     assert measure_tree(str(safe / "game"), str(safe)) == 4 + len(b"keep")
 
-    monkeypatch.setattr("adapters.descriptor_paths._mount_id", fake_mount_id)
+    monkeypatch.setattr("adapters.descriptor_paths._traversal._mount_id", fake_mount_id)
 
     with pytest.raises(ValueError, match="mount boundary"):
         measure_tree(str(safe / "game"), str(safe))
@@ -379,7 +388,7 @@ def test_remove_reports_lease_release_failure_after_unlink_as_ambiguous(tmp_path
     source = safe / "save.srm"
     source.write_bytes(b"save")
     claim = claim_source(str(source), str(safe))
-    module = __import__("adapters.descriptor_paths", fromlist=["fcntl"])
+    module = __import__("adapters.descriptor_paths._mutation", fromlist=["fcntl"])
     original = module.fcntl.fcntl
 
     def fail_unlock(fd, command, *args):
@@ -448,7 +457,7 @@ class TestIdentityOnlyClaims:
 
     @staticmethod
     def _count_hashes(monkeypatch) -> list[int]:
-        module = __import__("adapters.descriptor_paths", fromlist=["_sha256_fd"])
+        module = __import__("adapters.descriptor_paths._claim", fromlist=["_sha256_fd"])
         original = module._sha256_fd
         calls = [0]
 
@@ -664,7 +673,7 @@ class TestPerUnlinkLeasing:
         for name in ("a.bin", "b.bin", "c.bin"):
             (source / name).write_bytes(b"x")
         claim = claim_source(str(source), str(safe), digest=False)
-        module = __import__("adapters.descriptor_paths", fromlist=["_leased_regular"])
+        module = __import__("adapters.descriptor_paths._mutation", fromlist=["_leased_regular"])
         original = module._leased_regular
         writers: list[int] = []
         leased: list[str] = []
@@ -701,7 +710,7 @@ class TestPerUnlinkLeasing:
         source.mkdir(parents=True)
         (source / "a.bin").write_bytes(b"a")
         claim = claim_source(str(source), str(safe), digest=False)
-        module = __import__("adapters.descriptor_paths", fromlist=["_require_file_claim"])
+        module = __import__("adapters.descriptor_paths._mutation", fromlist=["_require_file_claim"])
         original = module._require_file_claim
         calls = [0]
 
@@ -718,3 +727,112 @@ class TestPerUnlinkLeasing:
         assert outcome["ambiguous"] is True
         assert "no file was removed" in outcome["message"]
         assert os.listdir(safe) != []
+
+    def test_a_file_swapped_onto_the_staged_name_after_the_descriptor_check_is_not_unlinked(
+        self, tmp_path, monkeypatch
+    ):
+        safe = tmp_path / "safe"
+        safe.mkdir()
+        source = safe / "source.srm"
+        source.write_bytes(b"sealed")
+        intruder = safe / "intruder.srm"
+        intruder.write_bytes(b"not claimed")
+        claim = claim_source(str(source), str(safe), digest=False)
+        module = __import__("adapters.descriptor_paths._mutation", fromlist=["_require_file_claim"])
+        original = module._require_file_claim
+        claimed_checks = [0]
+
+        def swap_after_the_descriptor_check(*args, **kwargs):
+            original(*args, **kwargs)
+            if kwargs.get("claimed") is True:
+                claimed_checks[0] += 1
+                # The first claimed check follows the lease; the second re-proves the file for the unlink.
+                if claimed_checks[0] == 2:
+                    (staged,) = [entry for entry in os.listdir(safe) if entry.startswith(".source.srm.romm-prune-")]
+                    os.rename(intruder, safe / staged)
+
+        monkeypatch.setattr(module, "_require_file_claim", swap_after_the_descriptor_check)
+        outcome = remove_claimed(str(source), str(safe), claim)
+
+        assert claimed_checks[0] == 2
+        assert outcome["success"] is False
+        assert outcome["ambiguous"] is True
+        assert "no file was removed" in outcome["message"]
+        (staged,) = [entry for entry in os.listdir(safe) if entry.startswith(".source.srm.romm-prune-")]
+        assert (safe / staged).read_bytes() == b"not claimed"
+
+
+class TestModuleBoundaries:
+    """Every rename and unlink of the package sits in ``_mutation.py``.
+
+    That module defines and calls the writer exclusion and the revalidations
+    named in ``_AUTHORIZATION``, and calls the shared entry and mount checks
+    named in ``_SHARED_CHECKS``.
+    """
+
+    _PACKAGE = Path(adapters.descriptor_paths.__file__).parent
+    _OS_MUTATIONS = frozenset({"unlink", "rmdir", "remove", "removedirs", "rename", "renames", "replace"})
+    _RENAMES = frozenset({"renameat2", "rename_noreplace_at"})
+    _AUTHORIZATION = frozenset(
+        {
+            "hold_writer_exclusion",
+            "_leased_regular",
+            "_lease_claimed_source",
+            "_validate_claimed_directory",
+            "_require_claim_shape",
+            "_require_identity",
+            "_require_claimed_identity",
+            "_require_claim_before_rename",
+            "_require_claim_after_rename",
+            "_require_file_claim",
+        }
+    )
+    _SHARED_CHECKS = frozenset({"require_entry_matches_fd", "require_mount_id"})
+
+    @staticmethod
+    def _called_names(tree: ast.Module) -> set[str]:
+        return {
+            node.func.attr if isinstance(node.func, ast.Attribute) else node.func.id
+            for node in ast.walk(tree)
+            if isinstance(node, ast.Call) and isinstance(node.func, (ast.Attribute, ast.Name))
+        }
+
+    @classmethod
+    def _mutates(cls, tree: ast.Module) -> bool:
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if isinstance(func, ast.Name) and func.id in cls._RENAMES:
+                return True
+            if (
+                isinstance(func, ast.Attribute)
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "os"
+                and func.attr in cls._OS_MUTATIONS
+            ):
+                return True
+        return False
+
+    def _modules(self) -> dict[str, ast.Module]:
+        return {path.name: ast.parse(path.read_text(encoding="utf-8")) for path in sorted(self._PACKAGE.glob("*.py"))}
+
+    def test_every_rename_and_unlink_sits_in_the_mutation_module(self):
+        modules = self._modules()
+
+        mutating = {name for name, tree in modules.items() if self._mutates(tree)}
+
+        assert mutating == {"_mutation.py"}
+
+    def test_the_mutation_module_defines_and_calls_the_writer_exclusion_and_its_revalidations(self):
+        tree = self._modules()["_mutation.py"]
+
+        defined = {node.name for node in tree.body if isinstance(node, ast.FunctionDef)}
+
+        assert self._AUTHORIZATION - defined == set()
+        assert self._AUTHORIZATION - self._called_names(tree) == set()
+
+    def test_the_mutation_module_calls_the_shared_entry_and_mount_checks(self):
+        tree = self._modules()["_mutation.py"]
+
+        assert self._SHARED_CHECKS - self._called_names(tree) == set()

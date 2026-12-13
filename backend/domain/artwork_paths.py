@@ -1,21 +1,15 @@
-"""Cover-art filename logic for the Steam grid and the per-ROM cover cache.
-
-Pure naming logic for the filename conventions ArtworkService reads and
-writes: the per-ROM ``{rom_id}.png`` cache name (in Tender's own cover
-cache, keyed by RomM ID so every version of a sibling group keeps its own
-cover), the final ``{app_id}p.png`` name Steam reads as the active shortcut's
-portrait cover, the ``.tmp`` sidecar every write lands in before its atomic
-rename, the legacy per-ROM staging name that predates the cache, and the
-inverse parse of a grid entry back into its appId (plus the shortcut-appId
-range check) for the orphaned grid-image cleanup. Filesystem I/O lives in
-adapters; this module is import- and state-free.
-"""
+"""Cover-art file and directory names for the Steam grid and the per-ROM cover cache; no I/O."""
 
 from __future__ import annotations
 
 import re
 
 TMP_SUFFIX = ".tmp"
+_CACHE_SUFFIX = ".png"
+_STAGING_PREFIX = "romm_"
+_STAGING_SUFFIX = "_cover.png"
+
+COVER_CACHE_SUBDIR = "covers"
 
 # Steam's grid-image naming: ``{app_id}`` + an optional asset-type suffix +
 # a raster extension. The bare ``{app_id}.png`` form is the wide/horizontal
@@ -64,6 +58,32 @@ def parse_grid_image_app_id(filename: str) -> int | None:
     return int(match.group(1))
 
 
+def parse_staging_rom_id(filename: str) -> int | None:
+    """Read the rom_id out of a ``romm_{rom_id}_cover.png`` name as ``int()`` reads it.
+
+    A name :func:`staging_filename` would not write still parses when ``int()``
+    accepts its id (``romm_007_cover.png`` gives 7); any other name is ``None``.
+    """
+    if not filename.startswith(_STAGING_PREFIX) or not filename.endswith(_STAGING_SUFFIX):
+        return None
+    return _int_or_none(filename[len(_STAGING_PREFIX) : -len(_STAGING_SUFFIX)])
+
+
+def parse_cache_rom_id(filename: str) -> int | None:
+    """Read the rom_id out of a cover-cache file or its validator sidecar; ``None`` for any other name."""
+    for suffix in (COVER_META_SUFFIX, _CACHE_SUFFIX):
+        if filename.endswith(suffix):
+            return _int_or_none(filename[: -len(suffix)])
+    return None
+
+
+def _int_or_none(text: str) -> int | None:
+    try:
+        return int(text)
+    except ValueError:
+        return None
+
+
 def grid_image_filenames(app_id: int | str) -> list[str]:
     """Return every grid-image filename form for *app_id*.
 
@@ -93,7 +113,7 @@ def cache_filename(rom_id: int | str) -> str:
     every version of a sibling group keeps its own file rather than overwriting
     the group's single ``{app_id}p.png``.
     """
-    return f"{rom_id}.png"
+    return f"{rom_id}{_CACHE_SUFFIX}"
 
 
 COVER_META_SUFFIX = ".cover-meta.json"
@@ -120,7 +140,7 @@ def staging_filename(rom_id: int | str) -> str:
     either an ``int`` ID (the canonical RomM payload type) or its string
     form (used in registry keys and removal callers).
     """
-    return f"romm_{rom_id}_cover.png"
+    return f"{_STAGING_PREFIX}{rom_id}{_STAGING_SUFFIX}"
 
 
 def final_filename(app_id: int | str) -> str:
