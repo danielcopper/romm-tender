@@ -24,7 +24,7 @@ export function replaceBiosConfirmCopy(
 export function deleteBiosFileConfirmCopy(name: string): BiosConfirmCopy {
   return {
     title: `Delete ${name}?`,
-    description: "Tender removes it from its firmware store and every link to it. Files you placed yourself stay.",
+    description: "Tender removes its own copy of this file and every link to it. Files you placed yourself stay.",
     confirmLabel: "Delete",
   };
 }

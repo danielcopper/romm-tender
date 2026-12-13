@@ -477,6 +477,10 @@ Some places are left alone for a reason the row names:
   emulator source it is read in, RetroDECK or another. While that source's settings cannot be read, the places under its
   folders are only guesses, and Tender writes nothing into a guess; where Tender could not ask the source for its
   folders at all, it places nothing anywhere for it. Places read from the settings are used as usual.
+- _Tender's copy is recorded under /run/media/deck/SD/Tender, which the settings do not name as Tender's folder, so
+  Tender links nothing here._ — the file that would be linked there lies in Tender's firmware store under another Tender
+  folder than **Settings › Tender folder** names; see [Deleting BIOS files](#deleting-bios-files) for what else Tender
+  leaves alone for it.
 - _Could not place a link at …: …_ — placing the link failed, and the reason follows. It is said by the latest attempt
   on the page and is gone once you leave it.
 
@@ -534,16 +538,17 @@ You can remove BIOS files from a platform's pane in **Library › Platforms**, o
 games, one at a time or all at once. Both only ever remove what Tender downloaded; because deletion is local, both work
 with your RomM server offline.
 
-The **Delete downloads** button under **For all of _platform_** takes every BIOS file Tender downloaded for the
-platform, and its label shows how many (e.g. "Delete downloads (3)"). Its confirmation reads _Delete Tender's BIOS
-downloads for Saturn?_ — _Tender removes every BIOS file it downloaded for Saturn and every link to them. Files you
-placed yourself stay._ It is always there and greys out when there is nothing to remove.
+The **Delete downloads** button under **For all of _platform_** takes every BIOS file Tender downloaded for the platform
+but one kept under another Tender folder (see below), and its label shows how many (e.g. "Delete downloads (3)"). Its
+confirmation reads _Delete Tender's BIOS downloads for Saturn?_ — _Tender removes every BIOS file it downloaded for
+Saturn and every link to them. Files you placed yourself stay._ It is always there and greys out when there is nothing
+to remove.
 
-Each row also carries its own **Delete** where Tender downloaded that row's file for this platform, whichever emulator
-is chosen; each file of a folder the emulator reads (PS2's `pcsx2/bios`) has its own. Its confirmation reads _Delete
-saturn_bios.bin?_ — _Tender removes it from its firmware store and every link to it. Files you placed yourself stay._ A
-file Saturn's Kronos and YabaSanshiro both want lies once in the store with a link at each emulator's place, and one
-**Delete** removes the file and both links.
+Each row also carries its own **Delete** where Tender downloaded that row's file for this platform, but for a file kept
+under another Tender folder (see below), whichever emulator is chosen; each file of a folder the emulator reads (PS2's
+`pcsx2/bios`) has its own. Its confirmation reads _Delete saturn_bios.bin?_ — _Tender removes its own copy of this file
+and every link to it. Files you placed yourself stay._ A file Saturn's Kronos and YabaSanshiro both want lies once in
+the store with a link at each emulator's place, and one **Delete** removes the file and both links.
 
 1. In **Library › Platforms**, pick the platform whose BIOS files you want to remove — or open the **BIOS** tab of one
    of its games
@@ -551,11 +556,12 @@ file Saturn's Kronos and YabaSanshiro both want lies once in the store with a li
 3. Confirm the action in the dialog that appears — every one of them asks first
 
 Once confirmed, Tender removes the files and reports the result. Where a file cannot be removed, the line under the
-section says so and the list re-reads itself: the rows that still offer **Delete** are the files that stayed. A link
-under RetroDECK's folder while RetroDECK's settings cannot be read stays where it is, and the line under the section
-says so, once per folder: _Left a link in /home/deck/retrodeck/bios: RetroDECK's settings could not be read. Tender
-removes it once they can be read._ Tender removes it the next time it brings its links up to date with the settings
-read. Games that need the files you deleted won't launch until you download them again with **Download all** or
+section says so and the list re-reads itself: the rows that still offer **Delete** are the files that stayed, but for a
+file kept under another Tender folder (see below), which the line names instead, or counts where it left more than one.
+A link under RetroDECK's folder while RetroDECK's settings cannot be read stays where it is, and the line under the
+section says so, once per folder: _Left a link in /home/deck/retrodeck/bios: RetroDECK's settings could not be read.
+Tender removes it once they can be read._ Tender removes it the next time it brings its links up to date with the
+settings read. Games that need the files you deleted won't launch until you download them again with **Download all** or
 **Download required for _emulator_**.
 
 A file an older version of Tender downloaded straight into RetroDECK's BIOS folder is removed only inside the BIOS
@@ -571,6 +577,21 @@ folder RetroDECK names now, and Tender says why where it leaves one:
   it. Delete it yourself if you no longer need it._ — Tender forgets the file and offers no **Delete** for it again.
 
 A file that is already gone is forgotten without a word.
+
+A file Tender keeps in its firmware store under another Tender folder than the one **Settings › Tender folder** names —
+after your settings were reset, for instance — stays where it is with its links, Tender places no new link to it, and a
+row whose place has no working link to it says why, also while the drive that folder lies on is not connected: _Tender's
+copy is recorded under /run/media/deck/SD/Tender, which the settings do not name as Tender's folder, so Tender links
+nothing here._ Tender offers no way to delete it, whether that drive is connected or not: its row has no **Delete**, and
+**Delete downloads** does not count it. Where an older version of Tender also downloaded a file of the same name
+straight into RetroDECK's BIOS folder, the row's **Delete** is for that file alone, and its line says what it removed
+and what it left: _Deleted 1 file(s). Left sega_101.bin where it is: Tender's files are recorded under
+/run/media/deck/SD/Tender, but the settings name /home/deck/Tender as Tender's folder._ **Delete downloads** says it the
+same way: _Deleted 3 file(s). Left sega_101.bin where it is: …_, or _Left 2 file(s) where they are: …_ where it left
+more than one. Its row offers no **Download** and no **Replace…**, so it is not fetched a second time into the other
+folder; **Download required** leaves it out, and **Download all** passes over it, names it with the reason, and fetches
+and links the rest. [When the folder cannot be reached](where-your-data-lives.md#when-the-folder-cannot-be-reached) has
+the ways out.
 
 **It only ever deletes its own downloads and links.** A file is removed when Tender has a record of downloading it, a
 link when it points at a file of Tender's firmware store that Tender has a record of, and for no other reason.

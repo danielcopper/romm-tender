@@ -220,9 +220,10 @@ goes only by something the user does: **Uninstall** and **Uninstall all ROM file
 download** (`RomRemovalService.forget_download`, which deletes no file and refuses with `file_present` while the
 recorded file or folder exists), a download or adoption of another version of the game (the sibling supersede through
 `remove_rom_unchecked`, or — for a sibling recorded at an adoption's own target path — the hand-over in
-`DownloadService._conflicting_sibling_install_ids`, which deletes no file), and **Clean Up Removed RomM Games** (the
-`roms` row's delete cascades); never by the start-up step, which only reports it
-(`StartupHealingService.report_missing_installs`). Pinned by
+`DownloadService._conflicting_sibling_install_ids`, which deletes no file), **Forget what is recorded there** for a
+Tender folder (`RomRemovalService.forget_downloads_under`, which drops the installs recorded under that folder and
+deletes no file), and **Clean Up Removed RomM Games** (the `roms` row's delete cascades); never by the start-up step,
+which only reports it (`StartupHealingService.report_missing_installs`). Pinned by
 `tests/services/test_startup_healing.py::TestReportMissingInstalls` and `tests/contract/test_missing_download.py` for
 the start-up step and the forget; that the list of paths is complete is prompt-only — nothing fails when a new path that
 deletes `rom_installs` rows is not one the user starts
@@ -231,4 +232,6 @@ deletes `rom_installs` rows is not one the user starts
 
 The rule — a path component supplied by the server passes `safe_join` (`lib/path_safety.py`) — stands in `CLAUDE.md`'s
 register section, which says why it stands there. Its tier is test + prompt-only: each path builder has traversal tests
-of its own, and a new call site is held by review alone.
+of its own, and a new call site is held by review alone. The bound of a game in the library
+([`install_bounds.py`](../backend-architecture.md#services-backendservices)) passes RomM's platform folder through it
+(`tests/services/test_rom_removal.py::TestAGameInTheLibrary::test_a_platform_folder_that_leaves_the_library_is_refused`).

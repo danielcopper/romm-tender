@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, cast
 
+from _factories import _make_install_bounds
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 
 from domain.platform_sync_state import PlatformSyncState
@@ -51,7 +52,7 @@ def _builder(uow: FakeUnitOfWork) -> PreviewBuilder:
         config=PreviewBuilderConfig(
             uow_factory=FakeUnitOfWorkFactory(uow),
             recovery_store=cast("Any", _Recovery()),
-            retrodeck_folders=cast("Any", _Paths()),
+            install_bounds=_make_install_bounds(cast("Any", _Paths()), FakeUnitOfWorkFactory(uow)),
             settings={},
         )
     )
@@ -171,7 +172,7 @@ def test_a_row_carries_its_text_whole_and_no_truncation_flag() -> None:
         config=PreviewBuilderConfig(
             uow_factory=FakeUnitOfWorkFactory(uow),
             recovery_store=cast("Any", _UnmeasurableRecovery()),
-            retrodeck_folders=cast("Any", _Paths()),
+            install_bounds=_make_install_bounds(cast("Any", _Paths()), FakeUnitOfWorkFactory(uow)),
             settings={},
         )
     )
@@ -336,3 +337,46 @@ def test_a_row_the_user_hid_in_romm_is_not_offered_as_gone() -> None:
     assert {item["rom_id"] for item in page["items"] if item["candidate"]} == {4376}
     assert [item["gone_from_romm"] for item in page["items"] if item["rom_id"] == 4375] == []
     assert preview.hidden_rom_ids == frozenset({4375})
+
+
+def test_a_game_in_the_library_is_measured_inside_its_platforms_folder_there(tmp_path) -> None:
+    tender = tmp_path / "Tender"
+    uow = FakeUnitOfWork()
+    with uow:
+        row = _rom(1, name="Game", group="g", fetch_id="old")
+        uow.roms.save(row)
+        uow.rom_installs.save(
+            RomInstall.mark_installed(
+                rom_id=1,
+                file_path=str(tender / "roms" / "dc" / "Game.chd"),
+                rom_dir=None,
+                platform_slug="dc",
+                system="dc",
+                installed_at="now",
+                origin=InstallOrigin.DOWNLOADED,
+                folder=str(tender),
+            )
+        )
+        uow.platform_sync_state.save(
+            PlatformSyncState.stamp(platform_folder="dc", at="now", rom_count=1, fetch_id="current")
+        )
+    measured: list[tuple[str, str]] = []
+
+    class _MeasuringRecovery(_Recovery):
+        def measure_path(self, path: str, roms_root: str) -> int:
+            measured.append((path, roms_root))
+            return 42
+
+    builder = PreviewBuilder(
+        config=PreviewBuilderConfig(
+            uow_factory=FakeUnitOfWorkFactory(uow),
+            recovery_store=cast("Any", _MeasuringRecovery()),
+            install_bounds=_make_install_bounds(cast("Any", _Paths()), FakeUnitOfWorkFactory(uow)),
+            settings={},
+        )
+    )
+
+    [item] = builder.page(builder.build("preview", "bulk", None), 0, 50)["items"]
+
+    assert item["installed_bytes"] == 42
+    assert measured == [(str(tender / "roms" / "dc" / "Game.chd"), str(tender / "roms" / "dc"))]

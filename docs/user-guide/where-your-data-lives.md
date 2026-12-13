@@ -49,11 +49,13 @@ leaves the folder where it is.
 ### When the folder cannot be reached
 
 Once Tender has recorded something it keeps there, the folder must be reachable: its drive connected, the folder present
-and writable. While it is not, Main says so — naming the folder and the reason — and removes nothing. Its two ways out
-are **Choose another place**, which opens the setting, and **Forget what is recorded there**, which, after asking,
-forgets what Tender recorded under that folder and deletes no file. With nothing recorded there, no notice is shown: a
-missing folder is simply created again the next time Tender writes into it, and a write to a drive that is gone is
-refused with the reason.
+and writable. While it is not, Main says so — naming the folder and the reason — and removes nothing: uninstalling a
+game kept there, forgetting its download, switching its version and the removed-game cleanup of it wait and say why,
+while games in RetroDECK's folder are uninstalled, switched and cleaned up as before. Its two ways out are **Choose
+another place**, which opens the setting, and **Forget what is recorded there**, which, after asking, forgets what
+Tender recorded under that folder and deletes no file. With nothing recorded there, no notice is shown: a missing folder
+is simply created again the next time Tender writes into it, and a write to a drive that is gone is refused with the
+reason.
 
 If your settings are reset while Tender's files are recorded in another folder than the one they name, Main says that
 too, removes nothing, and offers **Use that folder** — which points the setting back at it — or **Forget what is

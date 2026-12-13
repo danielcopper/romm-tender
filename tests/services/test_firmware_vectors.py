@@ -410,6 +410,7 @@ def _service(
             platform_firmware_resolver=resolver,
             platform_systems=platform_systems,
             prepare_folder=no_folder,
+            not_current_refusal=lambda: lambda folder: None,
             uow_factory=uows,
             clock=clock,
             data_dir="/nowhere/data",

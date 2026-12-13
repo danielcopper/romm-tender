@@ -82,7 +82,7 @@ areas: [the register's index](index.md).
   also under a `marker-*` finding, and a system's folder going with its ROM root; where detecting the sources or the
   roots question raised, none of those folders is used — except that a download while RetroDECK is switched off says so,
   and a raise on a system's own ROM folder refuses only the presses that need that folder; a removal of a game's files
-  is bounded by its system's own ROM folder, never by the ROM root
+  in RetroDECK's folder is bounded by its system's own ROM folder, never by the ROM root
 
   `tests/domain/test_source_roots.py` (the rule) and `tests/adapters/test_retrodeck_folders.py` (the real resolver over
   tmp homes: every folder its answer, `TestEachRootIsJudgedByItsProvenance` over a settings file without `paths`, one

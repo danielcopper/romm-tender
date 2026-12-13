@@ -94,10 +94,11 @@ while the attribute name means one thing. Doing the same for rule 1 means a
 second list of holding attributes to keep in step, and is not built.
 
 The other kind is a service's own private wrapper around a RetroDECK folder
-question — ``_rom_folder``, ``_rom_folders``, ``_resolve_target``,
-``_platform_dir`` and ``_saves_root`` — listed for the reason ``save_answer``
-is: it is what the services call, so without it the rule would hold only where
-the question itself is named. Nothing tells the two kinds apart but these two
+question — ``_rom_folder``, ``_resolve_target``, ``_platform_dir`` and
+``_saves_root`` — listed for the reason ``save_answer`` is: it is what the
+services call, so without it the rule would hold only where the question itself
+is named. Rule 1's list carries two wrappers of that kind, ``_bound`` and
+``_bounds`` around ``bounds``. Nothing tells the two kinds apart but these two
 paragraphs.
 
 Conversely, matching only *attribute* calls is what keeps the ``enumerate_discs``
@@ -158,6 +159,14 @@ SEAM_METHODS: frozenset[str] = frozenset(
         # PlatformSystems (services/platform_systems.py), which reads the kept
         # ids in a UoW of its own and then asks the resolver — the disk too.
         "platform_system",
+        # InstallBoundReader (services/protocols/cross_service.py), which reads
+        # the games' platform folders in a UoW of its own, and asks RetroDECK's
+        # folders and whether each Tender folder can be reached — the disk too.
+        # RomRemovalService calls it through its own wrappers, ``_bound`` and
+        # ``_bounds``, so the rule has to see it there.
+        "bounds",
+        "_bound",
+        "_bounds",
         "rom_system",  # PlatformSystems (services/platform_systems.py), as platform_system
     }
 )
@@ -299,13 +308,16 @@ IO_SEAM_METHODS: frozenset[str] = frozenset(
         # The services' own wrappers around those questions, listed because they
         # are what the services call, as ``save_answer`` is for the save seam:
         # without them the rule would hold only where the question itself is
-        # named. RomRemovalService and RomAdoptionService ask a system's folder
-        # (``_rom_folder``, ``_rom_folders``), the adoption its target
-        # (``_resolve_target``), the candidate search its platform folder
-        # (``_platform_dir``), and the cleanup's save step the saves root
-        # (``_saves_root``).
+        # named. RomAdoptionService asks a system's folder (``_rom_folder``),
+        # the adoption its target (``_resolve_target``), the candidate search its
+        # platform folder (``_platform_dir``), and the cleanup's save step the
+        # saves root (``_saves_root``).
         "_rom_folder",
-        "_rom_folders",
+        # InstallBoundReader (services/protocols/cross_service.py) — whether the
+        # Tender folder an install lies under can be reached: a realpath of it
+        # and of the settings' folder, a mount check, and the folder's existence
+        # and write access. ``bounds`` asks that too, and is under rule 1.
+        "refusal",
         "_resolve_target",
         "_platform_dir",
         "_saves_root",

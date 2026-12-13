@@ -58,3 +58,9 @@ class SqliteRomInstallRepository(BaseRepository):
     def iter_all(self) -> Iterator[RomInstall]:
         for row in self._conn.execute(f"SELECT {_COLUMNS} FROM rom_installs"):
             yield _row_to_install(row)
+
+    def get_folders(self) -> frozenset[str]:
+        return frozenset(
+            row["folder"]
+            for row in self._conn.execute("SELECT DISTINCT folder FROM rom_installs WHERE folder IS NOT NULL")
+        )

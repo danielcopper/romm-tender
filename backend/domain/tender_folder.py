@@ -41,6 +41,9 @@ DRIVE_NOT_MOUNTED = "drive_not_mounted"
 FOLDER_MISSING = "folder_missing"
 FOLDER_NOT_WRITABLE = "folder_not_writable"
 
+# Why a record under a folder other than the one the settings name waits; no condition of that folder.
+FOLDER_NOT_CURRENT = "folder_not_current"
+
 _STATE_FRAGMENTS = {
     DRIVE_NOT_MOUNTED: "the drive is not connected.",
     FOLDER_MISSING: "the folder is missing.",
@@ -341,6 +344,11 @@ def recorded_elsewhere(folder: str, recorded: Iterable[str]) -> tuple[str, ...]:
 def unreachable_message(folder: str, state: str) -> str:
     """The sentence an action refused because *folder* cannot be reached for *state* is answered with."""
     return f"Tender's folder at {folder} cannot be reached: {_STATE_FRAGMENTS[state]}"
+
+
+def not_current_message(folder: str, current: str) -> str:
+    """The sentence a change to a record under *folder* is refused with while the settings name *current*."""
+    return f"Tender's files are recorded under {folder}, but the settings name {current} as Tender's folder."
 
 
 def inside(path: str, root: str) -> bool:

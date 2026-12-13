@@ -6,9 +6,9 @@ strips that install FIRST (files + ``rom_installs`` row; saves untouched, per
 ADR-0007), then the download proceeds — the "at most one downloaded version per
 group" rule. A sibling bound to another shortcut of the game is never touched.
 
-Drives the real ``DownloadService`` → ``RomRemovalService`` wiring (the real
-``LateBinding`` that closes their construction cycle) over real SQLite + real
-file stores under ``tmp_path``; only the RomM transport is the fake.
+Drives the real ``DownloadService`` → ``RomRemovalService`` wiring over real
+SQLite + real file stores under ``tmp_path``; only the RomM transport is the
+fake.
 """
 
 from __future__ import annotations

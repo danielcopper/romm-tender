@@ -311,7 +311,7 @@ READERS_TODAY: dict[str, frozenset[str]] = {
     "services/firmware/replacement.py": frozenset({"present", "satisfied"}),
     "services/firmware/rows.py": frozenset({"caveats", "checked", "declared_kind", "present", "satisfied"}),
     "services/firmware/service.py": frozenset({"known_as"}),
-    "services/firmware/status.py": frozenset({"declaration", "present", "requirements_met", "satisfied"}),
+    "services/firmware/status.py": frozenset({"declaration", "requirements_met", "satisfied"}),
     "services/firmware/store.py": frozenset({"present", "unread"}),
     "services/saves/save_directory.py": frozenset({"caveats", "root_kind"}),
     "services/saves/status/service.py": frozenset({"caveats", "granularity", "needs"}),

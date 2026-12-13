@@ -19,7 +19,7 @@ describe("BIOS confirmation copy builders", () => {
   it("states that user-placed files stay for per-file and per-platform deletes", () => {
     expect(deleteBiosFileConfirmCopy("scph5501.bin")).toEqual({
       title: "Delete scph5501.bin?",
-      description: "Tender removes it from its firmware store and every link to it. Files you placed yourself stay.",
+      description: "Tender removes its own copy of this file and every link to it. Files you placed yourself stay.",
       confirmLabel: "Delete",
     });
     expect(deletePlatformBiosConfirmCopy("PlayStation")).toEqual({

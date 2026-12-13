@@ -29,6 +29,7 @@ import pytest
 from _factories import (
     _make_application,
     _make_conflict_rules,
+    _make_install_bounds,
     _make_prune_conflicts,
     _make_retry,
     _make_services_bundle,
@@ -694,7 +695,7 @@ def _dispatcher_over_rom_removal(uow: FakeUnitOfWork, rom_files: FakeRomFileStor
             clock=FakeClock(),
             emit=FakeEventSink().emit,
             rom_file_store=rom_files,
-            retrodeck_folders=FakeRetroDeckFolders(roms="/retrodeck/roms"),
+            install_bounds=_make_install_bounds(FakeRetroDeckFolders(roms="/retrodeck/roms")),
             download_queue_cleanup=None,
             uow_factory=FakeUnitOfWorkFactory(uow),
             conflict_rules=_make_conflict_rules(),
@@ -1336,6 +1337,7 @@ def _dispatcher_over_cleanup(uow_factory: Any, events: FakeEventSink) -> tuple[C
             drift_probe=MagicMock(),
             running_rom_ids=FakeRunningRomIds(),
             remove_installed_files=MagicMock(),
+            install_bounds=_make_install_bounds(FakeRetroDeckFolders(), uow_factory),
             settings={},
             run_claim=prune_conflicts,
             conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),
@@ -1446,6 +1448,7 @@ def _dispatcher_over_firmware(
                     platform_firmware_resolver=resolver,
                     platform_systems=FakePlatformSystems(),
                     prepare_folder=lambda: "/tender",
+                    not_current_refusal=lambda: lambda folder: None,
                     uow_factory=FakeUnitOfWorkFactory(uow),
                     clock=FakeClock(),
                     data_dir="/data",
@@ -2117,7 +2120,7 @@ def _dispatcher_over_adoption(world: _AdoptionWorld) -> CallDispatcher:
             retrodeck_folders=folders,
             target_gate=adoption.check_download_target,
             uow_factory=uow_factory,
-            rom_remover=lambda: _remove_nothing,
+            rom_remover=_remove_nothing,
             conflict_rules=download_rules,
         )
     )
