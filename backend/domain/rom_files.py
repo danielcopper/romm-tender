@@ -236,11 +236,7 @@ def resolve_local_file_name(rom_detail: dict[str, Any]) -> tuple[str, bool]:
 
 
 def game_folder_name(rom_detail: dict[str, Any]) -> str:
-    """The name of a game's own folder in the library, unsanitized.
-
-    Why a folder game takes ``fs_name`` and not ``fs_name_no_ext``:
-    docs/architecture/backend-architecture.md, "A game's folder is named as RomM names it".
-    """
+    """The name of a game's own folder in the library, unsanitized."""
     if lands_as_folder(rom_detail) and rom_detail.get("fs_name"):
         return rom_detail["fs_name"]
     return resolve_extract_dir_name(rom_detail)

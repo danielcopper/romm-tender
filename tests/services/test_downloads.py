@@ -3128,7 +3128,6 @@ class TestAPlatformWithNoSystemDownloadsNothing:
     )
     @pytest.mark.asyncio
     async def test_with_no_source_asked_it_is_refused_naming_no_retrodeck_folder(self, make_downloads, unasked, reason):
-        """RetroDECK off, missing or without a ROM folder refuses no download for its own sake."""
         platform = platform_answer(UNASKED, "xbox-360", name="Xbox 360", source=None, unasked=unasked)
         downloads = make_downloads(platform_systems=FakePlatformSystems(answers={"xbox-360": platform}))
         rom_detail = {

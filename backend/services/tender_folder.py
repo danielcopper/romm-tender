@@ -73,15 +73,6 @@ FOLDER_UNREACHABLE = "folder_unreachable"
 
 @dataclass(frozen=True)
 class TenderFolderServiceConfig:
-    """Frozen wiring bundle handed to ``TenderFolderService.__init__``.
-
-    Carries the folder seam, the emulator sources a place is judged against,
-    every store that records something under the folder, the live settings
-    dict and its persister, the unit of work the folder's id is kept through
-    and the id source, the conflict rules a choice holds, whether a download
-    is unfinished, the event loop the I/O is run off, and the debug logger.
-    """
-
     store: TenderFolderStore
     sources: EmulatorSourcesReader
     records: tuple[TenderFolderRecordReader, ...]

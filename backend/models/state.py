@@ -32,11 +32,7 @@ class ShortcutRegistryEntry(TypedDict):
 
 
 class InstalledRomEntry(TypedDict):
-    """One installed ROM record — the ``rom_installs`` / ``RomInstall`` projection handed across service boundaries.
-
-    Identified by ``rom_id``. What each field holds:
-    docs/architecture/database-design.md, ``RomInstall``.
-    """
+    """One installed ROM record — the ``rom_installs`` / ``RomInstall`` projection handed across service boundaries."""
 
     rom_id: int
     file_name: str

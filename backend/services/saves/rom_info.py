@@ -39,18 +39,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class RomInfoServiceConfig:
-    """Frozen wiring bundle handed to ``RomInfoService.__init__``.
-
-    Holds the Unit-of-Work factory (the ``rom_installs`` aggregate is the
-    source of truth for installed-ROM file records — WS3), the Protocol-typed
-    filesystem adapter, the per-ROM active-core resolver, the save-location
-    reader that answers what a game's save consists of, the platform's system
-    and Tender's folder (which, with ``roms.fs_name``, build the path a ROM the
-    library knows but has not installed WOULD occupy — a save answer turns on
-    the content file's extension, so omitting the path asks a different
-    question), and the standard-library logger.
-    """
-
     uow_factory: UnitOfWorkFactory
     save_file_store: SaveFileStore
     tender_folder: TenderFolderPlace
