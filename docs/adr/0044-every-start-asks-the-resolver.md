@@ -84,5 +84,5 @@ keep it to recognise a PS3 game kept as a folder.
 
 `FOLDER_BOOT_MARKERS` is gone, and with it the one-time naming step
 ([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D50; [ADR-0019](0019-folder-as-launch-target.md)'s
-last amendment): a download keeps a game the shape RomM gives it, so nothing in Tender recognises a PS3 game kept as a
-folder by a table of its own.
+last amendment): a download keeps a game the shape RomM gives it, so no table of Tender's own decides a PS3 game's
+playlist, its folder's name or its `PS3_DISC.SFB`; only `detect_launch_file`'s `EBOOT.BIN` rule picks its launch file.

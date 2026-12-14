@@ -145,7 +145,7 @@ class RomInstallRecorder(Protocol):
 
         *cleanup* removes the just-placed artifact when the RomM data fails the
         aggregate's invariant and nothing is persisted. *folder* is the Tender
-        folder an install in the library lies in, which records no *system*.
+        folder an install in the library lies in.
         """
         ...
 

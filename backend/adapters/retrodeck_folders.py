@@ -98,7 +98,7 @@ class _RetroDeck:
 
 @dataclass(frozen=True, slots=True)
 class _Usable:
-    """RetroDECK's handle and roots as a download or a removal may ask them."""
+    """RetroDECK's handle and roots as the search for a copy, its use or a removal may ask them."""
 
     installation: Any
     roots: SourceRoots

@@ -25,7 +25,6 @@ from domain.rom_install import InstallOrigin, RomInstall
 from ._harness import hold_migration_pending, hold_prune_active, hold_update_in_progress
 from ._seed import seed_install, seed_rom
 
-# Every adoption and removal here acts in RetroDECK's folders; a download lands in the library.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _ROM_ID = 7

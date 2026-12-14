@@ -24,7 +24,6 @@ import pytest
 
 from ._seed import seed_group_member
 
-# Every adoption and removal here lands in RetroDECK's folders.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _GROUP = "igdb:900:gba"

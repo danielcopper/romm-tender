@@ -34,10 +34,8 @@ class ShortcutRegistryEntry(TypedDict):
 class InstalledRomEntry(TypedDict):
     """One installed ROM record — the ``rom_installs`` / ``RomInstall`` projection handed across service boundaries.
 
-    Identified by ``rom_id``. ``system`` is ``None`` for an install in the
-    library, which records none. ``rom_dir`` is set only for ROMs
-    extracted from a multi-file archive (otherwise the parent directory
-    is inferred from ``file_path``).
+    Identified by ``rom_id``. What each field holds:
+    docs/architecture/database-design.md, ``RomInstall``.
     """
 
     rom_id: int

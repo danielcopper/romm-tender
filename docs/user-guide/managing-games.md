@@ -385,9 +385,9 @@ already in RetroDECK's ROM folders stay where they are.
 **A game's system is your emulator source's answer.** Which system a platform's games belong to — and so which emulators
 start them and which BIOS files they need — is asked of the emulator sources, with the platform's slug in RomM and the
 folder the game lies in on RomM — two folders that share a slug, such as `megadrive` and `megadrivejp` under `genesis`,
-can be two systems; Tender keeps no table of platforms of its own. A downloaded game records no system: it is asked
-again each time, so it follows a change of your sources. Where the platform has no system to use, **Download** is
-refused and the pages say which case holds:
+can be two systems; Tender keeps no table of platforms of its own. A downloaded game's system is asked again each time,
+so it follows a change of your sources. Where the platform has no system to use, **Download** is refused and the pages
+say which case holds:
 
 - **"Tender cannot match _platform_ to a system yet, so it cannot download its games."** — neither the platform's slug
   nor its folder is one Tender's emulator knowledge knows.
@@ -665,8 +665,8 @@ flips to **Installed** as usual. A single file that is not unpacked downloads as
 entirely.
 
 Tender gives the extracted game its own folder, named as RomM names the game's folder, or after the zip without its
-extension for a zip it unpacks — `Example Quest - Second Journey (USA)/`. ES-DE does not scan Tender's library; how a
-game shows in ES-DE is its frontend link's.
+extension for a zip it unpacks — `Example Quest - Second Journey (USA)/`. ES-DE does not scan Tender's library, and
+Tender links no game from it into a frontend yet, so ES-DE does not list it.
 
 **Disc switching only applies to systems whose emulator supports it.** For the disc-swapping consoles — PS1, Saturn,
 Sega CD, PC Engine CD, Dreamcast, GameCube, Wii, and the like — a game with two or more discs, or with one `.cue` disc,

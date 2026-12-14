@@ -1756,7 +1756,6 @@ class TestDoDownloadSingleFile:
         assert installed.file_path == target_path
         # Single-file ROM owns no dedicated folder.
         assert installed.rom_dir is None
-        # An install in the library records Tender's folder and no system (#2223 D39).
         assert installed.system is None
         assert installed.platform_slug == "n64"
         assert installed.installed_at
@@ -2203,7 +2202,6 @@ class TestDoDownloadMultiFile:
 
     @pytest.mark.asyncio
     async def test_a_folder_game_is_named_exactly_as_romm_names_its_folder(self, make_downloads, tmp_path):
-        """RomM's ``fs_name_no_ext`` cuts a dotted tail off a folder's name too; the library keeps it (#2223 D42)."""
         roms_dir, installed = await self._download_folder_game(
             make_downloads,
             tmp_path,

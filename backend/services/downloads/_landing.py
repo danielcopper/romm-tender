@@ -1,4 +1,4 @@
-"""Where one download lands in the library, taken once when it is admitted."""
+"""Where one download lands in the library."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ class DownloadLanding:
 
     ``platform_folder`` bounds every folder the download creates. ``system`` is
     what the download's questions about its system name it by
-    (``PlatformSystem.taken``); the install records none (#2223 D39).
+    (``PlatformSystem.taken``).
     """
 
     tender_folder: str

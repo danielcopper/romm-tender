@@ -19,8 +19,9 @@ Four more places sit outside those folders, because none of them holds anything 
 | `/run/user/<id>/romm-tender/`      | One note saying which port Tender is answering on while it runs. Your session clears it when you log out                                                                                                                                      |
 
 Your **games** are not in any of them. Games Tender downloads lie in Tender's own folder below, and so do the BIOS files
-it downloads, with a link to each where your emulators look for it. Games downloaded before, and save files, live in
-RetroDECK's own folders, and nothing on this page moves them.
+it downloads, each BIOS file with a link where your emulators look for it. Tender links no game from its library into a
+frontend yet, so ES-DE does not list it. Games downloaded before, and save files, live in RetroDECK's own folders, and
+nothing on this page moves them.
 
 ## Tender's folder
 

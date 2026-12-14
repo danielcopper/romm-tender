@@ -60,8 +60,8 @@ class GameDetailServiceConfig:
     question, the latter naming the emulator this ROM launches with so the BIOS
     filter keys off the per-game pin, not a platform default. ``path_exists`` /
     ``tender_folder`` are the single ``stat`` the page runs on an uninstalled
-    ROM's target path in the library; ``candidate_probe`` is the one ``readdir`` beside it, answering whether the
-    same game is in the folder under another name. For an installed ROM
+    ROM's target path in the library; ``candidate_probe`` is the one ``readdir`` beside it, answering whether a
+    copy of the game lies in its platform's folder in RetroDECK. For an installed ROM
     ``path_exists`` instead answers whether the recorded file or folder is still
     there. All are bounded and network-free, which is the whole constraint on
     this page.
@@ -363,9 +363,11 @@ class GameDetailService:
 
         The path is ``roms.fs_name`` in the platform's folder in the library:
         a game RomM holds as one file lies there under that name, and one it
-        holds as a folder in a folder of that name (#2223 D42). A page for a
-        game whose platform folder in RomM is not known yet goes quiet rather
-        than claiming something it cannot know.
+        holds as a folder in a folder of that name (#2223 D42). The folder a
+        single zip unpacks into, named without the zip's extension, is not
+        looked at, and neither is anything for a game whose platform folder in
+        RomM is not known yet: the page goes quiet rather than claiming
+        something it cannot know.
         """
         if not rom.fs_name or not rom.platform_fs_slug:
             return False

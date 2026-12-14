@@ -61,8 +61,7 @@ class PlatformSystems(Protocol):
 
     A platform's system reads its kept record and may read RomM's listing and ask
     the resolver, so no call is made while a Unit of Work is open or on the
-    event loop. An install that records a system is asked about by it; one in
-    the library records none (#2223 D39) and is asked about by its platform's.
+    event loop.
     """
 
     def platform_system(
@@ -75,8 +74,8 @@ class PlatformSystems(Protocol):
     ) -> PlatformSystem:
         """The system the platform *keys* names is in *source*, the answering source where it is ``None``.
 
-        A download names the source it lands in; every other question asks the
-        answering source. Where nothing is kept for the platform, RomM's listing
+        A question about a copy in a source's own folder names that source; every
+        other question asks the answering source. Where nothing is kept for the platform, RomM's listing
         is read and kept, unless *ask_romm* is false — a caller that must not
         reach the network then gets the name kept for the folder, else the
         folder or the slug as the name. A read that

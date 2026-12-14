@@ -565,9 +565,9 @@ on its error output (D11 — what it says to the player is #2230's). A refusal o
 that cannot be reached (a reachable one the settings no longer name starts,
 [#2223](https://github.com/danielcopper/romm-tender/issues/2223) D54), `cannot_start` with the game's `start` where its
 entry cannot start it or the resolver gives no complete command, and `start_unavailable` where the command cannot be
-handed over. A game installed in the library records no system; its start asks the system the resolver names for its
-platform at that moment ([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D39), and where none is named
-its entry cannot start it.
+handed over. A start of a game installed in the library asks the system the resolver names for its platform at that
+moment ([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D39), and where none is named its entry cannot
+start it.
 
 ## Application: a start asks, a shortcut carries nothing
 
@@ -685,11 +685,12 @@ save-path, core, and displayed-filename derivations are untouched. See
 **The folder keeps RomM's shape.** A game an emulator starts as a whole folder lies in the library as `<Game>/`, named
 exactly as RomM's folder, like every game RomM holds as a folder
 ([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D35, D42); no folder is renamed after a suffix ES-DE
-scans for, and none is lifted out of the folder it was unpacked into (D50). Tender keeps no table of the files that mark
-such a game: a download writes a playlist only where the resolver states the system accepts `.m3u` (ps3's carry none),
-and the folder the emulator mounts is the resolver's `boots.disc_root`, asked at the start. A `PS3_DISC.SFB` that
-arrives as `PS3_DISC.SFB.txt` stays as RomM serves it (D51): which file RPCS3 needs is the resolver's fact, and the
-start is refused with its reason. A game's start depends on neither its folder's name nor its level
+scans for, and none is lifted out of the folder it was unpacked into (D50). Beyond `detect_launch_file`'s `EBOOT.BIN`
+rule, which picks its launch file, Tender keeps no table of the files that mark such a game: a download writes a
+playlist only where the resolver states the system accepts `.m3u` (ps3's carry none), and the folder the emulator mounts
+is the resolver's `boots.disc_root`, asked at the start. A `PS3_DISC.SFB` that arrives as `PS3_DISC.SFB.txt` stays as
+RomM serves it (D51): which file RPCS3 needs is the resolver's fact, and the start is refused with its reason. A game's
+start depends on neither its folder's name nor its level
 ([#2221](https://github.com/danielcopper/romm-tender/issues/2221) D3).
 
 ### The picker use cases

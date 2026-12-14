@@ -29,7 +29,6 @@ import pytest
 
 from ._seed import seed_retrodeck_not_set_up, seed_rom
 
-# Every adoption and removal here acts in RetroDECK's folders; a download lands in the library.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _ROM_ID = 41
@@ -776,8 +775,7 @@ async def test_a_link_pointing_nowhere_at_the_target_path_is_not_silently_destro
 async def test_a_named_pipe_at_the_target_path_is_never_offered_as_this_game(harness):
     # The search leaves one out, so the whole question reaches these doors and
     # no other: the download's own path in the library, and the adoption's in
-    # RetroDECK's folder. Adopting one wrote a row ``claim_source`` then refused
-    # to release, leaving a game that could not be uninstalled.
+    # RetroDECK's folder.
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage(harness)
     harness.romm.download_payloads[f"rom:{_ROM_ID}:{_CANONICAL}"] = b"srv!"

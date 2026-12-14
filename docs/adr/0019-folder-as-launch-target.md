@@ -282,13 +282,13 @@ longer reach a start; they stay for the download (§5–§6) and the one-time na
 
 ## Amendment — no table of Tender's own, and no `PS3_DISC.SFB` restored
 
-A download recognises no game by a table of Tender's own
-([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D50): `FOLDER_BOOT_MARKERS`, `folder_boot_root` and
-everything built on them are gone, so §1, §2 and §6 no longer hold. A game an emulator starts as a whole folder keeps
-the shape RomM gives it and lies in the library as `<Game>/`; it gets a playlist only where the resolver states its
-system accepts `.m3u`, and the folder the emulator mounts is the resolver's `boots.disc_root`, asked at the start. The
-one-time start-up step that renamed such installs `<game>.ps3` and lifted their game folder is gone too; it shipped in
-no release. §5 no longer holds either (D51): a `PS3_DISC.SFB` that arrives as `PS3_DISC.SFB.txt` stays as RomM serves
-it, since which file RPCS3 needs is the resolver's fact, and the start is refused with the resolver's reason. Keeping
-Tender's copy was not chosen: it is a rule of Tender's about what an emulator needs, which the resolver does not state.
-`file_path` stays the launch file anchor.
+No table of Tender's own decides a game's playlist, its folder's name or its `PS3_DISC.SFB`
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D50); only `detect_launch_file`'s `EBOOT.BIN` rule
+picks its launch file. `FOLDER_BOOT_MARKERS`, `folder_boot_root` and everything built on them are gone, so §1, §2 and §6
+no longer hold. A game an emulator starts as a whole folder keeps the shape RomM gives it and lies in the library as
+`<Game>/`; it gets a playlist only where the resolver states its system accepts `.m3u`, and the folder the emulator
+mounts is the resolver's `boots.disc_root`, asked at the start. The one-time start-up step that renamed such installs
+`<game>.ps3` and lifted their game folder is gone too; it shipped in no release. §5 no longer holds either (D51): a
+`PS3_DISC.SFB` that arrives as `PS3_DISC.SFB.txt` stays as RomM serves it, since which file RPCS3 needs is the
+resolver's fact, and the start is refused with the resolver's reason. Keeping Tender's copy was not chosen: it is a rule
+of Tender's about what an emulator needs, which the resolver does not state. `file_path` stays the launch file anchor.

@@ -326,22 +326,24 @@ so `health()` and the four single-root questions are not asked. Where detecting 
 roots question does, nothing established where the folders are, so every folder question refuses — a removal's bound as
 well as the search for a copy already on the device, which then finds none — the start-up removal of `.tmp` files
 removes nothing, the move code sees no move, and the migrate press is refused before anything moves, the pending move
-left recorded. A game download asks none of these questions: it lands in Tender's library. The one exception is a
-`copy_folder` question while RetroDECK is switched off, which says so as it would anyway: the switch is the user's
-setting, and holds whatever the resolver answered. The refusal is its own (`retrodeck_unanswered`) and says
-**RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.**; it never
-reads as RetroDECK not installed — a detection that raised is not one that found nothing, and the reading says which
-(`DetectedSourcesReading.detection_failed`, read by this adapter, by `adapters/atlas_platforms.py` and by the launch
-check's `check_start_source`; every other reader of the sources still takes such a reading as one that detected none) —
-nor as RetroDECK naming no folder, both of which would be statements about an installation nobody heard from. Like a
-finding's refusal it also keeps the removed-game cleanup from starting (`EveryFolderRefused`, which both are).
+left recorded. A game download lands in Tender's library; RetroDECK's folders are asked only by its search for a copy
+already on the device, which finds none where they are refused, and by the removal of a copy the user chose to download
+over, which RetroDECK's refusal stops. The one exception is a `copy_folder` question while RetroDECK is switched off,
+which says so as it would anyway: the switch is the user's setting, and holds whatever the resolver answered. The
+refusal is its own (`retrodeck_unanswered`) and says **RetroDECK's folders could not be established, so Tender downloads
+into and removes from none of them.**; it never reads as RetroDECK not installed — a detection that raised is not one
+that found nothing, and the reading says which (`DetectedSourcesReading.detection_failed`, read by this adapter, by
+`adapters/atlas_platforms.py` and by the launch check's `check_start_source`; every other reader of the sources still
+takes such a reading as one that detected none) — nor as RetroDECK naming no folder, both of which would be statements
+about an installation nobody heard from. Like a finding's refusal it also keeps the removed-game cleanup from starting
+(`EveryFolderRefused`, which both are).
 
 A system's own ROM folder (`rom_location(system)`) is not a root: it is asked only by the questions that need it, the
-search for a copy already on the device and a removal's bound. Its raise refuses those alone, with the same sentence —
-using files already on disk and Check Against Server, the adoption's target, and uninstalling and the removed-game
-cleanup's removal of that system's games — and every other press, and every other system, goes on: "Uninstall all"
-removes the other systems' games, and the cleanup keeps such a game's record and reports it. From
-[#2244](https://github.com/danielcopper/romm-tender/issues/2244) D13 and
+search for a copy already on the device and a removal's bound. Its raise makes the search find none and refuses those
+alone, with the same sentence — using files already on disk and Check Against Server, the adoption's target, and
+uninstalling and the removed-game cleanup's removal of that system's games — and every other press, and every other
+system, goes on: "Uninstall all" removes the other systems' games, and the cleanup keeps such a game's record and
+reports it. From [#2244](https://github.com/danielcopper/romm-tender/issues/2244) D13 and
 [#2285](https://github.com/danielcopper/romm-tender/issues/2285) D7.
 
 Without RetroDECK the move code moves nothing either: the migrate press says **Moving needs RetroDECK, which is not

@@ -2065,10 +2065,11 @@ download is admitted (`DownloadLanding`, `services/downloads/_landing.py`), afte
 write (`TenderFolderService.do_prepare_for_write`): while that folder cannot be reached the download is refused with
 `folder_unreachable`, and a game whose platform RomM names no folder for with `platform_folder_unknown`. The platform's
 system is asked of the sources in effect, only for the questions the download puts about the game (whether `.m3u` may be
-the launch file); the install records Tender's folder and no system (D39). RetroDECK is asked for no folder, so its
-being switched off, missing or naming no ROM folder refuses no download; a platform no source in effect names a system
-for is refused with the platform's own refusal (`PlatformSystem.download_refusal`), which names no RetroDECK folder
-where no source was asked.
+the launch file); what its install records is [Database Design](database-design.md)'s. RetroDECK's folders are asked
+only by the search for a copy already on the device, which finds none where they are refused, and by the removal of a
+copy the user chose to download over, which RetroDECK's refusal stops. A platform no source in effect names a system for
+is refused with the platform's own refusal (`PlatformSystem.refusal`), which names no RetroDECK folder where no source
+was asked.
 
 **A game keeps the shape RomM gives it** (#2223 D31; `lands_as_folder`, `domain/rom_files.py`). RomM exposes three
 file-layout flags on every ROM detail:
@@ -2155,22 +2156,22 @@ size check keeps a whole zip of something else under this name from being unpack
 restart. A member whose CRC-32 does not match fails the unpack (`zipfile` raises when the member is read to its end);
 the unpack removes the folder it created and the archive is removed with the other partial files.
 
-**A game's folder is named as RomM names it** (#2223 D42; `library_folder_name`, `domain/rom_files.py`): a game RomM
-holds as a folder lies in a folder named exactly `fs_name`, since RomM's `fs_name_no_ext` cuts a dotted tail off a
-folder's name too (`Game v1.1` → `Game v1`); a single zip Tender unpacks lies in a folder named after it without its
-extension (`fs_name_no_ext`, falling back to `splitext(fs_name)`, `resolve_extract_dir_name`). Never after `files[0]`:
-for a `has_nested_single_file` folder game served as a ZIP (a PS3 title whose `files` RomM lists by name, an inner asset
-first) the local _filename_ is a file's name, but the folder carries the game's identity. No folder is renamed after its
-launch file for ES-DE and none is lifted out of the folder it was unpacked into (D50); what ES-DE scans is the game's
-frontend link.
+**A game's folder is named as RomM names it** (#2223 D42; `game_folder_name`, `domain/rom_files.py`): a game RomM holds
+as a folder lies in a folder named exactly `fs_name`, since RomM's `fs_name_no_ext` cuts a dotted tail off a folder's
+name too (`Game v1.1` → `Game v1`; `compute_file_name_parts`, RomM's `backend/models/base.py`); a single zip Tender
+unpacks lies in a folder named after it without its extension (`fs_name_no_ext`, falling back to `splitext(fs_name)`,
+`resolve_extract_dir_name`). Never after `files[0]`: for a `has_nested_single_file` folder game served as a ZIP (a PS3
+title whose `files` RomM lists by name, an inner asset first) the local _filename_ is a file's name, but the folder
+carries the game's identity. No folder is renamed after its launch file for ES-DE and none is lifted out of the folder
+it was unpacked into (D50); Tender links no game from its library into a frontend yet, so ES-DE does not list it.
 
 **Folder-boot launch target (PS3)**: for a PS3 folder game `detect_launch_file` picks the nested
 `…/PS3_GAME/USRDIR/EBOOT.BIN` as the install's `file_path` — the correct launch _file_ identity (save path, core, and
 displayed filename all derive from it). Which path a start of it is asked about and which one the emulator gets is
 [Core and Emulator Selection](core-emulator-selection.md#folder-boot-launch-target)'s
-([ADR-0019](../adr/0019-folder-as-launch-target.md)). Tender recognises such a game by no table of its own (#2223 D50):
-whether it gets a playlist follows the system's accept-list as for every game, and a `PS3_DISC.SFB` that arrives as
-`PS3_DISC.SFB.txt` stays as RomM serves it (D51).
+([ADR-0019](../adr/0019-folder-as-launch-target.md)). Beyond that `EBOOT.BIN` rule no table of Tender's own decides
+anything about such a game (#2223 D50): whether it gets a playlist follows the system's accept-list as for every game,
+and a `PS3_DISC.SFB` that arrives as `PS3_DISC.SFB.txt` stays as RomM serves it (D51).
 
 **M3U generation rule** (`needs_m3u` in `domain/rom_files.py`): a game-named `<fs_name_no_ext>.m3u` is auto-generated
 (when no `.m3u` already exists) for **multi-disc** ROMs — two or more disc images of any format in

@@ -25,7 +25,6 @@ from lib.errors import RommConnectionError
 
 from ._seed import seed_group_member, seed_rom
 
-# Every adoption and removal here acts in RetroDECK's folders; a download lands in the library.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _ROM_ID = 41

@@ -35,15 +35,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class DiscLaunchResolverConfig:
-    """Frozen wiring bundle handed to ``DiscLaunchResolver.__init__``.
-
-    Carries the recursive directory file lister (to scan a folder-backed ROM's
-    install directory for disc images), the live ES-DE per-system supported
-    extensions reader (intersected with the disc-image set so a disc the
-    emulator cannot launch is never offered), the system an install is asked
-    about, and the logger used to warn on a stale pin.
-    """
-
     list_files: DirectoryFileListerFn
     system_extensions: SystemSupportedExtensionsFn
     installed_system: InstalledSystemFn

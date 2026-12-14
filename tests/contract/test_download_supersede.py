@@ -20,7 +20,6 @@ import pytest
 from ._harness import hold_migration_pending, hold_prune_active
 from ._seed import seed_group_member
 
-# Every adoption and removal here acts in RetroDECK's folders; a download lands in the library.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _GROUP = "igdb:100:99"

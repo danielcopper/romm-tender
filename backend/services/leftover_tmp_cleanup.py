@@ -80,7 +80,6 @@ class LeftoverTmpCleanupService:
         return self._clean_tmp_files(self._retrodeck_folders.rom_root(), (TMP_EXT, ZIP_TMP_EXT))
 
     def _clean_tender_folder_tmp_files(self) -> int:
-        """Remove leftover partials from the library and the firmware store, while Tender's folder can be used."""
         place = self._tender_folder.place()
         if self._tender_folder.condition(place) is not None:
             return 0
