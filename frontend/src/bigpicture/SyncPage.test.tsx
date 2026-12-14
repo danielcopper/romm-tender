@@ -1355,10 +1355,23 @@ describe("SyncPage", () => {
       expect(rows[2]).toContain("waiting");
       expect(rows[2]).toContain("expected to skip");
 
-      for (const row of container.querySelectorAll('[data-testid^="run-unit-"]')) {
+      const unitRows = Array.from(container.querySelectorAll('[data-testid^="run-unit-"]'));
+      for (const row of unitRows) {
         expect(row.getAttribute("data-activate")).toBe("true");
       }
-      expect(container.querySelector('[data-testid="unit-bar"]')).not.toBeNull();
+      // Only the running row carries the inline progress bar.
+      expect(unitRows[0]?.querySelector('[data-testid="unit-bar"]')).toBeNull();
+      expect(unitRows[1]?.querySelector('[data-testid="unit-bar"]')).not.toBeNull();
+      expect(unitRows[2]?.querySelector('[data-testid="unit-bar"]')).toBeNull();
+      // Done status is styled green; waiting result is muted while done result stays default.
+      const leafSpans = (el: Element | undefined) =>
+        Array.from(el?.querySelectorAll("span") ?? []).filter((s) => s.children.length === 0);
+      const doneStatus = leafSpans(unitRows[0]).find((s) => s.textContent === "done");
+      expect(doneStatus?.style.color).toBe("#5ba32b");
+      const doneResult = leafSpans(unitRows[0]).find((s) => s.textContent === "—");
+      expect(doneResult?.style.color).toBe("");
+      const waitingResult = leafSpans(unitRows[2]).find((s) => s.textContent === "expected to skip");
+      expect(waitingResult?.style.color).toBe("#8f98a0");
     });
 
     it("says a collection the plan expects to skip is expected to skip (#2623)", async () => {
@@ -1386,6 +1399,9 @@ describe("SyncPage", () => {
       const rows = rowTexts(container, "run-unit-");
       expect(rows[1]).toContain("Favourites");
       expect(rows[1]).toContain("expected to skip");
+      const unitRows = Array.from(container.querySelectorAll('[data-testid^="run-unit-"]'));
+      expect(unitRows[0]?.querySelector('[title="PlayStation"]')).not.toBeNull();
+      expect(unitRows[1]?.querySelector('[title="Favourites · collection"]')).not.toBeNull();
     });
 
     it("sets its rows in the same register the preview's are set in (#1814)", async () => {
@@ -2502,6 +2518,28 @@ describe("SyncPage", () => {
       const card = container.querySelector('[data-testid="budget-paused-banner"]');
       expect(card?.textContent).toContain("Apply Sync");
       expect(card?.textContent).not.toContain("Resume Sync");
+    });
+
+    it("names Refresh when a standing preview has no changes to apply", async () => {
+      vi.mocked(backend.getSyncStats).mockResolvedValue(pausedStats());
+      vi.mocked(backend.getSessionBudgetStatus).mockResolvedValue({ ...defaultBudget(), rss_kb: 2_299_000 });
+      adoptPreview(
+        preview({
+          summary: {
+            new_count: 0,
+            changed_count: 0,
+            remove_count: 0,
+            unchanged_count: 0,
+            disabled_platform_remove_count: 0,
+            platform_breakdown: [],
+          },
+        }),
+      );
+      const { container } = await renderPage();
+
+      const card = container.querySelector('[data-testid="budget-paused-banner"]');
+      expect(card?.textContent).toContain("Refresh");
+      expect(card?.textContent).not.toContain("Apply Sync");
     });
 
     it("is not shown over a run in flight — the paused attempt survives into the resume", async () => {
