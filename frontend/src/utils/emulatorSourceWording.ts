@@ -240,8 +240,7 @@ const PLATFORM_SYSTEM_SENTENCES: Record<PlatformSystemReason, (answer: PlatformS
   platform_system_not_here: (answer) => platformSystemNotHereSentence(answer.source, answer.platform, answer.systems),
   platform_system_off: (answer) =>
     answer.systems.length === 0 ? null : platformSystemOffSentence(answer.source, answer.systems.join(", ")),
-  platform_systems_several: (answer) =>
-    severalPlatformSystemsDownloadSentence(answer.source, answer.platform, answer.systems),
+  platform_systems_several: (answer) => `${PLATFORM_SYSTEM_FACTS.platform_systems_several(answer)}.`,
 };
 
 /** Whether `reason` is one a platform with no system to use answers with. */
@@ -444,16 +443,6 @@ export function platformSystemOffSentence(kind: string, system: string): string 
 export function severalPlatformSystemsSentence(kind: string, platform: string, systems: readonly string[]): string {
   const fact = PLATFORM_SYSTEM_FACTS.platform_systems_several(answerOf(kind, platform, systems));
   return `${fact}, and Tender links its games into none of them.`;
-}
-
-/** Why a platform's games cannot be downloaded: several of the source's systems answer it (#2225 D8). */
-export function severalPlatformSystemsDownloadSentence(
-  kind: string,
-  platform: string,
-  systems: readonly string[],
-): string {
-  const fact = PLATFORM_SYSTEM_FACTS.platform_systems_several(answerOf(kind, platform, systems));
-  return `${fact}, so Tender cannot download its games yet.`;
 }
 
 /** The sentence for a platform with no system to use, or `null` for any other answer. */

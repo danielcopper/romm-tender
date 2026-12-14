@@ -272,18 +272,17 @@ folder a download lands in. **Tender picks no system of its own**: where the two
 two each), the platform has **several**, and every later question is asked with the two pairs, which the resolver
 answers for those systems alike or for none ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where
 they answer alike (`unanimous`, since emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS
-answer are the systems' shared ones, and Tender's launch reading takes such an answer too (#2751 D3). No game reaches it
-yet: the download is refused, as below, and a game installed earlier is asked by the one system its install record holds
-(#2751 D4). Where they answer differently (`ambiguous`) there is no list, and the page says so. Such a game is linked
-into no frontend folder, since the folder is where the systems differ, and its page says so under Play: **"_Source_ has
-several systems for _platform_ (_systems_), and Tender links its games into none of them."** A download into RetroDECK
-and an adoption, which land in one system's folder, are refused until downloads land in Tender's own library
-([#2223](https://github.com/danielcopper/romm-tender/issues/2223),
-[#2738](https://github.com/danielcopper/romm-tender/issues/2738)), and the refusal and the platform's pages — and the
-emulator list where the systems answer differently — say **"_Source_ has several systems for _platform_ (_systems_), so
-Tender cannot download its games yet."** (`platform_systems_several`). Its BIOS downloads land in Tender's firmware
-store and are linked nowhere, since a link lands in one system's place, and the platform's BIOS answer says why
-(`store_only`). Choosing the system for the link is the user's, in a view that comes later.
+answer are the systems' shared ones, and Tender's launch reading takes such an answer too (#2751 D3). Such a platform
+downloads like any other: its games land in Tender's library, and a start of one asks the resolver with every system
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D53); a game installed earlier in RetroDECK's folder
+is asked by the one system its install record holds (#2751 D4). Where they answer differently (`ambiguous`) there is no
+list, and the page says so. Such a game is linked into no frontend folder, since the folder is where the systems differ,
+and its page says so under Play: **"_Source_ has several systems for _platform_ (_systems_), and Tender links its games
+into none of them."** An adoption of a copy in RetroDECK's ROM folder, which lies in one system's folder, is refused,
+and that refusal — and the emulator list where the systems answer differently — says **"_Source_ has several systems for
+_platform_ (_systems_)."** (`platform_systems_several`). Its BIOS downloads land in Tender's firmware store and are
+linked nowhere, since a link lands in one system's place, and the platform's BIOS answer says why (`store_only`).
+Choosing the system for the link is the user's, in a view that comes later.
 
 **Where there is none.** A platform with no system to use says which of five cases holds, each in a sentence of its own
 ([#2751](https://github.com/danielcopper/romm-tender/issues/2751) D2):
