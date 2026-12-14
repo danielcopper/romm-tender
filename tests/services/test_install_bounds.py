@@ -52,7 +52,7 @@ class _Rig:
             file_path=f"{place}/game_{rom_id}.sfc",
             rom_dir=None,
             platform_slug="snes",
-            system="snes",
+            system=None if in_library else "snes",
             installed_at="2026-01-01T00:00:00Z",
             origin=InstallOrigin.DOWNLOADED,
             folder=str(self.tender) if in_library else None,

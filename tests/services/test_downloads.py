@@ -137,7 +137,7 @@ def _seed_group_member(
                     file_path=f"{folder or ''}/roms/{system}/game_{rom_id}.z64",
                     rom_dir=None,
                     platform_slug=system,
-                    system=system,
+                    system=system if folder is None else None,
                     installed_at="2026-01-01T00:00:00+00:00",
                     origin=InstallOrigin.DOWNLOADED,
                     folder=folder,
@@ -2223,7 +2223,7 @@ class TestDoDownloadMultiFile:
         roms_dir, installed = await self._download_folder_game(
             make_downloads,
             tmp_path,
-            {"Inner/PS3_GAME/USRDIR/EBOOT.BIN": b"\x00" * 100, "Inner/PS3_DISC.SFB": b"\x00" * 10},
+            {"Inner/PS3_GAME/USRDIR/EBOOT.BIN": b"\x00" * 100, "Inner/PS3_DISC.SFB.txt": b"disc notes"},
             fs_name="MyGame",
             fs_name_no_ext="MyGame",
             platform="ps3",
@@ -2234,7 +2234,8 @@ class TestDoDownloadMultiFile:
         assert installed.rom_dir == str(placed)
         assert installed.file_path == str(placed / "Inner" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN")
         assert sorted(path.name for path in roms_dir.iterdir()) == ["MyGame"]
-        assert not (placed / "PS3_DISC.SFB.txt").exists()
+        assert (placed / "Inner" / "PS3_DISC.SFB.txt").read_bytes() == b"disc notes"
+        assert list(placed.rglob("PS3_DISC.SFB")) == []
 
     async def _download_folder_game(
         self, make_downloads, tmp_path, members: dict[str, bytes], *, fs_name: str, fs_name_no_ext: str, platform: str

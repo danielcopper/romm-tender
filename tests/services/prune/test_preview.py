@@ -351,7 +351,7 @@ def test_a_game_in_the_library_is_measured_inside_its_platforms_folder_there(tmp
                 file_path=str(tender / "roms" / "dc" / "Game.chd"),
                 rom_dir=None,
                 platform_slug="dc",
-                system="dc",
+                system=None,
                 installed_at="now",
                 origin=InstallOrigin.DOWNLOADED,
                 folder=str(tender),

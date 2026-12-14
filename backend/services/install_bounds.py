@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from domain.retrodeck_folders import FolderRefused, folder_of, no_rom_root
+from domain.retrodeck_folders import FolderRefused, folder_of
 from domain.rom_install import RemovalBounds
 from lib.errors import Refused
 from lib.library_folder import PlatformFolderUnknown, library_platform_folder
@@ -46,12 +46,10 @@ class InstallBounds:
         return None if install.folder is None else self._records_refusal(install.folder)
 
     def bounds(self, installs: Sequence[RomInstall]) -> RemovalBounds[Refused | DomainRefused]:
-        retrodeck = [install for install in installs if install.folder is None]
-        systems = [install.system for install in retrodeck if install.system is not None]
-        folders = self._retrodeck_folders.rom_folders(systems) if retrodeck else {}
+        retrodeck = [(install.rom_id, install.system) for install in installs if install.system is not None]
+        folders = self._retrodeck_folders.rom_folders([system for _, system in retrodeck]) if retrodeck else {}
         answer: dict[int, str | Refused | DomainRefused] = {
-            install.rom_id: no_rom_root() if install.system is None else folder_of(folders, install.system)
-            for install in retrodeck
+            rom_id: folder_of(folders, system) for rom_id, system in retrodeck
         }
         library = [(install.rom_id, install.folder) for install in installs if install.folder is not None]
         if not library:

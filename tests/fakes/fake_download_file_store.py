@@ -277,34 +277,6 @@ class FakeDownloadFileStore:
             raise FileNotFoundError(src)
         self.files[dst] = self.files.pop(src)
 
-    def move_dir(self, src: str, dst: str) -> None:
-        """Re-key every entry under *src* to *dst*, modelling ``os.replace`` on a dir.
-
-        Raises ``FileNotFoundError`` when *src* is not a known directory.
-        """
-        if not self.is_dir(src):
-            raise FileNotFoundError(src)
-        src_prefix = src.rstrip("/") + "/"
-        dst_prefix = dst.rstrip("/") + "/"
-        for stored in list(self.files):
-            if stored == src:
-                self.files[dst] = self.files.pop(src)
-            elif stored.startswith(src_prefix):
-                self.files[dst_prefix + stored[len(src_prefix) :]] = self.files.pop(stored)
-        for d in list(self.dirs):
-            if d == src:
-                self.dirs.discard(d)
-                self.dirs.add(dst)
-            elif d.startswith(src_prefix):
-                self.dirs.discard(d)
-                self.dirs.add(dst_prefix + d[len(src_prefix) :])
-
-    def copy_file(self, src: str, dst: str) -> None:
-        """Copy the bytes at *src* to *dst*, keeping *src* (models ``shutil.copy2``)."""
-        if src not in self.files:
-            raise FileNotFoundError(src)
-        self.files[dst] = self.files[src]
-
     def disk_free(self, path: str) -> int:
         return self.disk_free_bytes
 

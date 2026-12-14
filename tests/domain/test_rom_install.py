@@ -144,7 +144,7 @@ class TestOriginAndFolder:
             file_path="/home/deck/Tender/roms/gc/g.rvz",
             rom_dir=None,
             platform_slug="gc",
-            system="gc",
+            system=None,
             installed_at="t",
             origin=InstallOrigin.DOWNLOADED,
             folder="/home/deck/Tender",
@@ -164,13 +164,35 @@ class TestOriginAndFolder:
                 folder="",
             )
 
+    @pytest.mark.parametrize(
+        ("folder", "system"),
+        [
+            pytest.param("/home/deck/Tender", "gc", id="both"),
+            pytest.param(None, None, id="neither"),
+            pytest.param(None, "", id="an empty system"),
+            pytest.param("", None, id="an empty folder alone"),
+        ],
+    )
+    def test_an_install_records_exactly_one_of_a_folder_and_a_system(self, folder: str | None, system: str | None):
+        with pytest.raises(ValueError, match="exactly one of folder and system"):
+            RomInstall.mark_installed(
+                rom_id=1,
+                file_path="/r/g",
+                rom_dir=None,
+                platform_slug="gc",
+                system=system,
+                installed_at="t",
+                origin=InstallOrigin.DOWNLOADED,
+                folder=folder,
+            )
+
     def test_relocating_keeps_the_origin_and_the_folder(self):
         install = RomInstall.mark_installed(
             rom_id=1,
             file_path="/old/g",
             rom_dir=None,
             platform_slug="gc",
-            system="gc",
+            system=None,
             installed_at="t",
             origin=InstallOrigin.RECOGNISED,
             folder="/home/deck/Tender",
