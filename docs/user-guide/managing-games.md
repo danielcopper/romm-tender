@@ -373,16 +373,21 @@ starts, so a file that left since the last sync starts nothing either, and a not
 its file was moved or renamed, rescan the library in RomM, then sync; a physical game has no file to download. See
 [Versions](#the-switch-version-control) for a game with other versions.
 
-Downloaded ROMs are stored in the folder RetroDECK's frontend, ES-DE, uses for the game's system — with RetroDECK's own
-settings `~/retrodeck/roms/gba/`, or the same folder on the drive you moved RetroDECK to. Tender creates that system's
-folder if it is not there yet, as ES-DE would; it never creates the ROM folder above it.
+Downloaded games lie in **Tender's library**: the `roms/` folder inside [Tender's folder](where-your-data-lives.md), in
+a folder per platform named after the platform's folder on your RomM server — with Tender's folder in its usual place,
+`~/Tender/roms/gba/`, or the same folder on the drive you chose under **Settings › Tender folder**. Two platforms that
+share a slug in RomM, such as `gc` and `gamecube`, get a folder each. A game RomM keeps as one file lies directly in its
+platform's folder; a game RomM keeps as a folder lies in a folder named exactly as RomM's, and a zip Tender unpacks in a
+folder named after the zip. Tender creates the folders it needs. While Tender's folder cannot be reached — its SD card
+or drive is not there — **Download** is refused and says why, and so is **Play** for a game downloaded into it. Games
+already in RetroDECK's ROM folders stay where they are.
 
-**A game's system is your emulator source's answer.** Which system — and so which folder — a platform's games belong to
-is asked of the emulator source, with the platform's slug in RomM and the folder the game lies in on RomM — two folders
-that share a slug, such as `megadrive` and `megadrivejp` under `genesis`, can be two systems; Tender keeps no table of
-platforms of its own. A download, and everything about where one would land, asks RetroDECK; the game's page and the
-platform's page ask the source that answers, which is RetroDECK while it is switched on. Where the platform has no
-system to use, **Download** is refused and the pages say which case holds:
+**A game's system is your emulator source's answer.** Which system a platform's games belong to — and so which emulators
+start them and which BIOS files they need — is asked of the emulator sources, with the platform's slug in RomM and the
+folder the game lies in on RomM — two folders that share a slug, such as `megadrive` and `megadrivejp` under `genesis`,
+can be two systems; Tender keeps no table of platforms of its own. A downloaded game records no system: it is asked
+again each time, so it follows a change of your sources. Where the platform has no system to use, **Download** is
+refused and the pages say which case holds:
 
 - **"Tender cannot match _platform_ to a system yet, so it cannot download its games."** — neither the platform's slug
   nor its folder is one Tender's emulator knowledge knows.
@@ -401,46 +406,50 @@ Where the emulator source's own list of systems could not be read, **Download** 
 broken, so Tender cannot download its games."** or **"_Source_'s emulator list cannot be read yet, so Tender cannot
 download its games."**
 
+Where no emulator source can be asked, **Download** says why: **"No emulator source is installed, so Tender knows no
+system for _platform_ and cannot download its games yet."**, **"Every emulator source is switched off in Settings ›
+Emulator sources, so Tender knows no system for _platform_ and cannot download its games yet."**, or, where asking them
+failed, **"Tender could not ask the emulator sources which system _platform_ is, so it cannot download its games yet."**
+
 Where the platform's slug and folder leave several systems of the source — RetroDECK keeps `mark3` and `mastersystem`
-for the Master System — Tender picks none of them: until downloads land in Tender's own library, **Download** is
-refused, and the pages say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot download its
-games yet."** Where those systems answer alike — the same emulators, the same BIOS files — the pages show their shared
+for the Master System — Tender picks none of them, and a game downloads into its platform's folder in the library all
+the same. Where those systems answer alike — the same emulators, the same BIOS files — the pages show their shared
 emulator list and BIOS table. The platform's games are linked into no frontend folder, and a game's page says under
 **Play**: **"_Source_ has several systems for _platform_ (_systems_), and Tender links its games into none of them."** A
 platform's BIOS downloads are not refused: they land in Tender's firmware store and are linked into none of its systems,
-and the BIOS table says so ([Where downloads go](bios-management.md#where-downloads-go)). A game you already installed
-keeps the system it was downloaded under, and the buttons on its **BIOS** tab fetch and link the files for that system.
+and the BIOS table says so ([Where downloads go](bios-management.md#where-downloads-go)). A game installed in
+RetroDECK's ROM folder keeps the system it was downloaded under, and the buttons on its **BIOS** tab fetch and link the
+files for that system.
 
-**A download needs RetroDECK.** **Download** is refused, saying why, while RetroDECK is not installed (**Downloads need
-RetroDECK, which is not installed.**), while it is switched off in **Settings › Emulator sources** (**Downloads need
-RetroDECK, which is switched off in Settings › Emulator sources.**), or where it names no ROM folder for the game's
-system (**RetroDECK names no ROM folder for _system_, so Tender cannot download this game.**). **Use Existing Files**
-and **Check Against Server** answer the same way. A download already running when you switch RetroDECK off finishes in
-the folder it started in. Where the ROM folder ES-DE uses lies on a drive or SD card that is not there, Tender creates
-nothing and says **RetroDECK's ROM folder _path_ does not exist. If it is on an SD card or another drive, insert it.**
+**A download does not need RetroDECK.** It lands in Tender's library, so RetroDECK not installed, switched off in
+**Settings › Emulator sources**, or naming no ROM folder for the game's system refuses no download; Tender then only
+cannot look in RetroDECK's ROM folder for a copy of the game already there. **Use Existing Files** and **Check Against
+Server** work on that folder and still need it: they are refused, saying why, while RetroDECK is not installed
+(**Downloads need RetroDECK, which is not installed.**), while it is switched off (**Downloads need RetroDECK, which is
+switched off in Settings › Emulator sources.**), or where it names no ROM folder for the game's system (**RetroDECK
+names no ROM folder for _system_, so Tender cannot download this game.**).
 
 **Tender uses no folder of RetroDECK's that is only a guess.** Where RetroDECK's settings file does not say where a
 folder is — the file is missing, cannot be read or is damaged, or it leaves that folder out — the folder Tender would
 use is only where RetroDECK usually puts it, not necessarily where RetroDECK keeps it, so Tender downloads nothing into
 it and removes nothing from it. The main panel then shows a notice about the settings file, or says which folders it
 does not name (**RetroDECK: its settings file _file_ does not name its BIOS folder and saves folder, so Tender uses none
-of them.**). Each folder is judged on its own. Games go to the ROM folder ES-DE uses — the one ES-DE's own settings
-name, or ES-DE's own default where they name none — so they are still downloaded, uninstalled and replaced there, even
-with a damaged RetroDECK settings file. A BIOS folder the file does not name means Tender places and removes no BIOS
-link there, and leaves a BIOS file it downloaded there in older versions where it is, and a saves folder it does not
-name means the [cleanup of versions removed from RomM](#cleaning-up-versions-removed-from-romm) does not start. A button
-refused this way answers with the sentence the notice shows. While RetroDECK has not been set up yet, it names no folder
-at all, and none of these buttons does anything. A download is also refused, with that notice's sentence, while
-RetroDECK's own folder, as its settings name it, does not exist (an SD card that is not inserted). Games already on your
-device still start, because RetroDECK starts them itself.
+of them.**). Each folder is judged on its own. RetroDECK's games lie in the ROM folder ES-DE uses — the one ES-DE's own
+settings name, or ES-DE's own default where they name none — so they are still found, uninstalled and replaced there,
+even with a damaged RetroDECK settings file. A BIOS folder the file does not name means Tender places and removes no
+BIOS link there, and leaves a BIOS file it downloaded there in older versions where it is, and a saves folder it does
+not name means the [cleanup of versions removed from RomM](#cleaning-up-versions-removed-from-romm) does not start. A
+button refused this way answers with the sentence the notice shows. While RetroDECK has not been set up yet, it names no
+folder at all, and none of these buttons does anything; a download still lands in Tender's library. Games already on
+your device still start, because RetroDECK starts them itself.
 
 **Tender uses none of RetroDECK's folders where it could not ask about them** — finding RetroDECK at all, or asking it
 where its own folder, its ROM folder, its BIOS folder and its saves folder are, failed with an error. Every one of those
 buttons then says **RetroDECK's folders could not be established, so Tender downloads into and removes from none of
-them.**, and no leftover partial download in RetroDECK's folders is removed. A download while RetroDECK is switched off
-says that instead, as it always does. Where only the question for one system's ROM folder failed, the buttons that need
-that folder — **Download**, **Use Existing Files**, **Check Against Server** and replacing a copy — say the same
-sentence for that system's games, and every other button works as usual.
+them.**, and no leftover partial download in RetroDECK's folders is removed; a download still lands in Tender's library.
+Where only the question for one system's ROM folder failed, the buttons that need that folder — **Use Existing Files**,
+**Check Against Server** and replacing a copy there — say the same sentence for that system's games, and every other
+button works as usual.
 
 **Only one version of a game is kept on disk at a time.** If you tap **Download** on a version while another version of
 the same game (its [sibling group](#versions)) is already on disk, Tender removes the old install first and then
@@ -647,27 +656,25 @@ extraction can't be cancelled, so the cancel/pause controls are replaced by a sp
 flips to **Installed** as usual. A single file that is not unpacked downloads as a bare file and skips this phase
 entirely.
 
-Tender gives the extracted game its own folder and names that folder after the real **launch file** (including the
-extension, e.g. `Example Quest - Second Journey (USA).m3u/` or `Example Quest (USA).iso/`) so that ES-DE collapses it
-into a single game entry instead of showing a folder plus loose files.
+Tender gives the extracted game its own folder, named as RomM names the game's folder, or after the zip without its
+extension for a zip it unpacks — `Example Quest - Second Journey (USA)/`. ES-DE does not scan Tender's library; how a
+game shows in ES-DE is its frontend link's.
 
 **Disc switching only applies to systems whose emulator supports it.** For the disc-swapping consoles — PS1, Saturn,
 Sega CD, PC Engine CD, Dreamcast, GameCube, Wii, and the like — a game with two or more discs, or with one `.cue` disc,
-gets a game-named `.m3u` playlist so you can flip between discs in-game, and the folder is named after that playlist. A
-disc is any disc image Tender recognises: `.cue`, `.gdi`, `.ccd`, `.toc` and `.mds` for a disc made of tracks, and
-`.chd`, `.iso`, `.cdi`, `.gcm`, `.rvz`, `.wbfs`, `.wia`, `.gcz`, `.ciso`, `.cso` and `.pbp` for one in a single file. A
-single disc in any format but `.cue` gets no generated playlist. Tender decides this by reading ES-DE's own per-system
-supported-extension list, so a game only ever gets an `.m3u` on a system where ES-DE (and the emulator behind it)
-actually understands one.
+gets a game-named `.m3u` playlist so you can flip between discs in-game. A disc is any disc image Tender recognises:
+`.cue`, `.gdi`, `.ccd`, `.toc` and `.mds` for a disc made of tracks, and `.chd`, `.iso`, `.cdi`, `.gcm`, `.rvz`,
+`.wbfs`, `.wia`, `.gcz`, `.ciso`, `.cso` and `.pbp` for one in a single file. A single disc in any format but `.cue`
+gets no generated playlist. Tender decides this by reading ES-DE's own per-system supported-extension list, so a game
+only ever gets an `.m3u` on a system where ES-DE (and the emulator behind it) actually understands one.
 
 A disc made of tracks that gets no playlist launches from the file that describes its tracks — the `.cue`, `.gdi`,
 `.ccd`, `.toc` or `.mds` — and never from one of the tracks. A disc dumped with both a `.cue` and a `.ccd` counts as one
 disc.
 
 **Cartridge and folder systems get no playlist.** Switch (`.nsp`), Xbox 360 (`.iso`), and other systems with no disc
-concept collapse to their real game file instead — the folder is named after the cartridge/disc image (`<Game>.nsp/`,
-`<Game>.iso/`) and the game launches straight from it. RomM bundles a generic `.m3u` into every multi-file ZIP, but
-Tender ignores it on these systems rather than launching from a file the emulator can't read.
+concept launch straight from their real game file. RomM bundles a generic `.m3u` into every multi-file ZIP, but Tender
+ignores it on these systems rather than launching from a file the emulator can't read.
 
 A game your server keeps as one file that is not a zip (most `.chd`/`.iso` games on disc-image systems) downloads as a
 bare file with no folder, so it needs no playlist either way.
@@ -684,10 +691,9 @@ again.
 
 !!! note "Known limitation"
 
-    Games installed **before** this version keep their old folder layout, so ES-DE may still show them as a folder plus
-    loose files — or, on cartridge systems, as a stray `.m3u`. A disc game downloaded as a single zip before this version
-    stays a zip, which an emulator that cannot mount a disc from a zip does not start. The fix only affects new downloads;
-    re-download the game to get the single clean ES-DE entry, and an unpacked disc where the zip held one.
+    Games installed **before** this version stay in RetroDECK's ROM folder with their old folder layout. A disc game
+    downloaded as a single zip before this version stays a zip, which an emulator that cannot mount a disc from a zip
+    does not start; re-download the game to get an unpacked disc where the zip held one.
 
 ### When a game does not start with its emulator
 
@@ -774,18 +780,16 @@ where not, why. Every emulator stays choosable meanwhile.
 because installing the package by hand in the emulator is exactly what you would do next. See
 [the troubleshooting entry](troubleshooting.md#the-download-has-to-be-installed-first) for how.
 
-**A PS3 game downloaded as a folder** is named `<game>.ps3`, the name ES-DE expects for a PS3 game kept as a folder. A
-PS3 folder downloaded before this version is renamed so once, when Tender next starts; a folder whose new name is
-already taken keeps its name. Where the download holds the game one folder deeper — `<game>.ps3` holding just one
-folder, with `PS3_GAME` inside that — the inner folder becomes `<game>.ps3` itself; a download already on the device is
-fixed so once, when Tender next starts. Where anything else lies beside that inner folder, nothing is moved.
+**A PS3 game downloaded as a folder** keeps the shape and the name RomM gives it, like every game RomM keeps as a
+folder: no `.ps3` is added and no folder inside it is moved. A `PS3_DISC.SFB` your server holds as `PS3_DISC.SFB.txt`
+stays as it is; RPCS3 cannot mount such a disc, and **Play** says so.
 
 Tender asks about a PS3 game kept as a folder by its `EBOOT.BIN`, and where the answer names the folder RPCS3 mounts as
-the disc — the one holding `PS3_DISC.SFB`, wherever it lies inside `<game>.ps3` — RPCS3 gets that folder. With RPCS3
-Directory or RPCS3 ISO the game's page says the game starts, with the line "ES-DE would not list EBOOT.BIN under this
-name" under **Play**: ES-DE's own game list shows the folder, not the file. With RPCS3 Shortcut, RetroDECK's default,
-the answer names no folder, and **Play** is off with "Tender cannot start RPCS3 Shortcut (Standalone) yet: what it needs
-from RetroDECK's start is not known yet." Choose RPCS3 Directory in the emulator menu to play it.
+the disc — the one holding `PS3_DISC.SFB`, wherever it lies inside the game's folder — RPCS3 gets that folder. With
+RPCS3 Directory or RPCS3 ISO the game's page says the game starts, with the line "ES-DE would not list EBOOT.BIN under
+this name" under **Play**: ES-DE's own game list shows the folder, not the file. With RPCS3 Shortcut, RetroDECK's
+default, the answer names no folder, and **Play** is off with "Tender cannot start RPCS3 Shortcut (Standalone) yet: what
+it needs from RetroDECK's start is not known yet." Choose RPCS3 Directory in the emulator menu to play it.
 
 ## Picking a Disc for Multi-Disc Games
 

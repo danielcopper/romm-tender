@@ -298,28 +298,23 @@ of the additional pending homes, oldest→newest, so files under an intermediate
 [#1042](https://github.com/danielcopper/romm-tender/issues/1042)), `save_directories_recorded` (present once the
 one-time pass that records the answered save directories of the installed ROMs has finished over a detected emulator
 installation with no ROM failing), `shortcut_launcher_relocated` (present once a reading of Steam's shortcut file found
-no shortcut of ours naming a launcher outside the launcher's home), `ps3_folders_to_name` (the JSON list of the rom_ids
-whose PS3 folder the one-time naming step renames, fixed at its first pass) and `ps3_folders_named` (present once that
-step left none of them to rename), `ps3_folders_to_lift` (the JSON list of the rom_ids whose PS3 game folder, one level
-inside its install's folder, the one-time lifting step puts in that folder's place, fixed at its first pass) and
-`ps3_folders_lifted` (present once that step left none of them to lift), `playtime_scope_notice` (present while RomM
-refuses the token the playtime read needs, cleared by a later read that succeeds or a fresh sign-in),
-`update_check_last_seen` (what the release checks last established), `last_run_version` (the version the previous start
-ran as), `update_available_seen_version` (the release the user has seen in Settings › Updates), and the three marks of
-an update toast already raised — `update_available_toasted_version` (the release told about),
-`update_failure_toasted_at` (the installer's record of a failed update) and `update_stopped_toasted_at` (an installer
-found stopped) — the truly miscellaneous singleton scalars. The `platform_names` cache is a single JSON blob the library
-sync refreshes every run so five reads need no RomM: the game-detail platform name, a platform removal's answer, whose
-name the frontend finds that platform's Steam collection by, the next sync's name, in its preview as in its apply, for
-the Steam collection of a platform RomM no longer lists, whose kept games stay in it, a BIOS row a link of Tender's into
-another platform's store folder serves, and the [platform system](core-emulator-selection.md#a-platforms-system)
-(`PlatformSystemService`), whose name its `no_platform_system` refusal, the pages that show the system, and a download's
-queue entry and every frame and event it sends, `download_failed` included, carry
-([#2573](https://github.com/danielcopper/romm-tender/issues/2573) D1). Each refresh writes the name of every platform
-the run's own platform listing names, its sync on in Tender or not — named as
-[its Steam collection](steam-non-steam-shortcuts.md#collection-management) is — and keeps the cached name of every other
-platform a bound game is still on, a stopped run's refresh included. The schema version is **not** a `kv_config` key —
-it is tracked in `PRAGMA user_version` by the [migration runner](#the-migration-framework)
+no shortcut of ours naming a launcher outside the launcher's home), `playtime_scope_notice` (present while RomM refuses
+the token the playtime read needs, cleared by a later read that succeeds or a fresh sign-in), `update_check_last_seen`
+(what the release checks last established), `last_run_version` (the version the previous start ran as),
+`update_available_seen_version` (the release the user has seen in Settings › Updates), and the three marks of an update
+toast already raised — `update_available_toasted_version` (the release told about), `update_failure_toasted_at` (the
+installer's record of a failed update) and `update_stopped_toasted_at` (an installer found stopped) — the truly
+miscellaneous singleton scalars. The `platform_names` cache is a single JSON blob the library sync refreshes every run
+so five reads need no RomM: the game-detail platform name, a platform removal's answer, whose name the frontend finds
+that platform's Steam collection by, the next sync's name, in its preview as in its apply, for the Steam collection of a
+platform RomM no longer lists, whose kept games stay in it, a BIOS row a link of Tender's into another platform's store
+folder serves, and the [platform system](core-emulator-selection.md#a-platforms-system) (`PlatformSystemService`), whose
+name its `no_platform_system` refusal, the pages that show the system, and a download's queue entry and every frame and
+event it sends, `download_failed` included, carry ([#2573](https://github.com/danielcopper/romm-tender/issues/2573) D1).
+Each refresh writes the name of every platform the run's own platform listing names, its sync on in Tender or not —
+named as [its Steam collection](steam-non-steam-shortcuts.md#collection-management) is — and keeps the cached name of
+every other platform a bound game is still on, a stopped run's refresh included. The schema version is **not** a
+`kv_config` key — it is tracked in `PRAGMA user_version` by the [migration runner](#the-migration-framework)
 ([#781](https://github.com/danielcopper/romm-tender/issues/781)).
 
 `SyncRun` is a **history** table, not a single "last run" row: a 1-row table would let a newly-started run
@@ -913,6 +908,12 @@ cannot drop a `NOT NULL`, so the table is rebuilt in place — create the twin, 
 runner allows because no table references `rom_installs`. The same rung drops `roms.fs_size_bytes`, RomM's size of the
 whole game, which nothing read once an install recorded the size of what it fetched
 ([#2732](https://github.com/danielcopper/romm-tender/issues/2732) D1).
+
+A download records its install in the library with `origin` `downloaded`, the Tender folder it lies under as `folder`,
+and no `system` ([#2737](https://github.com/danielcopper/romm-tender/issues/2737)); an install in RetroDECK's folder
+keeps the system it was recorded with. A device that ran a development build with the one-time PS3 naming step may hold
+its `kv_config` keys `ps3_folders_to_name`, `ps3_folders_named`, `ps3_folders_to_lift` and `ps3_folders_lifted`; no
+release wrote them, nothing reads them, and no rung removes them.
 
 ## The runtime Unit of Work
 

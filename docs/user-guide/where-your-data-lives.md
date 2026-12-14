@@ -18,19 +18,20 @@ Four more places sit outside those folders, because none of them holds anything 
 | `~/.local/lib/romm-tender.old/`    | The version your last update replaced, kept so that it can be put back. Each update replaces it; going back puts it in place of the current version, after which there is none. Uninstalling removes it                                       |
 | `/run/user/<id>/romm-tender/`      | One note saying which port Tender is answering on while it runs. Your session clears it when you log out                                                                                                                                      |
 
-Your **games** are not in any of them. Downloaded ROMs and save files live in RetroDECK's own folders, exactly as
-before, and nothing on this page moves them. BIOS files Tender downloads lie in Tender's own folder below, with a link
-to each where your emulators look for it.
+Your **games** are not in any of them. Games Tender downloads lie in Tender's own folder below, and so do the BIOS files
+it downloads, with a link to each where your emulators look for it. Games downloaded before, and save files, live in
+RetroDECK's own folders, and nothing on this page moves them.
 
 ## Tender's folder
 
-`Tender/` is the folder Tender keeps its own files in, and it holds things of yours. Today that is two folders.
-`recovery/` holds the recovery bundles **Clean Up Removed RomM Games** seals before it removes anything, so that what
-the bundle recorded can be put back by hand; what a bundle holds and how to restore from it is under
+`Tender/` is the folder Tender keeps its own files in, and it holds things of yours. Today that is three folders.
+`roms/` is the game library: every game Tender downloads, in a folder per platform named after the platform's folder on
+your RomM server ([Downloading ROMs](managing-games.md#downloading-roms)). `recovery/` holds the recovery bundles
+**Clean Up Removed RomM Games** seals before it removes anything, so that what the bundle recorded can be put back by
+hand; what a bundle holds and how to restore from it is under
 [Cleaning up versions removed from RomM](managing-games.md#cleaning-up-versions-removed-from-romm). `bios/` is the
 firmware store: every BIOS file Tender downloads, in a folder per platform, linked from where your emulators look for it
-([Where downloads go](bios-management.md#where-downloads-go)). Later versions keep the game library, saves and save
-states beside them.
+([Where downloads go](bios-management.md#where-downloads-go)). Later versions keep saves and save states beside them.
 
 It lies in `~/Tender` unless you choose another place under **Settings › Tender folder**: the internal storage, the root
 of any writable drive mounted under `/run/media/<user>/` (an SD card, a USB drive), or a folder you type in. A place

@@ -592,8 +592,9 @@ mismatched candidate, unusable candidate — the whole point is that it is not o
 
 ### Library
 
-Tender's own store of downloaded game files, at a place the user chooses. Nothing in it is moved except at the user's
-request. It reaches a frontend only through **frontend links**
+Tender's own store of downloaded game files: `roms/` in Tender's folder, with a folder per **platform folder**, at a
+place the user chooses. Nothing in it is moved except at the user's request. It reaches a frontend only through
+**frontend links**
 ([ADR-0042](docs/adr/0042-tender-takes-emulator-answers-starts-emulators-and-keeps-its-own-store.md)). _Avoid_: ROM
 folder (that is an emulator source's), collection (a RomM concept).
 
@@ -633,7 +634,7 @@ speculatively.
 
 The folder RomM keeps a platform's games and firmware in, its `fs_slug` (e.g. `gc`, `gamecube`). Unlike the
 **platform_slug** it names one platform, so what Tender keeps per platform rather than per console is keyed by it: the
-**firmware store**'s folders and records (`platform_folder`), the folder a game's platform is in
+**library**'s and the **firmware store**'s folders and records (`platform_folder`), the folder a game's platform is in
 (`roms.platform_fs_slug`), the per-platform sync stamp (`platform_sync_state.platform_folder`), the platforms a sync run
 lists, reads and processes, the `platform_names` cache, the rows of the Platforms tab, the per-platform emulator pick
 (`platform_cores`), the older BIOS download records (`downloaded_bios.platform_folder`) and the per-platform sync

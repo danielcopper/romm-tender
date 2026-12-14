@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-07-04
-updated: 2026-11-26
+updated: 2026-12-14
 amended-by: [0044]
 ---
 
@@ -279,3 +279,16 @@ the emulator gets it; under an entry whose verdict names none, the start command
 RetroDECK's default `RPCS3 Shortcut` that command states no distribution environment, so the entry is not startable
 through Tender yet and Play is off with that reason. The marker table (`FOLDER_BOOT_MARKERS`) and `folder_boot_root` no
 longer reach a start; they stay for the download (§5–§6) and the one-time naming step.
+
+## Amendment — no table of Tender's own, and no `PS3_DISC.SFB` restored
+
+A download recognises no game by a table of Tender's own
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D50): `FOLDER_BOOT_MARKERS`, `folder_boot_root` and
+everything built on them are gone, so §1, §2 and §6 no longer hold. A game an emulator starts as a whole folder keeps
+the shape RomM gives it and lies in the library as `<Game>/`; it gets a playlist only where the resolver states its
+system accepts `.m3u`, and the folder the emulator mounts is the resolver's `boots.disc_root`, asked at the start. The
+one-time start-up step that renamed such installs `<game>.ps3` and lifted their game folder is gone too; it shipped in
+no release. §5 no longer holds either (D51): a `PS3_DISC.SFB` that arrives as `PS3_DISC.SFB.txt` stays as RomM serves
+it, since which file RPCS3 needs is the resolver's fact, and the start is refused with the resolver's reason. Keeping
+Tender's copy was not chosen: it is a rule of Tender's about what an emulator needs, which the resolver does not state.
+`file_path` stays the launch file anchor.

@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-11-03
-updated: 2026-11-30
+updated: 2026-12-14
 supersedes: [0009]
 amends: [0012, 0014, 0015, 0019, 0020, 0025, 0041, 0042]
 ---
@@ -79,3 +79,10 @@ the `EBOOT.BIN` itself was not chosen: [ADR-0019](0019-folder-as-launch-target.m
 the folder by ES-DE's naming rule was not chosen: since emu-atlas#776 the resolver's answer is the emulator's, not
 ES-DE's scan. `FOLDER_BOOT_MARKERS` feeds no start and no question about one; the download and the one-time naming step
 keep it to recognise a PS3 game kept as a folder.
+
+## Amendment — the download keeps no table of the boot folder either
+
+`FOLDER_BOOT_MARKERS` is gone, and with it the one-time naming step
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D50; [ADR-0019](0019-folder-as-launch-target.md)'s
+last amendment): a download keeps a game the shape RomM gives it, so nothing in Tender recognises a PS3 game kept as a
+folder by a table of its own.

@@ -562,8 +562,14 @@ The shortcut's launch options are its appId, and the answer names them; the pane
 Steam starts `tender-rom-launcher <appId>`, which ignores every word after the appId, claims the file by renaming it,
 removes it and runs the command in its folder; with no file, or one older than 30 seconds, it starts nothing and says so
 on its error output (D11 — what it says to the player is #2230's). A refusal of `prepare_game_start` stops the start:
-`not_found` for a game with no shortcut, `not_installed`, `cannot_start` with the game's `start` where its entry cannot
-start it or the resolver gives no complete command, and `start_unavailable` where the command cannot be handed over.
+`not_found` for a game with no shortcut, `not_installed`, `folder_unreachable` for a game installed in a Tender folder
+that cannot be reached or is not the one the settings name
+([#2737](https://github.com/danielcopper/romm-tender/issues/2737); the install's bound, `InstallBounds.refusal`),
+`cannot_start` with the game's `start` where its entry cannot start it or the resolver gives no complete command, and
+`start_unavailable` where the command cannot be handed over. A game installed in the library records no system; its
+start asks the system the resolver names for its platform at that moment
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D39), and where none is named its entry cannot start
+it.
 
 ## Application: a start asks, a shortcut carries nothing
 
@@ -678,19 +684,15 @@ Play is off with that reason (D23 as changed 2026-11-26).
 save-path, core, and displayed-filename derivations are untouched. See
 [ADR-0019](../adr/0019-folder-as-launch-target.md).
 
-**The folder is named as ES-DE scans it.** A folder-boot download's folder is renamed `<game>.ps3` (`ps3_folder_rename`,
-`domain/rom_files.py`; [#2195](https://github.com/danielcopper/romm-tender/issues/2195) D11), the name ps3's accept-list
-carries for a game kept as a folder. A folder whose name already ends in a suffix the accept-list carries, compared
-verbatim as ES-DE compares it, keeps its name, and so does one whose new name is taken: nothing is moved over another
-folder. A download whose game folder lies exactly one level inside the folder it was unpacked into has that game folder
-placed as the folder itself (`ps3_folder_lift`, D39) — only where the game folder is its only entry, so nothing beside
-it is deleted or left outside the install. An older install is renamed and lifted once by the one-time naming step at
-start-up (D27, D39; see [Launch-target validation](backend-architecture.md#launch-target-validation)). A game's start
-depends on neither its folder's name nor its level ([#2221](https://github.com/danielcopper/romm-tender/issues/2221)
-D3). Tender's table of the boot folder (`FOLDER_BOOT_MARKERS`, `domain/rom_files.py`) is read only by the download and
-the one-time naming step, which recognise a PS3 game kept as a folder by it until the download into Tender's own library
-([#2737](https://github.com/danielcopper/romm-tender/issues/2737)) decides each of them; neither a start nor a question
-about one reads it ([#2221](https://github.com/danielcopper/romm-tender/issues/2221) D22).
+**The folder keeps RomM's shape.** A game an emulator starts as a whole folder lies in the library as `<Game>/`, named
+exactly as RomM's folder, like every game RomM holds as a folder
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D35, D42); no folder is renamed after a suffix ES-DE
+scans for, and none is lifted out of the folder it was unpacked into (D50). Tender keeps no table of the files that mark
+such a game: a download writes a playlist only where the resolver states the system accepts `.m3u` (ps3's carry none),
+and the folder the emulator mounts is the resolver's `boots.disc_root`, asked at the start. A `PS3_DISC.SFB` that
+arrives as `PS3_DISC.SFB.txt` stays as RomM serves it (D51): which file RPCS3 needs is the resolver's fact, and the
+start is refused with its reason. A game's start depends on neither its folder's name nor its level
+([#2221](https://github.com/danielcopper/romm-tender/issues/2221) D3).
 
 ### The picker use cases
 
