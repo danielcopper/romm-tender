@@ -187,7 +187,6 @@ class TestOccupiedTargetRefusal:
         assert _refusal(kind=None).message == "Something named 'Game.sfc' is already in place"
 
     def test_what_lies_at_the_games_place_in_the_library_is_offered_for_no_adoption(self):
-        """#2223 D52: only a replace or a cancel until #2224 can take content in the library."""
         for kind in (FILE, DIR, LINK, None):
             assert "adoptable" not in _refusal(kind=kind).details
 
