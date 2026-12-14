@@ -11,6 +11,11 @@ import * as sessionManager from "../../utils/sessionManager";
 import * as backend from "../../api/backend";
 import * as toast from "../../utils/toast";
 import * as steamShortcuts from "../../utils/steamShortcuts";
+import * as artworkRefresh from "../../utils/artworkRefresh";
+import * as metadataRefresh from "../../utils/metadataRefresh";
+import * as artworkSlotsStore from "../../utils/artworkSlotsStore";
+import * as artworkGameChange from "../../utils/artworkGameChange";
+import { CHOOSE_GAME_FIRST } from "../../utils/artworkTabWording";
 import { setRommConnectionState } from "../../utils/connectionState";
 import { resetBoundAvailability, setBoundAvailability } from "../../utils/vanishedBinding";
 import { RESUME_TARGET_OCCUPIED_TOAST } from "../../utils/adoptWording";
@@ -131,6 +136,23 @@ vi.mock("../../utils/steamShortcuts", () => ({
 
 vi.mock("../../utils/toast", () => ({
   showToast: vi.fn(),
+}));
+
+vi.mock("../../utils/artworkRefresh", () => ({
+  executeRefreshArtwork: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../utils/metadataRefresh", () => ({
+  executeRefreshMetadata: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../utils/artworkSlotsStore", () => ({
+  isKnownWithoutSgdbGame: vi.fn(() => false),
+  useArtworkSlotsChanges: vi.fn(),
+}));
+
+vi.mock("../../utils/artworkGameChange", () => ({
+  settleArtworkGame: vi.fn().mockResolvedValue(undefined),
 }));
 
 const APP_ID = 123;
@@ -268,6 +290,7 @@ describe("PlayButton", () => {
     vi.mocked(backend.resumeDownload).mockResolvedValue({ success: true } as never);
     vi.mocked(backend.removeRom).mockResolvedValue({ success: true, message: "", prune_lease_token: null } as never);
     setRommConnectionState("connected");
+    vi.mocked(artworkSlotsStore.isKnownWithoutSgdbGame).mockReturnValue(false);
     resetBoundAvailability();
   });
 
@@ -276,6 +299,7 @@ describe("PlayButton", () => {
     const { container } = render(<PlayButton appId={APP_ID} />);
     expect(container).toBeEmptyDOMElement();
     expect(downloadRehydrate.seedDownloadFromQueue).not.toHaveBeenCalled();
+    expect(artworkGameChange.settleArtworkGame).not.toHaveBeenCalled();
   });
 
   describe("PLAY", () => {
@@ -1571,7 +1595,7 @@ describe("PlayButton", () => {
       await act(async () => removed({ success: true, message: "", prune_lease_token: null }));
     });
 
-    it("disables the chevron of the version switched to, saying why, until the other version's removal answers", async () => {
+    it("keeps the chevron openable and disables only Uninstall on the version switched to, saying why, until the other version's removal answers", async () => {
       let removed!: (value: unknown) => void;
       vi.mocked(backend.removeRom).mockReturnValueOnce(
         new Promise((resolve) => {
@@ -1586,12 +1610,30 @@ describe("PlayButton", () => {
       otherVersion();
       rerender(<PlayButton appId={APP_ID} />);
       const toggle = screen.getByRole("button", { name: "Game Options" });
-      expect(toggle).toBeDisabled();
-      expect(toggle).toHaveAttribute("title", "Another version of this game is being uninstalled");
+      expect(toggle).toBeEnabled();
+      expect(toggle).toHaveAttribute("title", "Game Options");
+      fireEvent.click(toggle);
+      const uninstall = screen.getByRole("menuitem", { name: "Uninstall" });
+      expect(uninstall).toBeDisabled();
+      expect(uninstall).toHaveAttribute("title", "Another version of this game is being uninstalled");
+      fireEvent.click(screen.getByRole("menuitem", { name: "Refresh Artwork" }));
+      await waitFor(() =>
+        expect(artworkRefresh.executeRefreshArtwork).toHaveBeenCalledWith({
+          romId: 101,
+          appId: APP_ID,
+          leaseOwner: `desktop-play-button:${APP_ID}`,
+          tag: "DesktopPlayButton",
+        }),
+      );
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Refresh Metadata" }));
+      await waitFor(() => expect(metadataRefresh.executeRefreshMetadata).toHaveBeenCalledWith(101));
 
+      fireEvent.click(toggle);
       await act(async () => removed({ success: true, message: "", prune_lease_token: null }));
-      expect(screen.getByRole("button", { name: "Game Options" })).toBeEnabled();
-      expect(screen.getByRole("button", { name: "Game Options" })).toHaveAttribute("title", "Game Options");
+      const restoredUninstall = screen.getByRole("menuitem", { name: "Uninstall" });
+      expect(restoredUninstall).toBeEnabled();
+      expect(restoredUninstall).not.toHaveAttribute("title");
     });
 
     it("leaves a download press's state with the version it was pressed for", async () => {
@@ -2397,6 +2439,194 @@ describe("PlayButton", () => {
       act(() => setStrandedAnswer("restart_steam"));
 
       expect(container).toBeEmptyDOMElement();
+    });
+
+    it("does not settle artwork when mounted on an already-stranded panel", () => {
+      setStrandedAnswer("reloads");
+      const { container } = render(<PlayButton appId={APP_ID} />);
+
+      expect(container).toBeEmptyDOMElement();
+      expect(artworkGameChange.settleArtworkGame).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("the game menu (Refresh Artwork and Refresh Metadata)", () => {
+    it("settles the ROM's artwork game on mount, version switch, and appId change, subscribing to slot changes", () => {
+      const { rerender } = render(<PlayButton appId={APP_ID} />);
+
+      expect(artworkSlotsStore.useArtworkSlotsChanges).toHaveBeenCalledWith(APP_ID);
+      expect(artworkSlotsStore.isKnownWithoutSgdbGame).toHaveBeenCalledWith(APP_ID, 100);
+      expect(artworkGameChange.settleArtworkGame).toHaveBeenCalledTimes(1);
+      expect(artworkGameChange.settleArtworkGame).toHaveBeenCalledWith(APP_ID, 100);
+
+      vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ romId: 101 }));
+      rerender(<PlayButton appId={APP_ID} />);
+
+      expect(artworkSlotsStore.isKnownWithoutSgdbGame).toHaveBeenLastCalledWith(APP_ID, 101);
+      expect(artworkGameChange.settleArtworkGame).toHaveBeenCalledTimes(2);
+      expect(artworkGameChange.settleArtworkGame).toHaveBeenLastCalledWith(APP_ID, 101);
+
+      rerender(<PlayButton appId={456} />);
+
+      expect(artworkSlotsStore.isKnownWithoutSgdbGame).toHaveBeenLastCalledWith(456, 101);
+      expect(artworkGameChange.settleArtworkGame).toHaveBeenCalledTimes(3);
+      expect(artworkGameChange.settleArtworkGame).toHaveBeenLastCalledWith(456, 101);
+    });
+
+    it("triggers Refresh Artwork and Refresh Metadata from the PLAY chevron menu", async () => {
+      render(<PlayButton appId={APP_ID} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Game Options" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Refresh Artwork" }));
+
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(artworkRefresh.executeRefreshArtwork).toHaveBeenCalledWith({
+          romId: 100,
+          appId: APP_ID,
+          leaseOwner: `desktop-play-button:${APP_ID}`,
+          tag: "DesktopPlayButton",
+        });
+      });
+
+      fireEvent.click(screen.getByRole("button", { name: "Game Options" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Refresh Metadata" }));
+
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      await waitFor(() => {
+        expect(metadataRefresh.executeRefreshMetadata).toHaveBeenCalledWith(100);
+      });
+    });
+
+    it.each([
+      ["PLAY", true],
+      ["DOWNLOAD", false],
+    ])(
+      "greys Refresh Artwork with CHOOSE_GAME_FIRST beside %s while the ROM has no SteamGridDB game",
+      (_label, installed) => {
+        vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ installed }));
+        vi.mocked(artworkSlotsStore.isKnownWithoutSgdbGame).mockReturnValue(true);
+        render(<PlayButton appId={APP_ID} />);
+
+        fireEvent.click(screen.getByRole("button", { name: "Game Options" }));
+        const refresh = screen.getByRole("menuitem", { name: /Refresh Artwork/ });
+        expect(refresh).toBeDisabled();
+        expect(refresh).toHaveTextContent(CHOOSE_GAME_FIRST);
+      },
+    );
+
+    it("carries the chevron menu beside DOWNLOAD without Uninstall, triggers both actions, and closes on outside click or DOWNLOAD press", async () => {
+      vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ installed: false }));
+      const { container } = render(<PlayButton appId={APP_ID} />);
+
+      const downloadBtn = screen.getByRole("button", { name: "DOWNLOAD" });
+      expect(downloadBtn).toHaveStyle({ borderRadius: "2px 0 0 2px" });
+      const group = container.querySelector(".tender-desktop-play-btn-group");
+      expect(group).toHaveStyle({ zIndex: "20" });
+
+      const toggle = screen.getByRole("button", { name: "Game Options" });
+      expect(toggle).toHaveAttribute("aria-expanded", "false");
+      fireEvent.click(toggle);
+      expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(group).toHaveStyle({ zIndex: "1000" });
+
+      const items = screen.getAllByRole("menuitem");
+      expect(items).toHaveLength(2);
+      expect(items[0]).toHaveTextContent("Refresh Artwork");
+      expect(items[1]).toHaveTextContent("Refresh Metadata");
+      expect(screen.queryByRole("menuitem", { name: "Uninstall" })).not.toBeInTheDocument();
+
+      fireEvent.click(items[0]!);
+      await waitFor(() => {
+        expect(artworkRefresh.executeRefreshArtwork).toHaveBeenCalledWith({
+          romId: 100,
+          appId: APP_ID,
+          leaseOwner: `desktop-play-button:${APP_ID}`,
+          tag: "DesktopPlayButton",
+        });
+      });
+
+      fireEvent.click(toggle);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Refresh Metadata" }));
+      await waitFor(() => {
+        expect(metadataRefresh.executeRefreshMetadata).toHaveBeenCalledWith(100);
+      });
+
+      // Outside click closes the menu.
+      fireEvent.click(toggle);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      fireEvent.mouseDown(document.body);
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      // Pressing DOWNLOAD closes the menu immediately.
+      fireEvent.click(toggle);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      fireEvent.click(downloadBtn);
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      await waitFor(() => expect(backend.startDownload).toHaveBeenCalled());
+    });
+
+    it("disables DOWNLOAD's chevron and closes an open menu while switching, starting a download, or running an adoption dialog", async () => {
+      const selectorProps = () => vi.mocked(DiscSelector).mock.lastCall?.[0];
+      vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ installed: false }));
+      render(<PlayButton appId={APP_ID} />);
+      const toggle = screen.getByRole("button", { name: "Game Options" });
+
+      // Version switch disables chevron and leaves menu shut once ended.
+      fireEvent.click(toggle);
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+      act(() => selectorProps()!.onSwitchingChange(true));
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+      expect(toggle).toBeDisabled();
+      act(() => selectorProps()!.onSwitchingChange(false));
+      expect(toggle).toBeEnabled();
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      // Pending download request (STARTING...) disables chevron.
+      let resolveStart!: (value: unknown) => void;
+      vi.mocked(backend.startDownload).mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveStart = resolve;
+        }) as never,
+      );
+      fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
+      await screen.findByRole("button", { name: "STARTING..." });
+      expect(screen.getByRole("button", { name: "Game Options" })).toBeDisabled();
+      await act(async () => resolveStart({ success: false, message: "disk full" }));
+      expect(screen.getByRole("button", { name: "Game Options" })).toBeEnabled();
+
+      // Adoption dialog (downloadFlowUnderWay while actionPending is false) disables chevron.
+      const occupied: TargetOccupiedResult = {
+        success: false,
+        reason: "target_occupied",
+        message: "",
+        existing: { name: "smw.sfc", path: "/roms/snes/smw.sfc", kind: "file", size_bytes: 2048, modified_at: 0 },
+        incoming: { name: "smw.sfc", size_bytes: 2048 },
+        sizes_match: true,
+        adoptable: true,
+      };
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(occupied as never);
+      fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
+      await screen.findByRole("dialog");
+      expect(screen.getByRole("button", { name: "Game Options" })).toBeDisabled();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Game Options" })).toBeEnabled());
+    });
+
+    it("leaves DOWNLOAD's menu closed if the button transitions to PLAY and back to DOWNLOAD", () => {
+      vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ installed: false }));
+      const { rerender } = render(<PlayButton appId={APP_ID} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "Game Options" }));
+      expect(screen.getByRole("menu")).toBeInTheDocument();
+
+      vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ installed: true }));
+      rerender(<PlayButton appId={APP_ID} />);
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
+
+      vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ installed: false }));
+      rerender(<PlayButton appId={APP_ID} />);
+      expect(screen.queryByRole("menu")).not.toBeInTheDocument();
     });
   });
 });

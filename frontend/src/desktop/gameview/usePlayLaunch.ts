@@ -1,13 +1,16 @@
 /**
  * The desktop Play button's presses: Play through the shared launch gate
  * (`utils/launchGateOps.ts`, `utils/launchVerdict.ts`) asked through the desktop
- * dialogs, Stop, Resolve Conflict and Uninstall. `bigpicture/CustomPlayButton`'s
- * handlers are the gamepad drawing of the same presses.
+ * dialogs, Stop, Resolve Conflict, Refresh Artwork, Refresh Metadata and
+ * Uninstall. `bigpicture/CustomPlayButton` and `bigpicture/RomMPlaySection` are
+ * the gamepad drawing of the same presses.
  */
 
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { debugLog, logError } from "../../api/backend";
 import { desktopLaunchPrompts, desktopResolveConflicts, desktopStopGameDialog } from "./dialogs/desktopDialogs";
+import { executeRefreshArtwork } from "../../utils/artworkRefresh";
+import { executeRefreshMetadata } from "../../utils/metadataRefresh";
 import { executeRomUninstall } from "../../utils/romUninstall";
 import { executeStopRunningGame } from "../../utils/runningGame";
 import { resolveKnownConflicts } from "../../utils/saveConflictFlow";
@@ -57,6 +60,8 @@ interface UsePlayLaunchResult {
   handleResolveConflictClick: () => Promise<void>;
   handleStopClick: () => Promise<void>;
   handleUninstallClick: () => Promise<void>;
+  handleRefreshArtworkClick: () => Promise<void>;
+  handleRefreshMetadataClick: () => Promise<void>;
   /** The ROM a removal the page started is still running for, whichever version the page now shows. */
   uninstallingRomId: number | null;
 }
@@ -77,6 +82,8 @@ export function usePlayLaunch({
   const stopInFlightRef = useRef(false);
   // The ref refuses a second press in the same turn; the state is what the button draws from.
   const uninstallInFlightRef = useRef(false);
+  const refreshArtworkInFlightRef = useRef(false);
+  const refreshMetadataInFlightRef = useRef(false);
   const [uninstallingRomId, setUninstallingRomId] = useState<number | null>(null);
 
   // Every start is prepared first; without the hand-over nothing starts, so a
@@ -203,5 +210,33 @@ export function usePlayLaunch({
     }
   };
 
-  return { handlePlayClick, handleResolveConflictClick, handleStopClick, handleUninstallClick, uninstallingRomId };
+  const handleRefreshArtworkClick = async () => {
+    if (romId === null || refreshArtworkInFlightRef.current) return;
+    refreshArtworkInFlightRef.current = true;
+    try {
+      await executeRefreshArtwork({ romId, appId, leaseOwner, tag: TAG });
+    } finally {
+      refreshArtworkInFlightRef.current = false;
+    }
+  };
+
+  const handleRefreshMetadataClick = async () => {
+    if (romId === null || refreshMetadataInFlightRef.current) return;
+    refreshMetadataInFlightRef.current = true;
+    try {
+      await executeRefreshMetadata(romId);
+    } finally {
+      refreshMetadataInFlightRef.current = false;
+    }
+  };
+
+  return {
+    handlePlayClick,
+    handleResolveConflictClick,
+    handleStopClick,
+    handleUninstallClick,
+    handleRefreshArtworkClick,
+    handleRefreshMetadataClick,
+    uninstallingRomId,
+  };
 }

@@ -9,6 +9,8 @@ import { prepareStart } from "../../utils/launchOptionsReconcile";
 import { consumeLaunchSkip } from "../../utils/launchGate";
 import { getMigrationState } from "../../utils/migrationStore";
 import * as gameDetailStore from "../../utils/gameDetailStore";
+import * as artworkRefresh from "../../utils/artworkRefresh";
+import * as metadataRefresh from "../../utils/metadataRefresh";
 
 vi.mock("../../api/backend", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../../api/backend")>();
@@ -78,6 +80,14 @@ vi.mock("../../utils/gameDetailStore", async (importOriginal) => {
 
 vi.mock("../../utils/migrationStore", () => ({
   getMigrationState: vi.fn(() => ({ pending: false })),
+}));
+
+vi.mock("../../utils/artworkRefresh", () => ({
+  executeRefreshArtwork: vi.fn().mockResolvedValue(undefined),
+}));
+
+vi.mock("../../utils/metadataRefresh", () => ({
+  executeRefreshMetadata: vi.fn().mockResolvedValue(undefined),
 }));
 
 describe("usePlayLaunch", () => {
@@ -685,6 +695,144 @@ describe("usePlayLaunch", () => {
 
       expect(result.current.uninstallingRomId).toBeNull();
       expect(backend.removeRom).not.toHaveBeenCalled();
+    });
+  });
+
+  const assertSerializedRefresh = async (
+    mockFn: ReturnType<typeof vi.fn>,
+    invoke: (hook: ReturnType<typeof usePlayLaunch>) => Promise<void>,
+  ) => {
+    let finish!: () => void;
+    mockFn.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    const result = renderLaunch();
+
+    let first!: Promise<void>;
+    await act(async () => {
+      first = invoke(result.current);
+      await invoke(result.current);
+    });
+    expect(mockFn).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      finish();
+      await first;
+    });
+    mockFn.mockRejectedValueOnce(new Error("boom"));
+    await act(async () => {
+      await expect(invoke(result.current)).rejects.toThrow("boom");
+    });
+    expect(mockFn).toHaveBeenCalledTimes(2);
+
+    await act(async () => {
+      await invoke(result.current);
+    });
+    expect(mockFn).toHaveBeenCalledTimes(3);
+  };
+
+  describe("Refresh Artwork", () => {
+    it("delegates to executeRefreshArtwork with the ROM, app, lease owner, and desktop log tag", async () => {
+      const result = renderLaunch({ appId: 12345, romId: 100, leaseOwner: "desktop-play-button:12345" });
+
+      await act(async () => {
+        await result.current.handleRefreshArtworkClick();
+      });
+
+      expect(artworkRefresh.executeRefreshArtwork).toHaveBeenCalledWith({
+        romId: 100,
+        appId: 12345,
+        leaseOwner: "desktop-play-button:12345",
+        tag: "DesktopPlayButton",
+      });
+    });
+
+    it("does not refresh artwork before the page's detail names a ROM", async () => {
+      const result = renderLaunch({ romId: null });
+
+      await act(async () => {
+        await result.current.handleRefreshArtworkClick();
+      });
+
+      expect(artworkRefresh.executeRefreshArtwork).not.toHaveBeenCalled();
+    });
+
+    it("ignores a second Refresh Artwork press while one is already in flight and allows another after it settles", async () => {
+      await assertSerializedRefresh(vi.mocked(artworkRefresh.executeRefreshArtwork), (h) =>
+        h.handleRefreshArtworkClick(),
+      );
+    });
+  });
+
+  describe("Refresh Metadata", () => {
+    it("delegates to executeRefreshMetadata with the ROM id", async () => {
+      const result = renderLaunch({ romId: 100 });
+
+      await act(async () => {
+        await result.current.handleRefreshMetadataClick();
+      });
+
+      expect(metadataRefresh.executeRefreshMetadata).toHaveBeenCalledWith(100);
+    });
+
+    it("does not refresh metadata before the page's detail names a ROM", async () => {
+      const result = renderLaunch({ romId: null });
+
+      await act(async () => {
+        await result.current.handleRefreshMetadataClick();
+      });
+
+      expect(metadataRefresh.executeRefreshMetadata).not.toHaveBeenCalled();
+    });
+
+    it("ignores a second Refresh Metadata press while one is already in flight and allows another after it settles", async () => {
+      await assertSerializedRefresh(vi.mocked(metadataRefresh.executeRefreshMetadata), (h) =>
+        h.handleRefreshMetadataClick(),
+      );
+    });
+
+    it("keeps Refresh Artwork, Refresh Metadata, and Uninstall in-flight guards independent", async () => {
+      let finishUninstall!: (value: unknown) => void;
+      let finishArtwork!: () => void;
+      let finishMetadata!: () => void;
+      vi.mocked(backend.removeRom).mockReturnValueOnce(
+        new Promise((resolve) => {
+          finishUninstall = resolve;
+        }) as never,
+      );
+      vi.mocked(artworkRefresh.executeRefreshArtwork).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishArtwork = resolve;
+        }),
+      );
+      vi.mocked(metadataRefresh.executeRefreshMetadata).mockReturnValueOnce(
+        new Promise<void>((resolve) => {
+          finishMetadata = resolve;
+        }),
+      );
+      const result = renderLaunch();
+
+      let uninstallRun!: Promise<void>;
+      let artworkRun!: Promise<void>;
+      let metadataRun!: Promise<void>;
+      act(() => {
+        uninstallRun = result.current.handleUninstallClick();
+        artworkRun = result.current.handleRefreshArtworkClick();
+        metadataRun = result.current.handleRefreshMetadataClick();
+      });
+
+      expect(backend.removeRom).toHaveBeenCalledTimes(1);
+      expect(artworkRefresh.executeRefreshArtwork).toHaveBeenCalledTimes(1);
+      expect(metadataRefresh.executeRefreshMetadata).toHaveBeenCalledTimes(1);
+
+      await act(async () => {
+        finishUninstall({ success: true, prune_lease_token: "tok" });
+        finishArtwork();
+        finishMetadata();
+        await Promise.all([uninstallRun, artworkRun, metadataRun]);
+      });
     });
   });
 });
