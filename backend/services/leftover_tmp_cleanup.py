@@ -8,8 +8,8 @@ Tender's firmware store; a download RomM serves as a ZIP is written to a
 that partial behind, and a download that failed for too little space to unpack
 keeps its whole one for a retry; this service removes every one it finds under
 RetroDECK's ROM folder — the folder the resolver names, and none it only
-assumed (``RetroDeckFolders``) — and under the firmware store when the backend
-starts, the store only while Tender's folder can be used.
+assumed (``RetroDeckFolders``) — and under the library and the firmware store
+when the backend starts, those two only while Tender's folder can be used.
 """
 
 from __future__ import annotations
@@ -21,6 +21,7 @@ from typing import TYPE_CHECKING
 from domain.firmware_store import STORE_FOLDER
 from domain.retrodeck_folders import FolderRefused
 from domain.rom_files import TMP_EXT, ZIP_TMP_EXT
+from lib.library_folder import LIBRARY_FOLDER
 
 if TYPE_CHECKING:
     import logging
@@ -44,7 +45,7 @@ class LeftoverTmpCleanupServiceConfig:
 
 
 class LeftoverTmpCleanupService:
-    """Removes the partial transfer files a stopped backend left under the ROM folder and the firmware store."""
+    """Removes the partial transfer files a stopped backend left under the ROM folders and the firmware store."""
 
     def __init__(self, *, config: LeftoverTmpCleanupServiceConfig) -> None:
         self._logger = config.logger
@@ -78,15 +79,16 @@ class LeftoverTmpCleanupService:
         """Remove leftover .tmp and .zip.tmp files from ROM directories."""
         return self._clean_tmp_files(self._retrodeck_folders.rom_root(), (TMP_EXT, ZIP_TMP_EXT))
 
-    def _clean_bios_tmp_files(self):
-        """Remove leftover .tmp files from the firmware store, while Tender's folder can be used."""
+    def _clean_tender_folder_tmp_files(self) -> int:
+        """Remove leftover partials from the library and the firmware store, while Tender's folder can be used."""
         place = self._tender_folder.place()
         if self._tender_folder.condition(place) is not None:
             return 0
-        return self._clean_tmp_files(os.path.join(place.folder, STORE_FOLDER), (TMP_EXT,))
+        library = self._clean_tmp_files(os.path.join(place.folder, LIBRARY_FOLDER), (TMP_EXT, ZIP_TMP_EXT))
+        return library + self._clean_tmp_files(os.path.join(place.folder, STORE_FOLDER), (TMP_EXT,))
 
     def cleanup_leftover_tmp_files(self):
-        """Remove leftover .tmp and .zip.tmp files from the ROM folder and the firmware store on startup.
+        """Remove leftover .tmp and .zip.tmp files from the ROM folders and the firmware store on startup.
 
         This also deletes the ``.tmp`` of a download paused before the backend
         stopped, and the zip a download kept after too little space to unpack
@@ -94,6 +96,6 @@ class LeftoverTmpCleanupService:
         paused download could not have been resumed across one regardless; the
         next download starts from scratch.
         """
-        cleaned = self._clean_rom_tmp_files() + self._clean_bios_tmp_files()
+        cleaned = self._clean_rom_tmp_files() + self._clean_tender_folder_tmp_files()
         if cleaned:
             self._logger.info(f"Cleaned {cleaned} leftover tmp file(s)")
