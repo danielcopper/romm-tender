@@ -332,7 +332,7 @@ describe("AchievementsCard", () => {
 
       const { unmount } = renderCard();
       await waitFor(() => expect(screen.getByRole("button", { name: "Show all 5" })).toBeInTheDocument());
-      expect(updates).toEqual([{ romId: 42, earned: null, total: 5 }]);
+      await waitFor(() => expect(updates).toEqual([{ romId: 42, earned: null, total: 5 }]));
 
       const reconnectWith = async (
         progress: AchievementProgress,
