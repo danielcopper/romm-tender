@@ -123,6 +123,27 @@ describe("useTenderFolder", () => {
     expect(showToast).not.toHaveBeenCalled();
   });
 
+  it("a change that moves the folder tells the open game pages, and one that does not, none", async () => {
+    vi.mocked(backend.switchToRecordedTenderFolder).mockResolvedValue(ON_SD);
+    const seen: unknown[] = [];
+    const listener = ((e: Event) => seen.push((e as CustomEvent).detail)) as EventListener;
+    globalThis.addEventListener("romm_data_changed", listener);
+    try {
+      const hook = await mounted();
+
+      act(() => hook.result.current.switchToRecorded("/run/media/deck/SD/Tender"));
+      await waitFor(() => expect(hook.result.current.state).toEqual(ON_SD));
+      await waitFor(() => expect(hook.result.current.busy).toBe(false));
+      act(() => hook.result.current.chooseDrive("/run/media/deck/SD"));
+      await waitFor(() => expect(hook.result.current.busy).toBe(false));
+      act(() => hook.result.current.acceptTyped(TENDER_FOLDER_AT_HOME));
+    } finally {
+      globalThis.removeEventListener("romm_data_changed", listener);
+    }
+
+    expect(seen).toEqual([{ type: "tender_folder" }, { type: "tender_folder" }]);
+  });
+
   it("forgets only after the confirmation", async () => {
     vi.mocked(backend.forgetTenderFolderRecords).mockResolvedValue(TENDER_FOLDER_AT_HOME);
     vi.mocked(showForgetRecordedModal).mockResolvedValue(false);

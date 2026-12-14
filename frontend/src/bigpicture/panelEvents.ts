@@ -408,6 +408,8 @@ function dispatchDataChanged(ctx: PanelEventContext, detail: RommDataChangedDeta
       return handleCoreChange(ctx, detail);
     case "emulator_sources":
       return handleEmulatorSourcesChange(ctx);
+    case "tender_folder":
+      return rereadBiosAnswer(ctx);
     case "metadata":
       return handleMetadataChange(ctx, detail);
     case "cover_refreshed":

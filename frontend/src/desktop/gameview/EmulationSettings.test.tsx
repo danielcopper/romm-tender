@@ -672,6 +672,18 @@ describe("EmulationSettings", () => {
       expect(backend.getBiosStatus).toHaveBeenCalledWith(ROM_ID);
     });
 
+    it("reads the BIOS state again when Tender's folder moves", async () => {
+      render(<EmulationSettings appId={APP_ID} detail={makeDetail()} />);
+      await screen.findByTestId("bios-table-header");
+      vi.mocked(backend.getBiosStatus).mockClear();
+
+      await act(async () => {
+        globalThis.dispatchEvent(new CustomEvent("romm_data_changed", { detail: { type: "tender_folder" } }));
+      });
+
+      expect(backend.getBiosStatus).toHaveBeenCalledWith(ROM_ID);
+    });
+
     it("keeps the held BIOS status and shows the stale warning when a re-read fails", async () => {
       render(<EmulationSettings appId={APP_ID} detail={makeDetail()} />);
       await screen.findByTestId("bios-table-header");

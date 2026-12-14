@@ -8,7 +8,7 @@
  * change.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   chooseTenderPlace,
   forgetTenderFolderRecords,
@@ -43,13 +43,16 @@ export function useTenderFolder(): TenderFolderView {
   const [state, setState] = useState<TenderFolderState | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
+  const heldFolder = useRef<string | null>(null);
 
   useEffect(() => {
     let alive = true;
     detach(
       getTenderFolder()
         .then((answer) => {
-          if (alive) setState(answer);
+          if (!alive) return;
+          heldFolder.current = answer.folder;
+          setState(answer);
         })
         .catch((e: unknown) => {
           logError(`Failed to read Tender's folder: ${e}`);
@@ -60,6 +63,14 @@ export function useTenderFolder(): TenderFolderView {
       alive = false;
     };
   }, []);
+
+  /** Hold *changed*; where it moved the folder, the open game pages read their BIOS state again. */
+  const hold = (changed: TenderFolderState) => {
+    const moved = heldFolder.current !== changed.folder;
+    heldFolder.current = changed.folder;
+    setState(changed);
+    if (moved) globalThis.dispatchEvent(new CustomEvent("romm_data_changed", { detail: { type: "tender_folder" } }));
+  };
 
   /** Run *change*: its state replaces the one held, its refusal is held to be shown. */
   const run = (change: () => Promise<Answer | null>) => {
@@ -74,7 +85,7 @@ export function useTenderFolder(): TenderFolderView {
             setRefusal(placeRefusalSentence(answer));
           } else {
             setRefusal(null);
-            setState(answer);
+            hold(answer);
           }
         } catch (e) {
           logError(`Failed to change Tender's folder: ${e}`);
@@ -93,7 +104,7 @@ export function useTenderFolder(): TenderFolderView {
     chooseDrive: (mountPoint) => run(() => chooseTenderPlace(mountPoint)),
     acceptTyped: (accepted) => {
       setRefusal(null);
-      setState(accepted);
+      hold(accepted);
     },
     switchToRecorded: (folder) => run(() => switchToRecordedTenderFolder(folder)),
     forget: (folder) =>
