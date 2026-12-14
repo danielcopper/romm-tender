@@ -69,9 +69,8 @@ def needs_m3u(disc_files: list[str], m3u_supported: bool) -> bool:
 
     When supported, an M3U is generated for **multi-disc** ROMs (2 or more disc
     images of any format in ``DISC_IMAGE_EXTENSIONS``, so the emulator can switch
-    discs) and for **single-disc bin/cue** ROMs (exactly one ``.cue`` — so the
-    extract dir can be named after a game-named playlist for ES-DE collapse).
-    Every other single disc gets no M3U; why is
+    discs) and for **single-disc bin/cue** ROMs (exactly one ``.cue``). Every
+    other single disc gets no M3U; why is
     docs/architecture/backend-architecture.md, "M3U generation rule". Two
     descriptors of the same disc (a ``.cue`` beside a ``.ccd``) count once
     — the caller reduces them with ``one_descriptor_per_disc``.
@@ -236,13 +235,11 @@ def resolve_local_file_name(rom_detail: dict[str, Any]) -> tuple[str, bool]:
     return ((at_root or fetched)[0].file_name or fs_name, False)
 
 
-def library_folder_name(rom_detail: dict[str, Any]) -> str:
-    """The name of a game's own folder in the library, unsanitized (#2223 D42).
+def game_folder_name(rom_detail: dict[str, Any]) -> str:
+    """The name of a game's own folder in the library, unsanitized.
 
-    A game RomM holds as a folder (:func:`lands_as_folder`) is named exactly as
-    RomM's folder, ``fs_name``: RomM's ``fs_name_no_ext`` cuts a dotted tail off
-    a folder's name too (``Game v1.1`` → ``Game v1``). An archive Tender unpacks
-    takes the archive's name without its extension (:func:`resolve_extract_dir_name`).
+    Why a folder game takes ``fs_name`` and not ``fs_name_no_ext``:
+    docs/architecture/backend-architecture.md, "A game's folder is named as RomM names it".
     """
     if lands_as_folder(rom_detail) and rom_detail.get("fs_name"):
         return rom_detail["fs_name"]
@@ -250,20 +247,10 @@ def library_folder_name(rom_detail: dict[str, Any]) -> str:
 
 
 def resolve_extract_dir_name(rom_detail: dict[str, Any]) -> str:
-    """Resolve the directory name for an extracted multi-file ROM.
+    """The name of the folder an archive Tender unpacks lies in, and of a folder game's where RomM gives no ``fs_name``.
 
-    The extract directory must carry the ROM's own identity, because
-    everything downstream inherits it — the launch ``file_path`` and the
-    ``rom_dir`` install record. RomM reports
-    the extensionless ROM name as ``fs_name_no_ext``; when that is absent the
-    extension is stripped from ``fs_name``, and when ``fs_name`` is also
-    missing the synthetic ``rom_<id>`` (or ``rom_unknown``) mirrors
-    ``resolve_local_file_name``.
-
-    Deliberately never reads ``files[0]``: for a ``has_nested_single_file``
-    ROM that RomM serves as a ZIP (a folder game such as a PS3 title),
-    ``files[0]`` is an arbitrary inner asset, so naming the directory after it
-    would misname the whole install.
+    Never ``files[0]``: for a ``has_nested_single_file`` game RomM serves as a
+    ZIP that is an arbitrary inner asset.
     """
     fs_name_no_ext = rom_detail.get("fs_name_no_ext")
     if fs_name_no_ext:

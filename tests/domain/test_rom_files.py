@@ -7,9 +7,9 @@ import pytest
 from domain.rom_files import (
     build_m3u_content,
     detect_launch_file,
+    game_folder_name,
     is_multi_file_download,
     lands_as_folder,
-    library_folder_name,
     needs_m3u,
     resolve_extract_dir_name,
     resolve_local_file_name,
@@ -311,7 +311,7 @@ class TestDetectLaunchFile:
         assert result == nsp
 
 
-class TestLibraryFolderName:
+class TestGameFolderName:
     """A game's own folder in the library is named exactly as RomM's folder (#2223 D42)."""
 
     def test_a_folder_game_keeps_a_dotted_tail_fs_name_no_ext_cuts_off(self):
@@ -322,11 +322,11 @@ class TestLibraryFolderName:
             "has_nested_single_file": False,
             "has_multiple_files": True,
         }
-        assert library_folder_name(detail) == "Game v1.1"
+        assert game_folder_name(detail) == "Game v1.1"
 
     def test_a_folder_game_keeps_a_ps3_suffix_as_romm_names_it(self):
         detail = {"fs_name": "Game.ps3", "fs_name_no_ext": "Game", "has_nested_single_file": True}
-        assert library_folder_name(detail) == "Game.ps3"
+        assert game_folder_name(detail) == "Game.ps3"
 
     def test_an_unpacked_archive_takes_the_archive_name_without_its_extension(self):
         detail = {
@@ -336,10 +336,10 @@ class TestLibraryFolderName:
             "has_nested_single_file": False,
             "has_multiple_files": False,
         }
-        assert library_folder_name(detail) == "Game (Disc 1)"
+        assert game_folder_name(detail) == "Game (Disc 1)"
 
     def test_a_folder_game_without_a_name_falls_back_to_the_synthetic_one(self):
-        assert library_folder_name({"id": 7, "has_multiple_files": True}) == "rom_7"
+        assert game_folder_name({"id": 7, "has_multiple_files": True}) == "rom_7"
 
 
 class TestResolveLocalFileName:

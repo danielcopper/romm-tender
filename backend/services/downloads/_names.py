@@ -11,8 +11,8 @@ from typing import TYPE_CHECKING, Any
 from domain.rom_files import (
     TMP_EXT,
     ZIP_TMP_EXT,
+    game_folder_name,
     lands_as_folder,
-    library_folder_name,
     resolve_local_file_name,
     synthetic_rom_name,
 )
@@ -44,15 +44,16 @@ def safe_local_file_name(rom_detail: dict[str, Any], logger: logging.Logger) -> 
 
 
 def safe_extract_dir_name(rom_detail: dict[str, Any], logger: logging.Logger) -> str:
-    """The game's own folder's name (``library_folder_name``), coerced to one safe path component.
+    """The game's own folder's name (``game_folder_name``), coerced to one safe path component.
 
     A directory portion (``../evil``, an absolute path) is stripped to its
     basename, and a degenerate result (``..``/``.``/empty/whitespace — which
-    would resolve to the platform's folder and turn a later ``remove_tree``
-    into a delete of the whole platform) falls back to the synthetic
+    would resolve to the platform's folder or the library above it, and turn a
+    later ``remove_tree`` into a delete of the whole platform or library) falls
+    back to the synthetic
     ``rom_<id>`` identity. Mirrors :func:`safe_local_file_name`.
     """
-    raw = library_folder_name(rom_detail)
+    raw = game_folder_name(rom_detail)
     safe, changed = coerce_safe_component(raw, synthetic_rom_name(rom_detail))
     if changed:
         logger.warning(f"Sanitized extract dir name from '{raw}' to '{safe}'")
