@@ -249,23 +249,17 @@ class TenderFolderService:
         """
         place = self._store.place()
         if self._store.resolved(folder) != self._store.resolved(place.folder):
-            place = TenderPlace(place=os.path.dirname(folder), mount_point=None, default=False)
+            place = TenderPlace.of_folder(folder)
         state = self._store.condition(place)
         return None if state is None else _unreachable(folder, state)
 
     def records_refusal(self, folder: str) -> Refused | None:
         """Why a change to what is recorded under *folder* waits, or ``None``.
 
-        Refuses as :meth:`not_current_refusal` does, and for the folder the
-        settings name while its drive is gone, it is missing or it cannot be
-        written. Looks at the folder.
+        Refuses as :meth:`not_current_refusal` does, else as
+        :meth:`reach_refusal` does. Looks at the folder.
         """
-        not_current = self.not_current_refusal(folder)
-        if not_current is not None:
-            return not_current
-        place = self._store.place()
-        state = self._store.condition(place)
-        return None if state is None else _unreachable(place.folder, state)
+        return self.not_current_refusal(folder) or self.reach_refusal(folder)
 
     def not_current_refusal(self, folder: str) -> Refused | None:
         """Why a change to what is recorded under *folder* waits because the settings name another folder, or ``None``.
