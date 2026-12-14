@@ -584,11 +584,11 @@ directory where RomM holds the game as one file, or a loose file where it holds 
 file in it included) — or any `link`. A game RomM holds as one `.zip` that may be unpacked has both shapes (**served
 shape**), so for it only a `link` is unusable. It is deliberately **not** an adoption candidate: nothing about it can be
 taken over, so it is never offered, ranked or renamed. It is still reported, because the alternative is a download that
-silently produces a second copy of the game beside it. The dialog's two exits are download-anyway (the server's copy
-lands beside it, under the server's name) and cancel; neither touches the entry. The two reasons are not one reason: a
-wrong shape is wrong only against what the server sends, so that refusal names the served shape, while a `link` is
-unusable on its own terms and naming a shape beside it would suggest the other shape would have taken it. _Avoid_:
-mismatched candidate, unusable candidate — the whole point is that it is not one.
+silently produces a second copy of the game in Tender's library. The dialog's two exits are download-anyway (the
+server's copy lands in Tender's library, under the server's name) and cancel; neither touches the entry. The two reasons
+are not one reason: a wrong shape is wrong only against what the server sends, so that refusal names the served shape,
+while a `link` is unusable on its own terms and naming a shape beside it would suggest the other shape would have taken
+it. _Avoid_: mismatched candidate, unusable candidate — the whole point is that it is not one.
 
 ### Library
 

@@ -266,14 +266,14 @@ cannot download its games."**, **"_Source_: ES-DE's systems file is broken, so T
 question that raised, leaves RetroDECK's folders not established.
 
 **Which answer is taken.** One switched-on system is **found**, and every later question about the platform's games
-names it by the pair the answer named it with — the emulator list, the launch, the BIOS answer, a save's place and the
-folder a download lands in. **Tender picks no system of its own**: where the two pairs leave several switched-on systems
-(on RetroDECK with emu-atlas 0.35.0 the Amiga CD32, the Atari 8-bit, MSX, the Master System and the TurboGrafx-16 keep
-two each), the platform has **several**, and every later question is asked with the two pairs, which the resolver
-answers for those systems alike or for none ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where
-they answer alike (`unanimous`, since emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS
-answer are the systems' shared ones, and Tender's launch reading takes such an answer too (#2751 D3). Such a platform
-downloads like any other: its games land in Tender's library, and a start of one asks the resolver with every system
+names it by the pair the answer named it with — the emulator list, the launch, the BIOS answer and a save's place.
+**Tender picks no system of its own**: where the two pairs leave several switched-on systems (on RetroDECK with
+emu-atlas 0.35.0 the Amiga CD32, the Atari 8-bit, MSX, the Master System and the TurboGrafx-16 keep two each), the
+platform has **several**, and every later question is asked with the two pairs, which the resolver answers for those
+systems alike or for none ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where they answer alike
+(`unanimous`, since emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS answer are the
+systems' shared ones, and Tender's launch reading takes such an answer too (#2751 D3). Such a platform downloads like
+any other: its games land in Tender's library, and a start of one asks the resolver with every system
 ([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D53); a game installed earlier in RetroDECK's folder
 is asked by the one system its install record holds (#2751 D4). Where they answer differently (`ambiguous`) there is no
 list, and the page says so. Such a game is linked into no frontend folder, since the folder is where the systems differ,
@@ -309,16 +309,16 @@ nothing is downloaded, and the platform's BIOS download and an adoption's replac
 use keeps a state it already has: an uninstalled game's save answer is not established, the search for a copy already on
 disk finds nothing, and the launch is not established.
 
-**Each source is asked for itself.** A download, and every question about where one would land — an uninstalled game's
-save answer, whether the target is taken, the search for a copy already there, an adoption's target — asks
-**RetroDECK**, the one source Tender downloads into, whatever its switch: the switch is the folder's question
-(`adapters/retrodeck_folders.py`). Every other question — the emulator choice, the BIOS answers, the platform page —
-asks the answering source (above), so a platform can be one system in RetroDECK and another in EmuDeck. **An installed
-game keeps the system its install record holds** for its saves, its emulator choice, its BIOS answer, the BIOS download
-started from its page and its launch (`PlatformSystems.rom_system`), and every question names it by that stored name — a
-download records the key of the pair its platform's answer named, and is asked by it from the moment its folder is
-taken; only a new download, and the platform page's BIOS download, follow the source's current answer. A source that
-renames, moves or drops a system is not followed yet.
+**Each source is asked for itself.** A question about a copy of a game in RetroDECK's ROM folder — the search for one,
+an adoption's target — asks **RetroDECK**, whatever its switch: the switch is the folder's question
+(`adapters/retrodeck_folders.py`). Every other question — a download, an uninstalled game's save answer, the emulator
+choice, the BIOS answers, the platform page — asks the answering source (above), so a platform can be one system in
+RetroDECK and another in EmuDeck. **A game installed in RetroDECK's ROM folder keeps the system its install record
+holds** for its saves, its emulator choice, its BIOS answer, the BIOS download started from its page and its launch
+(`PlatformSystems.rom_system`), and every question names it by that stored name; an adoption records the key of the pair
+its platform's answer named. A game installed in Tender's library records no system and is asked about by its platform's
+current answer each time ([Database Design](database-design.md), `RomInstall`). A source that renames, moves or drops a
+system is not followed yet for a game in RetroDECK's folder.
 
 **The platform record is kept.** `kv_config`'s `platform_ids` keeps a record of each platform RomM lists, keyed by the
 platform's folder in RomM (`fs_slug`): its slug, its folder, its RomM id, its `name` (none where the listing gives no
