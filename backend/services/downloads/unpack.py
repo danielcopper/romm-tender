@@ -355,7 +355,7 @@ class DownloadUnpacker:
             rom_dir=extract_dir,
             system=None,
             origin=InstallOrigin.DOWNLOADED,
-            cleanup=(lambda: self._download_file_store.remove_tree(extract_dir)) if created else _keep,
+            cleanup=(lambda: self._download_file_store.remove_tree(extract_dir)) if created else lambda: None,
             folder=landing.tender_folder,
         )
 
@@ -476,10 +476,6 @@ class DownloadUnpacker:
         all_files = self._download_file_store.scan_files_with_sizes(extract_dir)
         result = detect_launch_file(all_files, m3u_supported)
         return result if result is not None else extract_dir
-
-
-def _keep() -> None:
-    pass
 
 
 def _file_names(rom_detail: dict[str, Any]) -> list[str]:
