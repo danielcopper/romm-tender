@@ -169,7 +169,7 @@ def _raises(*_args: object) -> None:
     raise RuntimeError("the resolver failed")
 
 
-_UNANSWERED = "RetroDECK's folders could not be established, so Tender downloads into and removes from none of them."
+_UNANSWERED = "RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them."
 # RetroDECK's four roots, asked together up front in one question: a raise
 # leaves none of its folders established.
 _ROOT_QUESTIONS = ["roots"]

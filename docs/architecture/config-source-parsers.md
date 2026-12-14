@@ -330,8 +330,8 @@ left recorded. A game download lands in Tender's library; RetroDECK's folders ar
 already on the device, which finds none where they are refused, and by the removal of a copy the user chose to download
 over, which RetroDECK's refusal stops. The one exception is a `copy_folder` question while RetroDECK is switched off,
 which says so as it would anyway: the switch is the user's setting, and holds whatever the resolver answered. The
-refusal is its own (`retrodeck_unanswered`) and says **RetroDECK's folders could not be established, so Tender downloads
-into and removes from none of them.**; it never reads as RetroDECK not installed — a detection that raised is not one
+refusal is its own (`retrodeck_unanswered`) and says **RetroDECK's folders could not be established, so Tender uses and
+removes none of the copies in them.**; it never reads as RetroDECK not installed — a detection that raised is not one
 that found nothing, and the reading says which (`DetectedSourcesReading.detection_failed`, read by this adapter, by
 `adapters/atlas_platforms.py` and by the launch check's `check_start_source`; every other reader of the sources still
 takes such a reading as one that detected none) — nor as RetroDECK naming no folder, both of which would be statements

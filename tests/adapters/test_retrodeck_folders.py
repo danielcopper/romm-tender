@@ -501,7 +501,7 @@ class TestEachRootIsJudgedByItsProvenance:
         )
 
 
-_UNANSWERED = "RetroDECK's folders could not be established, so Tender downloads into and removes from none of them."
+_UNANSWERED = "RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them."
 _FOLDER_QUESTIONS = (
     "copy_folder",
     "rom_root",

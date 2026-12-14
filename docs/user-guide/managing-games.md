@@ -433,21 +433,21 @@ of this game there.**).
 
 **Tender uses no folder of RetroDECK's that is only a guess.** Where RetroDECK's settings file does not say where a
 folder is — the file is missing, cannot be read or is damaged, or it leaves that folder out — the folder Tender would
-use is only where RetroDECK usually puts it, not necessarily where RetroDECK keeps it, so Tender downloads nothing into
-it and removes nothing from it. The main panel then shows a notice about the settings file, or says which folders it
-does not name (**RetroDECK: its settings file _file_ does not name its BIOS folder and saves folder, so Tender uses none
-of them.**). Each folder is judged on its own. RetroDECK's games lie in the ROM folder ES-DE uses — the one ES-DE's own
-settings name, or ES-DE's own default where they name none — so they are still found, uninstalled and replaced there,
-even with a damaged RetroDECK settings file. A BIOS folder the file does not name means Tender places and removes no
-BIOS link there, and leaves a BIOS file it downloaded there in older versions where it is, and a saves folder it does
-not name means the [cleanup of versions removed from RomM](#cleaning-up-versions-removed-from-romm) does not start. A
-button refused this way answers with the sentence the notice shows. While RetroDECK has not been set up yet, it names no
-folder at all, and none of these buttons does anything; a download still lands in Tender's library. Games already on
-your device still start, because RetroDECK starts them itself.
+use is only where RetroDECK usually puts it, not necessarily where RetroDECK keeps it, so Tender uses and removes
+nothing in it. The main panel then shows a notice about the settings file, or says which folders it does not name
+(**RetroDECK: its settings file _file_ does not name its BIOS folder and saves folder, so Tender uses none of them.**).
+Each folder is judged on its own. RetroDECK's games lie in the ROM folder ES-DE uses — the one ES-DE's own settings
+name, or ES-DE's own default where they name none — so they are still found, uninstalled and replaced there, even with a
+damaged RetroDECK settings file. A BIOS folder the file does not name means Tender places and removes no BIOS link
+there, and leaves a BIOS file it downloaded there in older versions where it is, and a saves folder it does not name
+means the [cleanup of versions removed from RomM](#cleaning-up-versions-removed-from-romm) does not start. A button
+refused this way answers with the sentence the notice shows. While RetroDECK has not been set up yet, it names no folder
+at all, and none of these buttons does anything; a download still lands in Tender's library. Games already on your
+device still start, because RetroDECK starts them itself.
 
 **Tender uses none of RetroDECK's folders where it could not ask about them** — finding RetroDECK at all, or asking it
 where its own folder, its ROM folder, its BIOS folder and its saves folder are, failed with an error. Every one of those
-buttons then says **RetroDECK's folders could not be established, so Tender downloads into and removes from none of
+buttons then says **RetroDECK's folders could not be established, so Tender uses and removes none of the copies in
 them.**, and no leftover partial download in RetroDECK's folders is removed; a download still lands in Tender's library.
 Where only the question for one system's ROM folder failed, the buttons that need that folder — **Use Existing Files**,
 **Check Against Server** and replacing a copy there — say the same sentence for that system's games, and every other
@@ -874,7 +874,7 @@ without it, **Uninstall** says **Uninstalling needs RetroDECK, which is not inst
 ROM folder, **RetroDECK names no ROM folder, so Tender cannot uninstall this game.** The same holds for such a game
 under **Uninstall all ROM files**, which still removes the games kept in Tender's library, and for replacing a copy
 already on your device. Where finding RetroDECK, or asking it about its folders, failed with an error, they say
-**RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.** Where only the
+**RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them.** Where only the
 question about one system's folder failed, that sentence stops the uninstall of that system's games alone; **Uninstall
 all ROM files** removes every other system's. A file recorded outside its system's folder is never deleted.
 

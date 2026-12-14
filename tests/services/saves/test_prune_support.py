@@ -16,7 +16,7 @@ from tests.services.saves._helpers import (
     make_parts,
 )
 
-_UNANSWERED = "RetroDECK's folders could not be established, so Tender downloads into and removes from none of them."
+_UNANSWERED = "RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them."
 
 
 def _folders(support) -> FakeRetroDeckFolders:

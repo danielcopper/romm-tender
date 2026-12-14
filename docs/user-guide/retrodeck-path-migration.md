@@ -57,7 +57,7 @@ Tender updates its internal tracking to point to the new paths and moves any fil
 **Migrate Files** moves nothing while RetroDECK's settings do not tell where its folders are: while its settings file is
 missing, unreadable or damaged, leaves its home, BIOS folder or saves folder out, or RetroDECK has not been set up yet,
 the button answers with the main panel's notice for that, and where Tender could not ask RetroDECK about its folders it
-says **RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.** Without
+says **RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them.** Without
 RetroDECK it says **Moving needs RetroDECK, which is not installed.** The migration stays pending in every case, so you
 can press again once RetroDECK is back in order.
 

@@ -127,7 +127,7 @@ def unanswered_refusal() -> EveryFolderRefused:
     """The refusal where a question about RetroDECK or one of its folders failed, so nothing established them."""
     return EveryFolderRefused(
         RETRODECK_UNANSWERED,
-        "RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.",
+        "RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them.",
     )
 
 
