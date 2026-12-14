@@ -126,6 +126,13 @@ class TestSafeJoin:
         with pytest.raises(PathTraversalError):
             safe_join(base, "../../etc/passwd")
 
+    @pytest.mark.parametrize("parts", [("ga\x00me.sfc",), ("sn\x00es", "game.sfc")])
+    def test_rejects_a_nul_byte(self, tmp_path, parts):
+        base = str(tmp_path / "roms")
+        os.makedirs(base)
+        with pytest.raises(PathTraversalError):
+            safe_join(base, *parts)
+
     def test_rejects_absolute_second_arg(self, tmp_path):
         # os.path.join resets to an absolute part — must be caught.
         base = str(tmp_path / "bios")

@@ -230,14 +230,21 @@ class TestFindSaveFiles:
         assert answer.unestablished == "not_asked"
         assert answer.content_installed is False
 
-    def test_an_uninstalled_rom_whose_platform_folder_would_leave_the_library_asks_nothing(self, tmp_path):
+    @pytest.mark.parametrize(
+        ("platform_folder", "fs_name"),
+        [("gba", "../../pokemon.gba"), ("gba", "poke\x00mon.gba"), ("..", "pokemon.gba"), ("gb\x00a", "pokemon.gba")],
+    )
+    def test_an_uninstalled_rom_whose_place_would_leave_the_library_asks_nothing(
+        self, tmp_path, platform_folder, fs_name
+    ):
         svc, _ = make_service(tmp_path)
-        _seed_rom(svc, 80, platform_slug="gba", fs_name="../../pokemon.gba")
+        _seed_rom(svc, 80, platform_slug="gba", fs_name=fs_name, platform_folder=platform_folder)
 
         answer = svc._rom_info.save_answer(80)
 
         assert _asked(svc) == []
         assert answer.state == "unestablished"
+        assert answer.unestablished == "not_asked"
 
     def test_a_rom_the_library_does_not_hold_asks_nothing_and_refuses(self, tmp_path):
         # No row, so no name and no extension: there is no question to put, and

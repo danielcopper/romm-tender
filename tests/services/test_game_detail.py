@@ -705,11 +705,12 @@ class TestTheGamesPlaceInTheLibrary:
         assert result["adoption_candidate_present"] is True
 
     @pytest.mark.asyncio
-    async def test_a_traversing_fs_name_is_refused_rather_than_probed(self, game_detail, path_probe):
+    @pytest.mark.parametrize("fs_name", ["../../../etc/passwd", "ga\x00me.sfc"])
+    async def test_a_traversing_fs_name_is_refused_rather_than_probed(self, game_detail, path_probe, fs_name):
         game_detail.candidate_present = True
         probed: list[str] = []
         path_probe.exists = lambda path: bool(probed.append(path))
-        _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="../../../etc/passwd")
+        _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name=fs_name)
 
         result = await game_detail.service.get_cached_game_detail(50000)
 
