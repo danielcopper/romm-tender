@@ -239,7 +239,8 @@ async def test_a_game_in_a_folder_the_settings_no_longer_name_still_starts_while
 
     result = await harness.endpoints.prepare_game_start(7)
 
-    assert result["reason"] != "folder_unreachable"
+    assert (result["success"], result["reason"]) == (False, "cannot_start")
+    assert result["start"]["state"] == "no_entry"
 
 
 async def test_choosing_a_place_while_a_download_is_paused_is_refused_and_keeps_the_folder(harness):
