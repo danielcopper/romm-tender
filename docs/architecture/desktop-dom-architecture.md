@@ -63,9 +63,8 @@ on unmount or input changes, and draws nothing before the ROM identity is known 
 `detail.raId`, and the stranded-panel / per-ROM binding rules in the [invariant register](invariants/panel.md). It
 previews up to four achievements ordered with the most recently earned first (`orderEarnedRecentFirst`,
 `frontend/src/utils/achievements.ts`), broadcasts its loaded counts over `romm_achievements_updated` (with
-`earned: null` when progress is unavailable so `PlayButtonBadges`, `frontend/src/desktop/gameview/PlayButtonBadges.tsx`,
-draws the total or `—` instead of a bare `0` when no cached summary is held), shows the achievement count and status
-line (`achievementProgressUnavailableSentence`, `frontend/src/utils/achievementsWording.ts`) instead of `0 of N` when
+`earned: null` when progress is unavailable), shows the achievement count and status line
+(`achievementProgressUnavailableSentence`, `frontend/src/utils/achievementsWording.ts`) instead of `0 of N` when
 `progress` is absent (`progressFailure` from `useAchievements`), and opens the searchable full list in
 `AchievementsModal` (`frontend/src/desktop/gameview/AchievementsModal.tsx`), portalled via `DialogPortal`
 (`frontend/src/desktop/gameview/dialogs/useDialogHost.tsx`) into the desktop window's body with Steam's cover
@@ -165,9 +164,10 @@ Emulation card into view. For a game with a RetroAchievements ID (except while a
 `GameView` replaces the columns with `MigrationBlockedCard`), ACHIEVEMENTS stands last in the row (after BIOS), reading
 `gameDetailStore`'s `achievementEarned` and `achievementTotal` (`formatAchievementCount`,
 `frontend/src/utils/playSection.ts`) overlaid by `romm_achievements_updated` for the shown `romId` with no duplicate
-backend read of its own; pressing it calls `requestOpenAchievementsModal`
-(`frontend/src/desktop/gameview/achievementsModalRequest.ts`), opening `AchievementsModal` even while the card is still
-loading or empty. None of the other badges takes a press.
+backend read of its own. A cached summary stands over a report of `earned: null`; with none cached, the badge draws the
+reported total, or `—` before the card reports or when there is no total, never a bare `0`. Pressing it calls
+`requestOpenAchievementsModal` (`frontend/src/desktop/gameview/achievementsModalRequest.ts`), opening
+`AchievementsModal` even while the card is still loading or empty. None of the other badges takes a press.
 
 The row takes its type and spacing from Steam's own play bar, as measured on a Linux desktop running Steam client build
 1792618285: Save Sync and BIOS keep their own colours, every other value is Steam's. It also behaves as Steam's does

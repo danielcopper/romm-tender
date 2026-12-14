@@ -411,7 +411,7 @@ describe("useAchievements", () => {
     expect(hook.result.current.progressFailure).toBe("error");
     expect(getRommConnectionState()).toBe("offline");
 
-    // Reconnect 1: progress lands (clearing progressFailure), while an unreachable list keeps the reconnect gate open.
+    // An unreachable list keeps the reconnect gate open for the second reconnect.
     vi.mocked(backend.getAchievements).mockResolvedValueOnce(UNREACHABLE);
     vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(PROGRESS);
     await reconnect();
@@ -420,7 +420,6 @@ describe("useAchievements", () => {
     expect(hook.result.current.progressFailure).toBeNull();
     expect(getRommConnectionState()).toBe("offline");
 
-    // Reconnect 2: progress fails with auth_failed, but cached progress survives so progressFailure stays null.
     vi.mocked(backend.getAchievements).mockResolvedValueOnce(LIST);
     vi.mocked(backend.getAchievementProgress).mockResolvedValueOnce(authFailed);
     await reconnect();

@@ -196,13 +196,14 @@ export const PlayButtonBadges: FC<PlayButtonBadgesProps> = ({ appId, detail, sav
   });
   const saveSyncColor = TONE_COLOR[saveSync.tone];
   const hasCachedCounts = achievementEarned > 0 || achievementTotal > 0;
-  let earned: number | null;
-  if (achievementOverride) {
-    earned = achievementOverride.earned === null && hasCachedCounts ? achievementEarned : achievementOverride.earned;
-  } else {
-    earned = isOffline && !hasCachedCounts ? null : achievementEarned;
+  let earned = hasCachedCounts ? achievementEarned : null;
+  let total = achievementTotal;
+  if (achievementOverride?.earned != null) {
+    earned = achievementOverride.earned;
+    if (achievementOverride.total > 0) total = achievementOverride.total;
+  } else if (achievementOverride && !hasCachedCounts) {
+    total = achievementOverride.total;
   }
-  const total = achievementOverride && achievementOverride.total > 0 ? achievementOverride.total : achievementTotal;
   const countLabel = formatAchievementCount(earned, total);
 
   return (
