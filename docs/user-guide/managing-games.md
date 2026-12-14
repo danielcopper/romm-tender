@@ -465,9 +465,9 @@ game is on is left untouched ([The Switch-version control](#the-switch-version-c
 
 Something Tender holds no record of may already be sitting exactly where a download would write in Tender's library — a
 file or folder you put there yourself, or one left by a download Tender has since forgotten. Tender never writes over
-it. Instead, the Play button reads **Use Existing Files**, and pressing it opens a dialog rather than starting a
-download. Tender cannot use what lies in its library yet, so that dialog offers only **Download Instead**, which asks a
-second time and names what will be removed, and **Cancel**.
+it. The Play button still reads **Download**, but pressing it opens a dialog rather than starting a download. Tender
+cannot use what lies in its library yet, so that dialog offers only **Download Instead**, which asks a second time and
+names what will be removed, and **Cancel**.
 
 A copy of the game in RetroDECK's ROM folder is found by the search below and opens the same dialog with all its
 choices.
@@ -529,8 +529,8 @@ Instead** in both: **Cancel** in the second dialog leaves both copies as they ar
 to replace.
 
 **Coming soon:** **on the desktop client's game page** the download button behaves the same way: it reads **USE EXISTING
-FILES**, and this dialog — and every other one in this section and the next — opens there with the same choices and the
-same words. Pressing **Escape** or clicking outside a dialog is the same as **Cancel**.
+FILES** where a copy was found, and this dialog — and every other one in this section and the next — opens there with
+the same choices and the same words. Pressing **Escape** or clicking outside a dialog is the same as **Cancel**.
 
 ### When the same game is on your device under a different name
 
@@ -545,9 +545,9 @@ for, and compares names with the version tags removed. `Example Quest - Second J
 `Example Quest - Second Journey (U).zip` both reduce to the same game.
 
 **You find out before you press anything.** If your copy is there, the button reads **Use Existing Files** rather than
-Download — the same label it shows for a file sitting at the game's own location. You should never have to start the
-download you were trying to avoid just to be told it was unnecessary. The search runs again when you press, because the
-folder can change while the page is open, and the answer you act on should be the current one.
+Download. You should never have to start the download you were trying to avoid just to be told it was unnecessary. The
+search runs again when you press, because the folder can change while the page is open, and the answer you act on should
+be the current one.
 
 Usually it finds nothing, and the download starts as always. When it finds exactly one file, you get the same comparison
 dialog as above. When it finds several, you get a short list first — strongest match at the top, each row saying what it

@@ -240,7 +240,6 @@ async def test_the_page_reports_a_candidate_without_the_user_pressing_download(h
 
     assert detail["installed"] is False
     assert detail["adoption_candidate_present"] is True
-    assert detail["target_path_occupied"] is False
 
 
 async def test_a_retrodeck_that_is_not_set_up_is_not_searched_and_its_systems_stay_known(harness):

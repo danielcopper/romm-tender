@@ -86,5 +86,5 @@ async def test_the_shortcut_follows_the_same_dump_and_the_installed_file_stays(h
     page = await harness.endpoints.get_cached_game_detail(_APP_ID)
     assert page["rom_id"] == _SAME_DUMP_ID
     assert page["installed"] is False
-    assert page["target_path_occupied"] is False
+    assert page["adoption_candidate_present"] is False
     assert Path(path).read_bytes() == b"the dump"

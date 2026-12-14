@@ -541,26 +541,22 @@ class TestFileMissingAt:
         assert result["file_missing_at"] is None
 
 
-class TestTargetPathOccupied:
+class TestTheGamesPlaceInTheLibrary:
     """The single ``stat`` this network-free page runs on an uninstalled ROM (#260).
 
-    It exists so the page stops offering an undifferentiated Download for content
-    already in place. Everything it cannot know goes quiet — it never claims.
+    Something at the game's place in the library is what a press meets first, so
+    the page then reports no copy in RetroDECK's folder (#2223 D57). Everything
+    the ``stat`` cannot know goes quiet — the copy answer stands.
     """
 
     @pytest.mark.asyncio
-    async def test_false_when_nothing_is_at_the_target_path(self, game_detail):
+    async def test_a_copy_is_reported_while_nothing_is_at_the_games_place(self, game_detail):
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
+        game_detail.candidate_present = True
         result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is False
+        assert result["adoption_candidate_present"] is True
 
     @pytest.mark.asyncio
-    async def test_true_when_the_target_path_exists(self, game_detail, path_probe):
-        _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
-        path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
-        result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is True
-
     @pytest.mark.asyncio
     async def test_a_candidate_in_the_folder_is_reported(self, game_detail):
         # The page says so without the user pressing Download to find out (#260).
@@ -581,16 +577,14 @@ class TestTargetPathOccupied:
         assert result["adoption_candidate_present"] is False
 
     @pytest.mark.asyncio
-    async def test_an_occupied_target_wins_and_skips_the_folder_read(self, game_detail, path_probe):
-        # Two different states, and the occupied one is the exact path this ROM
-        # would claim — there is nothing left to search for.
+    async def test_a_taken_place_reports_no_copy_and_skips_the_folder_read(self, game_detail, path_probe):
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
         path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
         game_detail.candidate_present = True
 
         result = await game_detail.service.get_cached_game_detail(50000)
 
-        assert result["target_path_occupied"] is True
+        assert "target_path_occupied" not in result
         assert result["adoption_candidate_present"] is False
         assert game_detail.candidate_probe_calls == []
 
@@ -612,12 +606,13 @@ class TestTargetPathOccupied:
         # outright rather than run and ignored.
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
         _install_rom(game_detail, tmp_path, rom_id=10, system="snes", file_name="game.sfc")
-        path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
+        probed: list[str] = []
+        path_probe.exists = lambda path: bool(probed.append(path))
 
         result = await game_detail.service.get_cached_game_detail(50000)
 
         assert result["installed"] is True
-        assert result["target_path_occupied"] is False
+        assert not any(path.startswith(_LIBRARY) for path in probed)
 
     @pytest.mark.asyncio
     async def test_exactly_one_probe_per_read(self, game_detail, path_probe):
@@ -632,21 +627,24 @@ class TestTargetPathOccupied:
     @pytest.mark.asyncio
     async def test_a_copy_in_retrodecks_folder_is_not_where_a_download_lands(self, game_detail, path_probe):
         """A download lands in the library (#2223 D8); RetroDECK's copy is the candidate search's."""
+        game_detail.candidate_present = True
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
         path_probe.paths.add(f"{_ROMS_BASE}/snes/game_10.sfc")
         result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is False
+        assert result["adoption_candidate_present"] is True
 
     @pytest.mark.asyncio
     async def test_a_game_held_as_a_folder_is_looked_for_under_romms_name_for_it(self, game_detail, path_probe):
+        game_detail.candidate_present = True
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="psx", fs_name="Game v1.1")
         path_probe.paths.add(f"{_LIBRARY}/psx/Game v1.1")
         result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is True
+        assert result["adoption_candidate_present"] is False
 
     @pytest.mark.asyncio
     async def test_the_platforms_folder_in_romm_names_the_folder_looked_in(self, game_detail, path_probe):
         """Two platforms sharing a slug lie in a folder each, named by RomM's folder (#2223 D8)."""
+        game_detail.candidate_present = True
         from domain.rom import Rom
 
         with game_detail.uow:
@@ -662,29 +660,32 @@ class TestTargetPathOccupied:
                 )
             )
         path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
-        assert (await game_detail.service.get_cached_game_detail(50000))["target_path_occupied"] is False
+        assert (await game_detail.service.get_cached_game_detail(50000))["adoption_candidate_present"] is True
         path_probe.paths.add(f"{_LIBRARY}/snes-hacks/game_10.sfc")
-        assert (await game_detail.service.get_cached_game_detail(50000))["target_path_occupied"] is True
+        assert (await game_detail.service.get_cached_game_detail(50000))["adoption_candidate_present"] is False
 
     @pytest.mark.asyncio
-    async def test_false_where_romm_names_no_folder_for_the_platform(self, game_detail, path_probe):
+    async def test_nothing_is_taken_where_romm_names_no_folder_for_the_platform(self, game_detail, path_probe):
+        game_detail.candidate_present = True
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="", fs_name="game_10.sfc")
         path_probe.exists = lambda _path: True
         result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is False
+        assert result["adoption_candidate_present"] is True
 
     @pytest.mark.asyncio
     async def test_the_page_looks_in_the_folder_the_settings_name_now(self, game_detail, path_probe):
+        game_detail.candidate_present = True
         game_detail.service._tender_folder.place_path = "/run/media/deck/SD"
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
         path_probe.paths.add("/run/media/deck/SD/Tender/roms/snes/game_10.sfc")
         result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is True
+        assert result["adoption_candidate_present"] is False
 
     @pytest.mark.asyncio
-    async def test_false_when_the_rom_has_no_fs_name(self, game_detail, path_probe):
-        # A pre-migration row: nothing to compute a path from, so the field goes
-        # quiet rather than probing the bare platform directory.
+    async def test_nothing_is_taken_when_the_rom_has_no_fs_name(self, game_detail, path_probe):
+        # A pre-migration row: nothing to compute a path from, so the bare
+        # platform directory is not probed.
+        game_detail.candidate_present = True
         from domain.rom import Rom
 
         path_probe.exists = lambda _path: True
@@ -701,17 +702,18 @@ class TestTargetPathOccupied:
                 )
             )
         result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is False
+        assert result["adoption_candidate_present"] is True
 
     @pytest.mark.asyncio
     async def test_a_traversing_fs_name_is_refused_rather_than_probed(self, game_detail, path_probe):
+        game_detail.candidate_present = True
         probed: list[str] = []
         path_probe.exists = lambda path: bool(probed.append(path))
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="../../../etc/passwd")
 
         result = await game_detail.service.get_cached_game_detail(50000)
 
-        assert result["target_path_occupied"] is False
+        assert result["adoption_candidate_present"] is True
         assert probed == []
 
 

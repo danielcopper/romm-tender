@@ -244,18 +244,11 @@ export interface CachedGameDetail extends BiosAnswer {
   // Whether RomM held a file for the ROM at the last sync. False for one whose
   // file left RomM's disk and for a physical game; absent reads as having one.
   has_file_on_disk?: boolean;
-  // Whether something already sits where a download would write (#260). Only
-  // ever true for a ROM with no install record — one `stat`, no network — so the
-  // page can offer "already here" instead of an undifferentiated Download. False
-  // is "nothing found or nothing knowable"; the full comparison runs at click
-  // time (ADR-0028).
-  target_path_occupied?: boolean;
   /**
    * Whether the platform folder holds an entry that could be this game under
    * another name (#260). Read at page open so the button can say so without the
-   * user pressing Download to find out. Distinct from `target_path_occupied`:
-   * that one is content at this ROM's own location, which wins when both are
-   * true.
+   * user pressing Download to find out. False while something already lies
+   * where the download would write in the library.
    *
    * The page and the click-time search answer from different knowledge — a
    * `roms` row against the server payload — and are not held to agreeing; they

@@ -259,9 +259,8 @@ class GameDetailService:
         rom_file = self._resolve_rom_file(install, rom)
         file_missing_at = self._missing_install_path(install)
         target_occupied = False if installed else self._target_path_occupied(rom)
-        # An occupied target and a candidate elsewhere are different states, and
-        # the occupied one wins: it is the exact path this ROM would claim, so
-        # there is nothing to search for. An installed ROM does neither.
+        # A press meets the game's place in the library before the copy search,
+        # so a taken place reports no copy. An installed ROM does neither.
         candidate_present = (
             False
             if installed or target_occupied
@@ -333,7 +332,6 @@ class GameDetailService:
             # Whether RomM held a file for the ROM at the last sync; the play
             # button says "No file on RomM" for one that is not installed.
             "has_file_on_disk": rom.has_file_on_disk,
-            "target_path_occupied": target_occupied,
             "adoption_candidate_present": candidate_present,
             "file_missing_at": file_missing_at,
         }
@@ -356,10 +354,8 @@ class GameDetailService:
         """Whether something already sits where a download of *rom* would write.
 
         The one ``stat`` this network-free page runs, and only for a ROM with no
-        install record — an existing row already answers the question. It exists
-        so the page can say a file is already in place instead of offering an
-        undifferentiated Download; the full comparison happens at click time
-        (ADR-0028).
+        install record — an existing row already answers the question. The full
+        comparison happens at click time (ADR-0028).
 
         The path is ``roms.fs_name`` in the platform's folder in the library:
         a game RomM holds as one file lies there under that name, and one it

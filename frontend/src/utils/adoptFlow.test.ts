@@ -103,7 +103,6 @@ function makeFlow(overrides: Partial<DownloadWithAdoption> = {}) {
   };
   const hooks: AdoptionFlowHooks = {
     setBusy: (busy) => log.push(`busy:${busy}`),
-    setTargetOccupied: (occupied) => log.push(`occupied:${occupied}`),
     setCandidatePresent: (present) => log.push(`candidate:${present}`),
     onAdopted: () => log.push("adopted"),
   };
@@ -203,7 +202,7 @@ describe("runDownloadWithAdoption — a plain download", () => {
 });
 
 describe("runDownloadWithAdoption — content at the game's own location", () => {
-  it("records the occupancy and clears busy before the dialog opens", async () => {
+  it("clears busy before the dialog opens", async () => {
     vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
     const { flow, dialogs } = makeFlow();
     dialogs.showExisting.mockImplementation(async () => {
@@ -213,7 +212,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
 
     await expect(runDownloadWithAdoption(flow)).resolves.toBe("cancelled");
 
-    expect(log).toEqual(["busy:true", "occupied:true", "busy:false", "dialog"]);
+    expect(log).toEqual(["busy:true", "busy:false", "dialog"]);
     // No candidate path for content at the game's own location — not even an
     // explicit `undefined`.
     expect(dialogs.showExisting.mock.calls).toEqual([[ROM_ID, OCCUPIED]]);
@@ -256,7 +255,6 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
       "candidate:true",
       "busy:false",
       "busy:true",
-      "occupied:false",
       "candidate:false",
       "adopted",
       `event:${JSON.stringify({ type: "rom_adopted", rom_id: ROM_ID })}`,
@@ -332,7 +330,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
 
     expect(backend.logError).not.toHaveBeenCalled();
     expect(toastBodies()).toEqual([]);
-    expect(log.slice(0, 3)).toEqual(["busy:true", "occupied:true", "busy:false"]);
+    expect(log.slice(0, 2)).toEqual(["busy:true", "busy:false"]);
     expect(log[log.length - 1]).toBe("busy:false");
   });
 
@@ -344,18 +342,18 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
       throw new Error("hook broke");
     };
   };
-  const breakClearingOccupied = (hooks: AdoptionFlowHooks) => {
-    const set = hooks.setTargetOccupied;
-    hooks.setTargetOccupied = (occupied) => {
-      if (!occupied) throw new Error("hook broke");
-      set(occupied);
+  const breakClearingCandidate = (hooks: AdoptionFlowHooks) => {
+    const set = hooks.setCandidatePresent;
+    hooks.setCandidatePresent = (present) => {
+      if (!present) throw new Error("hook broke");
+      set(present);
     };
   };
 
   it.each([
     ["onAdopted, adopted at once", adoptedAtOnce, breakOnAdopted],
     ["onAdopted, adopted after the taken-names question", adoptedAfterCollisions, breakOnAdopted],
-    ["setTargetOccupied, adopted at once", adoptedAtOnce, breakClearingOccupied],
+    ["setCandidatePresent, adopted at once", adoptedAtOnce, breakClearingCandidate],
   ])(
     "hands a hook that throws after a successful adoption (%s) to the caller as an adoption that was recorded",
     async (_case, arrange, breakHook) => {
@@ -391,9 +389,9 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   );
 
   it("hands busy back when a hook throws while a request held it", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     const { flow } = makeFlow();
-    flow.hooks.setTargetOccupied = () => {
+    flow.hooks.setCandidatePresent = () => {
       throw new Error("hook broke");
     };
 
@@ -404,9 +402,9 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   });
 
   it("keeps the flow's own error when handing busy back throws too, and logs the hand-back", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     const { flow } = makeFlow();
-    flow.hooks.setTargetOccupied = () => {
+    flow.hooks.setCandidatePresent = () => {
       throw new Error("hook broke");
     };
     const setBusy = flow.hooks.setBusy;
