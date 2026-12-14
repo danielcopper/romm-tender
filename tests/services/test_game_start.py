@@ -13,7 +13,6 @@ from typing import TYPE_CHECKING, Any
 import pytest
 from _factories import (
     _make_conflict_rules,
-    _make_install_bounds,
     _make_prune_conflicts,
     _record_operations_at_lease,
     _refused_by_conflict_rule,
@@ -25,6 +24,7 @@ from fakes.fake_platform_systems import FakePlatformSystems
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_save_file_store import FakeSaveFileStore
 from fakes.fake_save_location_reader import FakeSaveLocationReader
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 
@@ -35,7 +35,6 @@ from domain.launchability import NOT_ESTABLISHED, STARTS, Launchability
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.start_command import ENVIRONMENT_UNREAD, SOURCE_STARTS_NO_GAMES, StartCommand, StartRefused
-from domain.tender_folder import TenderPlace
 from lib.errors import Refused
 from services.game_start import START_FOLDER, GameStartService, GameStartServiceConfig
 from services.saves.rom_info import RomInfoService, RomInfoServiceConfig
@@ -46,7 +45,6 @@ if TYPE_CHECKING:
     from domain.emulator_sources import SourcesReading
     from domain.platform_system import SystemArgument
     from domain.start_command import StartAnswer
-    from domain.tender_folder import TenderPlace as Place
     from lib.prune_conflicts import PruneConflicts
 
 _APP_ID = 2981234567
@@ -77,11 +75,6 @@ class _Handover:
         if self.error is not None:
             raise self.error
         self.handed.append((app_id, folder, tuple(argv), create_folder))
-
-
-class _TenderFolder:
-    def place(self) -> Place:
-        return TenderPlace(place="/home/deck", mount_point=None, default=True)
 
 
 def _seed(
@@ -148,11 +141,11 @@ def _service(
             installed_system=(
                 platform_systems if platform_systems is not None else FakePlatformSystems()
             ).installed_system,
-            install_bounds=_make_install_bounds(FakeRetroDeckFolders(), unreachable=unreachable),
+            folder_reach_refusal=lambda folder: (unreachable or {}).get(folder),
             core_info=core_info if core_info is not None else FakeCoreInfoProvider(),
             start_commands=commands if commands is not None else _Commands(),
             handover=None if no_handover else (handover if handover is not None else _Handover()),
-            tender_folder=_TenderFolder(),
+            tender_folder=FakeTenderFolderPlace(),
             start_folder=f"/data/{START_FOLDER}",
             loop=running_loop(),
             conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),

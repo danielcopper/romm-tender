@@ -398,9 +398,11 @@ in use, or hold it, is refused — all before any question.
 A place is refused where `Tender/` would lie inside an emulator source's ROM folder or inside the folder a source keeps
 a system's games in — also where that folder is a link to another drive — or would hold a ROM folder. So is a place
 Tender cannot write to, and a place you choose while Tender cannot read the emulator sources or a source cannot name its
-folders; the internal storage is never checked. Choosing a place switches where Tender keeps its files from then on;
-what lies in the old folder stays there. [Where your data lives](where-your-data-lives.md#tenders-folder) has the rest,
-including what Main says when the folder cannot be reached.
+folders; the internal storage is never checked. While a download is queued, running or paused, every choice of place is
+refused until it finishes or you cancel it, so a paused download always resumes into the folder it started in. Choosing
+a place switches where Tender keeps its files from then on; what lies in the old folder stays there.
+[Where your data lives](where-your-data-lives.md#tenders-folder) has the rest, including what Main says when the folder
+cannot be reached.
 
 ## Tender's place in the Quick Access Menu
 

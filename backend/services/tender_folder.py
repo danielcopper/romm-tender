@@ -26,6 +26,7 @@ from domain.tender_folder import (
     FOLDER_NOT_CURRENT,
     FOLDER_NOT_WRITABLE,
     PLACE_SETTING,
+    TenderPlace,
     already_current,
     current_folder_refusal,
     drive_below,
@@ -50,7 +51,6 @@ from lib.errors import Refused
 if TYPE_CHECKING:
     import asyncio
 
-    from domain.tender_folder import TenderPlace
     from services.protocols import (
         ConflictRules,
         DebugLogger,
@@ -60,6 +60,7 @@ if TYPE_CHECKING:
         TenderFolderStore,
         UnitOfWorkFactory,
         UuidGen,
+        WorkInFlightFn,
     )
 
 # Where the folder's id is recorded.
@@ -75,8 +76,8 @@ class TenderFolderServiceConfig:
     Carries the folder seam, the emulator sources a place is judged against,
     every store that records something under the folder, the live settings
     dict and its persister, the unit of work the folder's id is kept through
-    and the id source, the conflict rules a choice holds, the event loop the
-    I/O is run off, and the debug logger.
+    and the id source, the conflict rules a choice holds, whether a download
+    is unfinished, the event loop the I/O is run off, and the debug logger.
     """
 
     store: TenderFolderStore
@@ -87,6 +88,7 @@ class TenderFolderServiceConfig:
     uow_factory: UnitOfWorkFactory
     uuid_gen: UuidGen
     conflict_rules: ConflictRules
+    downloads_unfinished: WorkInFlightFn
     loop: asyncio.AbstractEventLoop
     log_debug: DebugLogger
 
@@ -103,6 +105,7 @@ class TenderFolderService:
         self._uow_factory = config.uow_factory
         self._uuid_gen = config.uuid_gen
         self._conflict_rules = config.conflict_rules
+        self._downloads_unfinished = config.downloads_unfinished
         self._loop = config.loop
         self._log_debug = config.log_debug
 
@@ -143,22 +146,30 @@ class TenderFolderService:
         refuses as :meth:`check_tender_place` does, and ``place_not_writable``
         where they cannot be created or written. Switches the setting and
         nothing else; an old folder that holds nothing but its id file is
-        removed. Holds off a removed-game cleanup, which seals into the folder.
+        removed. Refuses ``download_in_progress`` while a download is
+        unfinished, so a paused one resumes into the folder it started in.
+        Holds off a removed-game cleanup, which seals into the folder.
         """
         text = None if path is None else _typed(path)
         async with self._conflict_rules.hold("choose_tender_place", prune=True):
+            self._refuse_while_downloading()
             return await self._loop.run_in_executor(None, self._choose_io, text)
 
     async def use_recorded_tender_folder(self, folder: object) -> dict[str, Any]:
         """Go back to *folder*, which something is recorded under, as the folder's place; copy nothing.
 
         Refuses ``invalid_value`` for the current folder and for one nothing is
-        recorded under any more. Holds off a removed-game cleanup, as a choice
-        does.
+        recorded under any more, and ``download_in_progress`` as a choice does.
+        Holds off a removed-game cleanup, as a choice does.
         """
         text = _typed(folder)
         async with self._conflict_rules.hold("use_recorded_tender_folder", prune=True):
+            self._refuse_while_downloading()
             return await self._loop.run_in_executor(None, self._use_recorded_io, text)
+
+    def _refuse_while_downloading(self) -> None:
+        if self._downloads_unfinished():
+            raise Refused("download_in_progress", _DOWNLOAD_UNFINISHED_MESSAGE)
 
     async def forget_tender_folder_records(self, folder: object) -> dict[str, Any]:
         """Have every store forget what it recorded under *folder*, and answer the state as it now stands.
@@ -213,6 +224,19 @@ class TenderFolderService:
             return None
         state = self._store.condition(place)
         return None if state is None else _unreachable(place.folder, state)
+
+    def reach_refusal(self, folder: str) -> Refused | None:
+        """Why *folder* cannot be reached now, or ``None``. Looks at the folder.
+
+        The folder the settings name is judged as its place is, its drive
+        included; any other folder only by whether it is there and can be
+        written.
+        """
+        place = self._store.place()
+        if self._store.resolved(folder) != self._store.resolved(place.folder):
+            place = TenderPlace(place=os.path.dirname(folder), mount_point=None, default=False)
+        state = self._store.condition(place)
+        return None if state is None else _unreachable(folder, state)
 
     def records_refusal(self, folder: str) -> Refused | None:
         """Why a change to what is recorded under *folder* waits, or ``None``.
@@ -419,6 +443,11 @@ def _typed(value: object) -> str:
     if not isinstance(value, str):
         raise Refused("invalid_value", f"A folder is a path, not {value!r}.")
     return value
+
+
+_DOWNLOAD_UNFINISHED_MESSAGE = (
+    "A download is queued, running or paused. Let it finish or cancel it, then choose the place again."
+)
 
 
 def _nothing_recorded(folder: str) -> str:

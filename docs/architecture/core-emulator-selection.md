@@ -563,13 +563,12 @@ Steam starts `tender-rom-launcher <appId>`, which ignores every word after the a
 removes it and runs the command in its folder; with no file, or one older than 30 seconds, it starts nothing and says so
 on its error output (D11 — what it says to the player is #2230's). A refusal of `prepare_game_start` stops the start:
 `not_found` for a game with no shortcut, `not_installed`, `folder_unreachable` for a game installed in a Tender folder
-that cannot be reached or is not the one the settings name
-([#2737](https://github.com/danielcopper/romm-tender/issues/2737); the install's bound, `InstallBounds.refusal`),
-`cannot_start` with the game's `start` where its entry cannot start it or the resolver gives no complete command, and
-`start_unavailable` where the command cannot be handed over. A game installed in the library records no system; its
-start asks the system the resolver names for its platform at that moment
-([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D39), and where none is named its entry cannot start
-it.
+that cannot be reached (a reachable one the settings no longer name starts,
+[#2223](https://github.com/danielcopper/romm-tender/issues/2223) D54), `cannot_start` with the game's `start` where its
+entry cannot start it or the resolver gives no complete command, and `start_unavailable` where the command cannot be
+handed over. A game installed in the library records no system; its start asks the system the resolver names for its
+platform at that moment ([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D39), and where none is named
+its entry cannot start it.
 
 ## Application: a start asks, a shortcut carries nothing
 

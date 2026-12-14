@@ -8,8 +8,8 @@ removed-game cleanup holding its run claim (``prune_active``), and — for
 ``start_prune`` alone — another local-data operation still running or holding a
 lease (``operation_active``). Where more than one applies, they are asked in the
 order exclusive start, update, folder, migration, sync, prune active. The
-firmware endpoints that write into Tender's firmware store or link into it name
-the folder rule; ``FOLDER`` lists them.
+firmware endpoints that write into Tender's firmware store or link into it, and
+a download's start and resume, name the folder rule; ``FOLDER`` lists them.
 
 Every test here but the eleven at the bottom drives ``harness.endpoints.<endpoint>``
 with frontend-shaped arguments and reads the answer, so it holds wherever the
@@ -300,6 +300,8 @@ FOLDER = (
     "download_platform_firmware_file",
     "download_required_firmware",
     "replace_bios_file",
+    "resume_download",
+    "start_download",
     "update_bios_links",
 )
 

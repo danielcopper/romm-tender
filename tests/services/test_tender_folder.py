@@ -49,6 +49,7 @@ class _Rig:
         sources: tuple[SourceRomFolders, ...] | None = (),
         cleanup: bool = False,
         folder_unreachable: Refused | None = None,
+        downloading: bool = False,
     ) -> None:
         self.home = tmp_path / "home"
         self.home.mkdir()
@@ -81,6 +82,7 @@ class _Rig:
                 uow_factory=self.uow_factory,
                 uuid_gen=FakeUuidGen(["the-folder-id"]),
                 conflict_rules=_make_conflict_rules(prune_conflicts=conflicts, folder_unreachable=folder_unreachable),
+                downloads_unfinished=lambda: downloading,
                 loop=running_loop(),
                 log_debug=lambda msg: None,
             )
@@ -346,6 +348,44 @@ class TestAChangeToARecord:
             f"but the settings name {rig.home / 'Tender'} as Tender's folder."
         )
         assert refusal.details == {"folder": str(sd / "Tender"), "state": "folder_not_current"}
+
+
+class TestReachingAFolder:
+    def test_the_folder_in_use_is_reached_while_it_is_there(self, tmp_path):
+        rig = _Rig(tmp_path)
+        (rig.home / "Tender").mkdir()
+
+        assert rig.service.reach_refusal(str(rig.home / "Tender")) is None
+
+    @pytest.mark.parametrize("state", ["drive_not_mounted", "folder_missing"])
+    def test_the_folder_in_use_is_not_reached_while_it_cannot_be(self, tmp_path, state):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD", connected=state != "drive_not_mounted")
+        rig.on_drive(sd)
+
+        refusal = rig.service.reach_refusal(str(sd / "Tender"))
+
+        assert refusal is not None
+        assert refusal.reason == "folder_unreachable"
+        assert refusal.details == {"folder": str(sd / "Tender"), "state": state}
+
+    def test_another_folder_that_is_there_is_reached(self, tmp_path):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD")
+        (sd / "Tender").mkdir()
+        (rig.home / "Tender").mkdir()
+
+        assert rig.service.reach_refusal(str(sd / "Tender")) is None
+
+    def test_another_folder_that_is_gone_is_not_reached(self, tmp_path):
+        rig = _Rig(tmp_path)
+        gone = rig.drive("SD", connected=False)
+        (rig.home / "Tender").mkdir()
+
+        refusal = rig.service.reach_refusal(str(gone / "Tender"))
+
+        assert refusal is not None
+        assert refusal.details == {"folder": str(gone / "Tender"), "state": "folder_missing"}
 
 
 class TestARecordUnderAnotherFolder:
@@ -729,6 +769,45 @@ class TestChoosingAPlace:
 
         assert state["unreachable"] is None
         assert state["elsewhere"] == [str(sd / "Tender")]
+
+
+class TestChoosingAPlaceWhileADownloadIsUnfinished:
+    async def test_choosing_a_place_is_refused_and_nothing_switches(self, tmp_path):
+        rig = _Rig(tmp_path, downloading=True)
+        sd = rig.drive("SD")
+
+        with pytest.raises(Refused) as refused:
+            await rig.service.choose_tender_place(str(sd))
+
+        assert refused.value.reason == "download_in_progress"
+        assert refused.value.message == (
+            "A download is queued, running or paused. Let it finish or cancel it, then choose the place again."
+        )
+        assert "tender_folder" not in rig.settings
+        assert not (sd / "Tender").exists()
+
+    async def test_going_back_to_the_default_place_is_refused(self, tmp_path):
+        rig = _Rig(tmp_path, downloading=True)
+        sd = rig.drive("SD")
+        rig.on_drive(sd)
+
+        with pytest.raises(Refused) as refused:
+            await rig.service.choose_tender_place(None)
+
+        assert refused.value.reason == "download_in_progress"
+        assert rig.settings["tender_folder"]["place"] == str(sd)
+
+    async def test_using_a_recorded_folder_is_refused(self, tmp_path):
+        sd_folder = tmp_path / "media" / "SD" / "Tender"
+        rig = _Rig(tmp_path, _Records(str(sd_folder)), downloading=True)
+        sd = rig.drive("SD")
+        (sd / "Tender").mkdir()
+
+        with pytest.raises(Refused) as refused:
+            await rig.service.use_recorded_tender_folder(str(sd_folder))
+
+        assert refused.value.reason == "download_in_progress"
+        assert "tender_folder" not in rig.settings
 
 
 class TestWhatIsRecordedElsewhere:

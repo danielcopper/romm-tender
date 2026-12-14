@@ -99,6 +99,9 @@ class DownloadQueue:
         for rid in terminal_ids[:excess]:
             del self._entries[rid]
 
+    def has_unfinished(self) -> bool:
+        return any(item.get("status") not in _TERMINAL_DOWNLOAD_STATUSES for item in self._entries.values())
+
     def _terminal_rom_ids(self) -> list[int]:
         return [rid for rid, item in self._entries.items() if item.get("status") in _TERMINAL_DOWNLOAD_STATUSES]
 

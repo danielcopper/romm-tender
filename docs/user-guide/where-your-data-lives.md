@@ -39,9 +39,10 @@ whose `Tender/` would lie inside the folder in use, or hold it, is refused. Tend
 inside the place you choose. A place is refused where `Tender/` would lie inside an emulator source's ROM folder, or
 inside the folder a source keeps a system's games in — even where that folder is a link to another drive — or would hold
 a ROM folder; and while Tender cannot read the emulator sources, or a source cannot name its folders, a place you choose
-is refused for that reason. The internal storage is never checked. Choosing a place switches where Tender keeps its
-files from then on; it does not move what is already in the old folder, and leaves that folder where it is unless it
-holds nothing but Tender's own `.tender-folder` file.
+is refused for that reason. The internal storage is never checked. While a download is queued, running or paused, a
+place is refused until it finishes or you cancel it. Choosing a place switches where Tender keeps its files from then
+on; it does not move what is already in the old folder, and leaves that folder where it is unless it holds nothing but
+Tender's own `.tender-folder` file.
 
 Tender creates the folder when it starts, when it is missing and its drive is there, and whenever you choose a place. It
 writes a `.tender-folder` file into `Tender/` whenever it creates it. It never removes a bundle, and uninstalling Tender
@@ -50,17 +51,17 @@ leaves the folder where it is.
 ### When the folder cannot be reached
 
 Once Tender has recorded something it keeps there, the folder must be reachable: its drive connected, the folder present
-and writable. While it is not, Main says so — naming the folder and the reason — and removes nothing: uninstalling a
-game kept there, forgetting its download, switching its version and the removed-game cleanup of it wait and say why,
-while games in RetroDECK's folder are uninstalled, switched and cleaned up as before. Its two ways out are **Choose
-another place**, which opens the setting, and **Forget what is recorded there**, which, after asking, forgets what
-Tender recorded under that folder and deletes no file. With nothing recorded there, no notice is shown: a missing folder
-is simply created again the next time Tender writes into it, and a write to a drive that is gone is refused with the
-reason.
+and writable. While it is not, Main says so — naming the folder and the reason — and removes nothing: starting a game
+kept there, uninstalling it, forgetting its download, switching its version and the removed-game cleanup of it wait and
+say why, and so does a new download, while games in RetroDECK's folder are uninstalled, switched and cleaned up as
+before. Its two ways out are **Choose another place**, which opens the setting, and **Forget what is recorded there**,
+which, after asking, forgets what Tender recorded under that folder and deletes no file. With nothing recorded there, no
+notice is shown: a missing folder is simply created again the next time Tender writes into it, and a write to a drive
+that is gone is refused with the reason.
 
 If your settings are reset while Tender's files are recorded in another folder than the one they name, Main says that
 too, removes nothing, and offers **Use that folder** — which points the setting back at it — or **Forget what is
-recorded there**.
+recorded there**. Games kept in that folder still start while it can be reached.
 
 ### Older recovery folders
 

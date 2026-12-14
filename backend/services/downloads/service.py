@@ -150,7 +150,7 @@ class DownloadService:
         Checked against the ``start_download`` endpoint's conflict rules first.
         A started download's task holds an operation until it ends.
         """
-        async with self._rules.hold("start_download", update=True, migration=True, prune=True):
+        async with self._rules.hold("start_download", update=True, folder=True, migration=True, prune=True):
             rom_id = int(rom_id)
             if rom_id in self._state.in_progress:
                 raise Refused("already_downloading", "Already downloading")
@@ -544,7 +544,7 @@ class DownloadService:
         Checked against the ``resume_download`` endpoint's conflict rules first.
         A resumed download's task holds an operation until it ends.
         """
-        async with self._rules.hold("resume_download", update=True, migration=True, prune=True):
+        async with self._rules.hold("resume_download", update=True, folder=True, migration=True, prune=True):
             rom_id = int(rom_id)
             entry = self._queue.entries.get(rom_id)
             if entry is None or entry.get("status") != "paused":
@@ -601,6 +601,10 @@ class DownloadService:
         live control set.
         """
         return set(self._state.in_progress)
+
+    def has_unfinished_download(self) -> bool:
+        """Whether a download is queued, running or paused, or its start is under way."""
+        return bool(self._state.in_progress) or self._queue.has_unfinished()
 
     def get_installed_rom(self, rom_id: int) -> InstalledRomEntry | None:
         """Return the install record for *rom_id* as a frontend-shaped dict, or ``None``.

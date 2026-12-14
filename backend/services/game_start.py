@@ -33,11 +33,11 @@ if TYPE_CHECKING:
         CoreInfoProvider,
         DebugLogger,
         DiscResolver,
-        InstallBoundReader,
         InstalledSystemFn,
         StartCommandReader,
         StartHandover,
         TenderFolderPlace,
+        TenderFolderReachRefusalFn,
         UnitOfWorkFactory,
     )
 
@@ -52,15 +52,14 @@ class GameStartServiceConfig:
 
     ``handover`` is ``None`` where this session has no runtime directory to
     hand a start over in (#2708 D4). ``start_folder`` is the folder a command
-    that names none starts in (#2221 D6). ``install_bounds`` refuses a start of
-    a game whose Tender folder cannot be reached.
+    that names none starts in (#2221 D6).
     """
 
     uow_factory: UnitOfWorkFactory
     active_core: ActiveCoreReader
     disc_resolver: DiscResolver
     installed_system: InstalledSystemFn
-    install_bounds: InstallBoundReader
+    folder_reach_refusal: TenderFolderReachRefusalFn
     core_info: CoreInfoProvider
     start_commands: StartCommandReader
     handover: StartHandover | None
@@ -79,7 +78,7 @@ class GameStartService:
         self._active_core = config.active_core
         self._disc_resolver = config.disc_resolver
         self._installed_system = config.installed_system
-        self._install_bounds = config.install_bounds
+        self._folder_reach_refusal = config.folder_reach_refusal
         self._core_info = config.core_info
         self._start_commands = config.start_commands
         self._handover = config.handover
@@ -118,7 +117,7 @@ class GameStartService:
             raise Refused("not_found", f"ROM {rom_id} has no shortcut")
         if install is None:
             raise Refused("not_installed", f"ROM {rom_id} is not downloaded")
-        unreachable = self._install_bounds.refusal(install)
+        unreachable = None if install.folder is None else self._folder_reach_refusal(install.folder)
         if unreachable is not None:
             raise unreachable
         resolved = self._active_core.resolve_rom(rom_id)

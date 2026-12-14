@@ -291,6 +291,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # the folder made ready for it and every change to a store file asks
     # whether the settings name another folder than its own — so the store is
     # built first and reaches the folder service through these bindings.
+    downloads_unfinished_binding: LateBinding[bool] = LateBinding("downloads_unfinished")
     prepare_folder_binding: LateBinding[str] = LateBinding("prepare_folder")
     not_current_binding: LateBinding[TenderFolderNotCurrentRefusalFn] = LateBinding("not_current_refusal")
     firmware_store = FirmwareStore(
@@ -327,6 +328,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             uow_factory=cfg.callbacks.uow_factory,
             uuid_gen=cfg.runtime.uuid_gen,
             conflict_rules=conflict_rules,
+            downloads_unfinished=downloads_unfinished_binding.get,
             loop=cfg.runtime.loop,
             log_debug=cfg.callbacks.log_debug,
         ),
@@ -686,6 +688,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     )
 
     sibling_supersede_binding.set(lambda: download_service.supersede_sibling_installs)
+    downloads_unfinished_binding.set(download_service.has_unfinished_download)
 
     firmware_service = FirmwareService(
         config=FirmwareServiceConfig(
@@ -855,7 +858,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             active_core=active_core_resolver,
             disc_resolver=disc_launch_resolver,
             installed_system=platform_systems.installed_system,
-            install_bounds=install_bounds,
+            folder_reach_refusal=tender_folder_service.reach_refusal,
             core_info=cfg.adapters.core_info_provider,
             start_commands=cfg.adapters.start_commands,
             handover=cfg.adapters.start_handover,

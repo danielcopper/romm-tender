@@ -759,6 +759,28 @@ class TestGetDownloadQueue:
         assert result["downloads"][0] == {"rom_id": 1, "rom_name": "Game A", "status": "paused"}
 
 
+class TestAnUnfinishedDownload:
+    def test_none_is_unfinished_with_an_empty_queue(self, downloads):
+        assert downloads.service.has_unfinished_download() is False
+
+    @pytest.mark.parametrize("status", ["queued", "downloading", "extracting", "paused"])
+    def test_a_download_not_ended_is_unfinished(self, downloads, status):
+        downloads.queue.enqueue(1, {"rom_id": 1, "rom_name": "Game A", "status": status})
+
+        assert downloads.service.has_unfinished_download() is True
+
+    @pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
+    def test_a_download_that_ended_is_not(self, downloads, status):
+        downloads.queue.enqueue(1, {"rom_id": 1, "rom_name": "Game A", "status": status})
+
+        assert downloads.service.has_unfinished_download() is False
+
+    def test_a_start_under_way_before_it_is_queued_is_unfinished(self, downloads):
+        downloads.service._state.claim(1)
+
+        assert downloads.service.has_unfinished_download() is True
+
+
 class TestClearCompletedDownloads:
     @pytest.mark.asyncio
     async def test_evicts_terminal_keeps_active_and_returns_count(self, downloads):

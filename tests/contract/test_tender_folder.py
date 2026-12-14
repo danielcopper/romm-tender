@@ -138,7 +138,7 @@ def _library_install(harness, rom_id: int, folder: str) -> str:
                 file_path=file_path,
                 rom_dir=None,
                 platform_slug="snes",
-                system="snes",
+                system=None,
                 installed_at="2026-01-01T00:00:00",
                 origin=InstallOrigin.DOWNLOADED,
                 folder=folder,
@@ -175,6 +175,101 @@ async def test_uninstalling_a_game_in_the_library_on_a_drive_that_is_gone_is_ref
         "state": "drive_not_mounted",
     }
     assert os.path.isfile(file_path)
+
+
+def _serve_a_game(harness, rom_id: int) -> None:
+    harness.romm.roms[rom_id] = {
+        "id": rom_id,
+        "name": "Golden Sun",
+        "fs_name": "golden-sun.gba",
+        "fs_size_bytes": 8,
+        "platform_slug": "gba",
+        "platform_fs_slug": "gba",
+        "platform_name": "Game Boy Advance",
+    }
+    harness.romm.download_payloads[f"rom:{rom_id}:golden-sun.gba"] = b"GBAROM!!"
+    seed_rom(harness, rom_id, platform_slug="gba")
+
+
+async def test_a_download_while_the_folder_cannot_be_reached_is_refused_and_creates_nothing(harness):
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    harness.mounts.discard(sd)
+    _serve_a_game(harness, 5)
+    before = sorted(os.listdir(sd))
+
+    result = await harness.endpoints.start_download(5, False, None, None, False)
+
+    assert (result["success"], result["reason"], result["state"]) == (False, "folder_unreachable", "drive_not_mounted")
+    assert sorted(os.listdir(sd)) == before
+    assert harness.endpoints.get_download_queue() == {"downloads": []}
+    with harness.uow_factory() as uow:
+        assert uow.rom_installs.get(5) is None
+
+
+async def test_a_download_while_a_folder_with_games_in_it_cannot_be_reached_is_refused(harness):
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    _library_install(harness, 7, os.path.join(sd, "Tender"))
+    harness.mounts.discard(sd)
+    _serve_a_game(harness, 5)
+
+    result = await harness.endpoints.start_download(5, False, None, None, False)
+
+    assert (result["success"], result["reason"], result["state"]) == (False, "folder_unreachable", "drive_not_mounted")
+    assert not os.path.exists(os.path.join(sd, "Tender", "roms", "gba"))
+
+
+async def test_starting_a_game_in_the_library_on_a_drive_that_is_gone_is_refused(harness):
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    _library_install(harness, 7, os.path.join(sd, "Tender"))
+    harness.mounts.discard(sd)
+
+    result = await harness.endpoints.prepare_game_start(7)
+
+    assert (result["success"], result["reason"], result["state"]) == (False, "folder_unreachable", "drive_not_mounted")
+
+
+async def test_a_game_in_a_folder_the_settings_no_longer_name_still_starts_while_it_can_be_reached(harness):
+    sd = _drive(harness, "SD")
+    await harness.endpoints.choose_tender_place(sd)
+    _library_install(harness, 7, os.path.join(sd, "Tender"))
+    harness.settings.pop("tender_folder")
+
+    result = await harness.endpoints.prepare_game_start(7)
+
+    assert result["reason"] != "folder_unreachable"
+
+
+async def test_choosing_a_place_while_a_download_is_paused_is_refused_and_keeps_the_folder(harness):
+    home_folder = os.path.join(str(harness.tmp_path / "home"), "Tender")
+    sd = _drive(harness, "SD")
+    harness.app.services.download_service._queue.enqueue(
+        7,
+        {
+            "rom_id": 7,
+            "rom_name": "Paused",
+            "platform_name": "N64",
+            "file_name": "game.z64",
+            "status": "paused",
+            "progress": 0.5,
+            "bytes_downloaded": 500,
+            "total_bytes": 1000,
+            "resumable": True,
+        },
+    )
+
+    result = await harness.endpoints.choose_tender_place(sd)
+    state = await harness.endpoints.get_tender_folder()
+
+    assert result == {
+        "success": False,
+        "reason": "download_in_progress",
+        "message": "A download is queued, running or paused. Let it finish or cancel it, then choose the place again.",
+    }
+    assert state["folder"] == home_folder
+    assert not os.path.exists(os.path.join(sd, "Tender"))
 
 
 async def test_forgetting_the_folder_forgets_the_games_in_it_and_deletes_no_file(harness):

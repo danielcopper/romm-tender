@@ -985,6 +985,15 @@ class TenderFolderRecordsRefusalFn(Protocol):
     def __call__(self, folder: str) -> Refused | None: ...
 
 
+class TenderFolderReachRefusalFn(Protocol):
+    """Why one Tender folder cannot be reached now — a ``folder_unreachable`` refusal — or ``None``.
+
+    Looks at the folder, so it is called from a worker thread.
+    """
+
+    def __call__(self, folder: str) -> Refused | None: ...
+
+
 class TenderFolderNotCurrentRefusalFn(Protocol):
     """Why a change to what is recorded under one Tender folder waits because the settings name another, or ``None``.
 
