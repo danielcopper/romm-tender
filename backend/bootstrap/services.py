@@ -333,7 +333,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             log_debug=cfg.callbacks.log_debug,
         ),
     )
-    folder_unreachable_binding.set(tender_folder_service.unreachable_refusal)
+    folder_unreachable_binding.set(tender_folder_service.folder_rule_refusal)
     prepare_folder_binding.set(tender_folder_service.do_prepare_for_write)
     not_current_binding.set(lambda: tender_folder_service.not_current_refusal)
     install_bounds = InstallBounds(

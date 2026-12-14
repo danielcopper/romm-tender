@@ -56,6 +56,7 @@ export type WireReason =
   | "empty_header_value"
   | "emulator_unknown"
   | "file_present"
+  | "folder_place_changing"
   | "folder_unreachable"
   | "game_running"
   | "gone_from_romm"

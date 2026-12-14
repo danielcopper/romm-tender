@@ -268,6 +268,20 @@ async def test_an_update_pressed_while_the_operation_waited_to_register_refuses_
     assert rules.conflicts.conflicting_operations == 0
 
 
+async def test_a_folder_that_became_unusable_while_the_operation_waited_to_register_refuses_the_block():
+    """The first ask passed; the place changed while the registration waited for the prune conflicts' lock."""
+    rules = _Rules()
+    await rules.conflicts._lock.acquire()
+    waiting = asyncio.ensure_future(_refusal(rules.rules, folder=True, prune=True))
+    await asyncio.sleep(0)
+    assert rules.folder.asked == 1
+    rules.folder.holds = True
+    rules.conflicts._lock.release()
+
+    assert _said(await waiting) == _FOLDER_REFUSAL
+    assert rules.conflicts.conflicting_operations == 0
+
+
 async def _raise_inside_a_prune_block(rules: _Rules) -> None:
     async with rules.rules.hold("the_endpoint", prune=True):
         raise RuntimeError("boom")

@@ -16,6 +16,7 @@ reset of the settings does not lose it. Refusals are raised, never returned.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
@@ -50,6 +51,7 @@ from lib.errors import Refused
 
 if TYPE_CHECKING:
     import asyncio
+    from collections.abc import Iterator
 
     from services.protocols import (
         ConflictRules,
@@ -108,6 +110,7 @@ class TenderFolderService:
         self._downloads_unfinished = config.downloads_unfinished
         self._loop = config.loop
         self._log_debug = config.log_debug
+        self._place_changing = False
 
     async def get_tender_folder(self) -> dict[str, Any]:
         """The folder's place and state, the folders recorded elsewhere, and the drives a place may lie on.
@@ -147,29 +150,39 @@ class TenderFolderService:
         where they cannot be created or written. Switches the setting and
         nothing else; an old folder that holds nothing but its id file is
         removed. Refuses ``download_in_progress`` while a download is
-        unfinished, so a paused one resumes into the folder it started in.
-        Holds off a removed-game cleanup, which seals into the folder.
+        unfinished, so a paused one resumes into the folder it started in, and
+        the folder rule refuses until it ends. Holds off a removed-game cleanup,
+        which seals into the folder.
         """
         text = None if path is None else _typed(path)
         async with self._conflict_rules.hold("choose_tender_place", prune=True):
-            self._refuse_while_downloading()
-            return await self._loop.run_in_executor(None, self._choose_io, text)
+            with self._changing_place():
+                return await self._loop.run_in_executor(None, self._choose_io, text)
 
     async def use_recorded_tender_folder(self, folder: object) -> dict[str, Any]:
         """Go back to *folder*, which something is recorded under, as the folder's place; copy nothing.
 
         Refuses ``invalid_value`` for the current folder and for one nothing is
-        recorded under any more, and ``download_in_progress`` as a choice does.
-        Holds off a removed-game cleanup, as a choice does.
+        recorded under any more, and ``download_in_progress`` as a choice does;
+        holds the folder rule and a removed-game cleanup off as a choice does.
         """
         text = _typed(folder)
         async with self._conflict_rules.hold("use_recorded_tender_folder", prune=True):
-            self._refuse_while_downloading()
-            return await self._loop.run_in_executor(None, self._use_recorded_io, text)
+            with self._changing_place():
+                return await self._loop.run_in_executor(None, self._use_recorded_io, text)
 
-    def _refuse_while_downloading(self) -> None:
+    @contextlib.contextmanager
+    def _changing_place(self) -> Iterator[None]:
+        # Asked and set with no await between, as a download's start re-asks the
+        # folder rule and claims its download with none: so one of the two
+        # always sees the other.
         if self._downloads_unfinished():
             raise Refused("download_in_progress", _DOWNLOAD_UNFINISHED_MESSAGE)
+        self._place_changing = True
+        try:
+            yield
+        finally:
+            self._place_changing = False
 
     async def forget_tender_folder_records(self, folder: object) -> dict[str, Any]:
         """Have every store forget what it recorded under *folder*, and answer the state as it now stands.
@@ -213,12 +226,14 @@ class TenderFolderService:
                 return place.folder
         raise _unreachable(place.folder, condition)
 
-    def unreachable_refusal(self) -> Refused | None:
-        """The folder rule's refusal while the folder is unreachable, or ``None``.
+    def folder_rule_refusal(self) -> Refused | None:
+        """The folder rule's refusal while the place is being changed or the folder is unreachable, or ``None``.
 
         Asked on the event loop: the stores are asked first, and the folder is
         looked at only where something is recorded under it.
         """
+        if self._place_changing:
+            return Refused("folder_place_changing", _PLACE_CHANGING_MESSAGE)
         place = self._store.place()
         if not self._recorded_under(place.folder):
             return None
@@ -448,6 +463,9 @@ def _typed(value: object) -> str:
 _DOWNLOAD_UNFINISHED_MESSAGE = (
     "A download is queued, running or paused. Let it finish or cancel it, then choose the place again."
 )
+
+
+_PLACE_CHANGING_MESSAGE = "Tender's folder is being set to another place. Try again in a moment."
 
 
 def _nothing_recorded(folder: str) -> str:
