@@ -201,6 +201,25 @@ class TestFindSaveFiles:
 
         assert _asked(svc) == [("gba", str(tmp_path / "sd" / "Tender" / "roms" / "gba" / "pokemon.gba"), None)]
 
+    def test_an_uninstalled_rom_is_asked_about_its_platforms_folder_in_romm_not_its_slug(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_rom(svc, 80, platform_slug="snes", platform_folder="sfc", fs_name="game.sfc")
+
+        svc._rom_info.save_answer(80)
+
+        assert _asked(svc) == [("snes", str(tmp_path / "home" / "Tender" / "roms" / "sfc" / "game.sfc"), None)]
+
+    def test_an_uninstalled_rom_whose_platform_folder_romm_names_none_asks_nothing(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_rom(svc, 80, platform_slug="snes", platform_folder="", fs_name="game.sfc")
+
+        answer = svc._rom_info.save_answer(80)
+
+        assert _asked(svc) == []
+        assert answer.state == "unestablished"
+        assert answer.unestablished == "not_asked"
+        assert answer.content_installed is False
+
     def test_an_uninstalled_rom_whose_platform_several_systems_name_is_asked_with_all_of_them(self, tmp_path):
         svc, _ = make_service(tmp_path)
         _seed_rom(svc, 80, platform_slug="commodore-amiga", fs_name="Turrican.adf")
