@@ -62,6 +62,7 @@ if TYPE_CHECKING:
         SaveFileStore,
         SaveLocationReader,
         SettingsPersister,
+        TenderFolderPlace,
         UnitOfWorkFactory,
         UpdateInProgressFn,
     )
@@ -87,6 +88,7 @@ class SaveWiring:
     logger: logging.Logger
     clock: Clock
     retrodeck_folders: RetroDeckFolders
+    tender_folder: TenderFolderPlace
     active_core: ActiveCoreReader
     save_locations: SaveLocationReader
     platform_systems: PlatformSystems
@@ -138,7 +140,7 @@ def wire_saves(wiring: SaveWiring, *, matrix_executor_type: type[MatrixExecutor]
         config=RomInfoServiceConfig(
             uow_factory=wiring.uow_factory,
             save_file_store=wiring.save_file_store,
-            retrodeck_folders=wiring.retrodeck_folders,
+            tender_folder=wiring.tender_folder,
             active_core=wiring.active_core,
             save_locations=wiring.save_locations,
             platform_systems=wiring.platform_systems,

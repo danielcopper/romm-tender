@@ -23,6 +23,7 @@ from domain.platform_system import (
     decode_platform_ids,
     encode_platform_ids,
 )
+from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from lib.errors import RommAuthError, RommConnectionError, classify_error
 from services.platform_systems import PlatformSystemService, PlatformSystemServiceConfig
@@ -352,6 +353,78 @@ class TestAnInstalledGame:
 
         assert service.rom_system(PlatformKeys("snes", "snes"), None).state == NO_SYSTEM
         assert len(sources.asked) == 1
+
+
+def _library_install(platform_slug: str = "snes") -> RomInstall:
+    return RomInstall(
+        rom_id=1,
+        file_path="/home/deck/Tender/roms/sfc/a.sfc",
+        rom_dir=None,
+        platform_slug=platform_slug,
+        system=None,
+        installed_at="2026-01-01T00:00:00+00:00",
+        origin=InstallOrigin.DOWNLOADED,
+        folder="/home/deck/Tender",
+    )
+
+
+def _seed_rom(uow_factory: FakeUnitOfWorkFactory, platform_fs_slug: str | None) -> None:
+    uow_factory.uow.roms.save(
+        Rom.synced(
+            rom_id=1,
+            platform_slug="snes",
+            platform_fs_slug=platform_fs_slug,
+            name="A",
+            fs_name="a.sfc",
+            shortcut_app_id=None,
+            synced_at="2026-01-01T00:00:00+00:00",
+        )
+    )
+
+
+class TestTheSystemAnInstalledGameIsAskedAbout:
+    def test_one_in_the_library_asks_its_platform_by_the_games_slug_and_folder(self, service, uow_factory, sources):
+        _keep(uow_factory, encode_platform_ids({"sfc": KeptPlatform(slug="snes", fs_slug="sfc", name="SNES")}))
+        _seed_rom(uow_factory, "sfc")
+        sources.answers["sfc"] = (FOUND, "sfc")
+
+        assert service.installed_system(_library_install()) == "sfc"
+        assert sources.asked == [(PlatformKeys("snes", "sfc"), None)]
+
+    def test_one_whose_game_row_is_gone_asks_its_platform_by_its_slug_alone(self, service, uow_factory, sources):
+        _keep(uow_factory, json.dumps({"snes": {"igdb_id": 19}}))
+
+        assert service.installed_system(_library_install()) == "snes"
+        assert sources.asked == [(PlatformKeys("snes"), None)]
+
+    def test_one_whose_platform_no_source_names_has_none(self, service, uow_factory, sources):
+        _keep(uow_factory, json.dumps({"snes": {"igdb_id": 19}}))
+        _seed_rom(uow_factory, "snes")
+        sources.answers["snes"] = (NO_SYSTEM, None)
+
+        assert service.installed_system(_library_install()) is None
+
+    def test_asking_reads_nothing_from_rom_m(self, service, uow_factory, romm):
+        _seed_rom(uow_factory, "sfc")
+
+        service.installed_system(_library_install())
+
+        assert _listing_reads(romm) == 0
+
+    def test_one_recording_a_system_opens_no_unit_of_work_and_asks_no_source(self, service, uow_factory, sources):
+        install = RomInstall(
+            rom_id=1,
+            file_path="/roms/snes/a.sfc",
+            rom_dir=None,
+            platform_slug="snes",
+            system="sfc",
+            installed_at="2026-01-01T00:00:00+00:00",
+            origin=InstallOrigin.DOWNLOADED,
+        )
+
+        assert service.installed_system(install) == "sfc"
+        assert uow_factory.call_count == 0
+        assert sources.asked == []
 
 
 class TestTheListedPlatforms:

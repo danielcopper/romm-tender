@@ -21,7 +21,6 @@ from fakes.fake_active_core_resolver import FakeActiveCoreResolver
 from fakes.fake_core_info_provider import FakeCoreInfoProvider, libretro_option, standalone_option
 from fakes.fake_disc_resolver import FakeDiscResolver
 from fakes.fake_platform_systems import FakePlatformSystems
-from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_save_file_store import FakeSaveFileStore
 from fakes.fake_save_location_reader import FakeSaveLocationReader
 from fakes.fake_tender_folder_place import FakeTenderFolderPlace
@@ -360,7 +359,7 @@ class TestTheSaveOfAGameWithNoDiscPickIsAskedAboutItsLaunchVerdictsPath:
             config=RomInfoServiceConfig(
                 uow_factory=FakeUnitOfWorkFactory(uow=uow),
                 save_file_store=FakeSaveFileStore(),
-                retrodeck_folders=FakeRetroDeckFolders(),
+                tender_folder=FakeTenderFolderPlace(),
                 active_core=active_core,
                 save_locations=saves,
                 platform_systems=FakePlatformSystems(),

@@ -433,6 +433,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             logger=cfg.runtime.logger,
             clock=cfg.runtime.clock,
             retrodeck_folders=cfg.callbacks.retrodeck_folders,
+            tender_folder=cfg.adapters.tender_folder,
             active_core=active_core_resolver,
             save_locations=cfg.adapters.save_locations,
             platform_systems=platform_systems,

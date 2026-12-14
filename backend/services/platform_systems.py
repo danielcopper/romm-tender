@@ -6,9 +6,7 @@ platform's folder in RomM, kept again from every listing the refiling is
 handed (``keep_listing``) — and their one live read from RomM where none is
 kept for a platform yet. Which system a platform is, asked by the slug and the
 folder its caller names, is asked of one source at a time
-(``SourcePlatformSystems``); the kept record gives the platform's name. An
-install in RetroDECK's folder keeps the system its record holds; one in the
-library records none and follows the resolver's current answer (#2223 D39).
+(``SourcePlatformSystems``); the kept record gives the platform's name.
 
 Every method blocks: it reads the database, and may read RomM and the resolver.
 """
@@ -132,13 +130,18 @@ class PlatformSystemService:
         return self.platform_system(keys, reading=reading)
 
     def installed_system(self, install: RomInstall, *, reading: SourcesReading | None = None) -> SystemArgument | None:
-        """:meth:`rom_system`'s ``taken`` for *install*, its platform named by the game's slug and folder in RomM."""
+        """The system *install*'s game is asked about: its record's, else the one the sources in effect name now.
+
+        An install in the library records none, so its platform is asked each
+        time, by the game's slug and folder in RomM and without reading RomM.
+        """
         if install.system is not None:
             return install.system
         with self._uow_factory() as uow:
             rom = uow.roms.get(install.rom_id)
         folder = rom.platform_fs_slug if rom is not None else None
-        return self.platform_system(PlatformKeys.of(install.platform_slug, folder), reading=reading).taken
+        keys = PlatformKeys.of(install.platform_slug, folder)
+        return self.platform_system(keys, reading=reading, ask_romm=False).taken
 
     def listed_platforms(self) -> frozenset[PlatformKeys] | None:
         """The slug and folder of every kept platform; ``None`` where no listing was ever kept. Reads nothing from RomM.

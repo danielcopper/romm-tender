@@ -16,6 +16,7 @@ from fakes.fake_running_rom_ids import FakeRunningRomIds
 from fakes.fake_save_api import FakeSaveApi
 from fakes.fake_save_location_reader import FakeSaveLocationReader
 from fakes.fake_settings_persister import FakeSettingsPersister
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
@@ -77,6 +78,7 @@ def make_parts(
             saves=str(tmp_path / "saves"),
             roms=str(tmp_path / "retrodeck" / "roms"),
         ),
+        "tender_folder": FakeTenderFolderPlace(str(tmp_path / "home")),
         "active_core": FakeActiveCoreResolver(default=(None, None)),
         # The stock RetroDECK layout: content-sorted under the saves root.
         "save_locations": FakeSaveLocationReader(saves_root=str(tmp_path / "saves")),
@@ -290,7 +292,15 @@ def _install_rom(svc, tmp_path, rom_id=42, system="gba", file_name="pokemon.gba"
 
 
 def _seed_install(
-    svc, rom_id: int, *, file_path: str, system: str, platform_slug: str, rom_dir: str | None = None, allow_empty=False
+    svc,
+    rom_id: int,
+    *,
+    file_path: str,
+    system: str | None,
+    platform_slug: str,
+    rom_dir: str | None = None,
+    folder: str | None = None,
+    allow_empty=False,
 ) -> None:
     """Seed a ``RomInstall`` with arbitrary fields (for path/system edge-case tests).
 
@@ -307,6 +317,7 @@ def _seed_install(
         system=system,
         installed_at="2026-01-01T00:00:00",
         origin=InstallOrigin.DOWNLOADED,
+        folder=folder,
     )
     with _uow(svc) as uow:
         uow.rom_installs.save(install)

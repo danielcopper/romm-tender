@@ -136,7 +136,7 @@ class SaveTransfer:
         filename: str,
         save_state: RomSaveSyncState,
         device_id: LiveDeviceId,
-        system: str,
+        system: str | None,
         default_slot: str | None = None,
         *,
         stop: SyncStop | None = None,
@@ -196,7 +196,7 @@ class SaveTransfer:
         filename: str,
         save_state: RomSaveSyncState,
         device_id: LiveDeviceId,
-        system: str,
+        system: str | None,
         core_so: str | None,
         server_save: dict[str, Any] | None = None,
         default_slot: str | None = None,
@@ -349,7 +349,7 @@ class SaveTransfer:
         local_hash: str,
         *,
         device_id: LiveDeviceId,
-        system: str,
+        system: str | None,
         default_slot: str | None = None,
     ) -> bool:
         """Acknowledge *head* to RomM, then record the local file, identical to it, as *filename*'s baseline.
@@ -376,7 +376,7 @@ class SaveTransfer:
         local_path: str,
         local_hash: str,
         *,
-        system: str,
+        system: str | None,
         default_slot: str | None = None,
     ) -> bool:
         """Record the local file, identical to *head*, as *filename*'s baseline for that head, telling RomM nothing.
@@ -414,7 +414,7 @@ class SaveTransfer:
         head: dict[str, Any],
         measured: tuple[SaveFileMeasure, float],
         *,
-        system: str,
+        system: str | None,
         default_slot: str | None,
     ) -> None:
         """Seed *save_state* at the boundary (no core; the recorded emulator tag) and record *head*.
@@ -434,7 +434,7 @@ class SaveTransfer:
         filename: str,
         server_response: dict[str, Any],
         local_path: str,
-        system: str,
+        system: str | None,
         *,
         default_slot: str | None = None,
         emulator_tag: str | None = None,

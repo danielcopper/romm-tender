@@ -178,7 +178,7 @@ class TestAGameNotDownloaded:
         result = await svc.get_local_save_files(_ROM)
 
         assert result == {"available": True, "installed": False, "files": []}
-        assert _reader(svc).calls == [("gba", str(tmp_path / "retrodeck" / "roms" / "gba" / "pokemon.gba"), None)]
+        assert _reader(svc).calls == [("gba", str(tmp_path / "home" / "Tender" / "roms" / "gba" / "pokemon.gba"), None)]
         assert fake.call_log == []
 
     @pytest.mark.asyncio

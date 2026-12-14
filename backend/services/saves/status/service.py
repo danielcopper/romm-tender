@@ -470,8 +470,7 @@ class StatusService:
             return {"changed": False}  # Never synced
 
         stored_core = save_entry.last_synced_core
-        system = save_entry.system
-        if not stored_core or not system:
+        if not stored_core:
             return {"changed": False}
 
         # The active core is the per-game resolution (the emulator_override pin
