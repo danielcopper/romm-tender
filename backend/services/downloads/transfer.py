@@ -180,13 +180,8 @@ class DownloadTransfer:
         fetch = plan_fetch(rom_detail, file_name, self._romm_api)
         has_multiple = fetch.zipped
         # Name the extract dir from the ROM's identity, not files[0] (which may be
-        # an arbitrary inner asset for a nested-single folder game). Computed once
-        # here and threaded to both the extraction and the cleanup so the dir a
-        # failure tears down matches the dir extraction created.
+        # an arbitrary inner asset for a nested-single folder game).
         extract_dir_name = extract_dir_name_for(rom_detail, target_path, self._logger)
-        owns_folder = (has_multiple or lands_as_folder(rom_detail)) and not self._unpacker.folder_exists(
-            os.path.join(os.path.dirname(target_path), extract_dir_name)
-        )
         progress_callback = self._queue.make_progress_callback(rom_id, rom_name, platform_name, file_name, control)
         on_meta = self._queue.make_on_meta(rom_id, rom_name, platform_name, file_name)
         extract_progress = self._queue.make_progress_callback(
@@ -277,7 +272,7 @@ class DownloadTransfer:
                 self._logger.info(f"Download paused: {rom_name}")
             else:
                 self._queue.mark_cancelled(rom_id)
-                self._unpacker.remove_partial_download(target_path, owns_folder, extract_dir_name)
+                self._unpacker.remove_partial_tmp_files(target_path)
                 # #1017: emit a terminal frame so the frontend resets the button
                 # out of its downloading state (the global cancel path was silent).
                 await self._queue.report_cancelled(rom_id, rom_name, platform_name, file_name)
@@ -286,7 +281,7 @@ class DownloadTransfer:
 
         except Exception as e:
             self._queue.mark_failed(rom_id, str(e))
-            self._cleanup_failed_download(e, target_path, owns_folder, extract_dir_name)
+            self._cleanup_failed_download(e, target_path)
             self._logger.error(f"Download failed for {rom_name}: {e}")
             await self._emit("download_failed", failed_frame(rom_id, rom_name, platform_name, str(e)))
 
@@ -294,12 +289,10 @@ class DownloadTransfer:
             self._state.release(rom_id, control)
             self._queue.prune()
 
-    def _cleanup_failed_download(self, error, target_path, owns_folder, extract_dir_name) -> None:
-        """Remove what a failed download left behind (``DownloadUnpacker.remove_partial_download``)."""
-        # Too little space to unpack keeps the download whole for a retry; nothing
-        # was extracted yet, so there is nothing else to remove.
+    def _cleanup_failed_download(self, error, target_path) -> None:
+        # Too little space to unpack keeps the download whole for a retry.
         if not isinstance(error, NotEnoughSpaceToUnpack):
-            self._unpacker.remove_partial_download(target_path, owns_folder, extract_dir_name)
+            self._unpacker.remove_partial_tmp_files(target_path)
 
     async def _fetch_unless_whole(
         self, rom_id, fetch: DownloadFetch, file_name, target_path, progress_callback, partial_path, *, resume, on_meta

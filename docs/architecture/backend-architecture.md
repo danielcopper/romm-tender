@@ -2308,12 +2308,12 @@ both pass — the second is refused with `insufficient_space`.
 silent). Because executor threads run to completion regardless of cancellation, a cancel that **loses the race** to a
 just-committed install is reconciled (`DownloadTransfer._reconcile_post_io` awaits the in-flight post-IO future): if the
 install committed, the download is surfaced as **completed** (`download_complete` emitted) rather than torn down.
-`DownloadUnpacker.remove_partial_download` removes **only** the transient transfer artifacts (`.zip.tmp` / `.tmp`) and,
-for a multi-file ROM that did **not** commit, the extract dir(s) this download created — it **never** deletes the bare
-`target_path`, so a re-download that fails mid-stream (or a cancel that lost the race) cannot destroy a pre-existing or
-just-committed install. An unpacked single zip's folder is removed by the unpack itself when it fails, because only the
-unpack knows it created one. A download that failed with `NotEnoughSpaceToUnpack` removes nothing, so the kept file is
-there for the retry.
+`DownloadUnpacker.remove_partial_tmp_files` removes **only** the transient transfer artifacts (`.zip.tmp` / `.tmp`) — it
+**never** deletes the bare `target_path`, so a re-download that fails mid-stream (or a cancel that lost the race) cannot
+destroy a pre-existing or just-committed install. A game's folder is removed only by the unpack or placing that created
+it, when a step from its creation to its install record fails, because only that step knows the folder was not there
+before; a folder an installed game already lies in is never removed by a failed re-download. A download that failed with
+`NotEnoughSpaceToUnpack` removes nothing, so the kept file is there for the retry.
 
 **Sibling supersede — one downloaded version per group**
 ([ADR-0021](https://github.com/danielcopper/romm-tender/blob/main/docs/adr/0021-sibling-group-one-shortcut-binding-active-version.md)

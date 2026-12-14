@@ -199,8 +199,8 @@ class DownloadUnpacker:
         (:meth:`_finish_folder`). *rel_path* is RomM's, so it is joined under
         the folder only where it stays inside it (``safe_join``), and the folder
         only inside the platform's folder in the library. Any failure from the
-        folder's creation onward removes the folder again, unless it was there
-        before this download.
+        folder's creation onward, its record included, removes the folder
+        again, unless it was there before this download.
         """
         destination = safe_join(extract_dir, rel_path)
         if not is_inside_folder(extract_dir, landing.platform_folder):
@@ -210,11 +210,11 @@ class DownloadUnpacker:
         try:
             self._download_file_store.rename(tmp_path, destination)
             launch_file = self._finish_folder(extract_dir, rom_detail, landing.system)
+            return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing, created=created)
         except BaseException:
             if created:
                 self._remove_extract_dir(extract_dir)
             raise
-        return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing, created=created)
 
     def _members_to_unpack(
         self, rom_detail: dict[str, Any], archive: str, extract_dir: str
@@ -285,8 +285,10 @@ class DownloadUnpacker:
         :class:`NotEnoughSpaceToUnpack` before anything is written, with the
         archive left where it is for a retry. ``None`` — a file that would not
         open as a zip — skips the check, and the extraction then raises. Any
-        failure from the first directory it creates onward removes that
-        directory again, unless it was there before this download; a member whose
+        failure from the first directory it creates onward, its record included,
+        removes that directory again, unless it was there before this download;
+        it is the only removal of that directory a failed download makes. A
+        member whose
         CRC-32 does not match is one, raised by ``zipfile`` when the member is
         read to its end. *removed* are files the download leaves out, taken
         back out of the folder where the zip holds them.
@@ -318,11 +320,11 @@ class DownloadUnpacker:
             if removed:
                 self._remove_left_out(extract_dir, rom_detail, removed)
             launch_file = self._finish_folder(extract_dir, rom_detail, landing.system)
+            return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing, created=created)
         except BaseException:
             if created:
                 self._remove_extract_dir(extract_dir)
             raise
-        return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing, created=created)
 
     def _finish_folder(self, extract_dir: str, rom_detail: dict[str, Any], system: SystemArgument) -> str:
         """Give a game's folder its playlist and answer its launch file.
@@ -412,47 +414,14 @@ class DownloadUnpacker:
             else:
                 self._download_file_store.remove_file(playlist)
 
-    def remove_partial_download(self, target_path: str, owns_folder: bool, extract_dir_name: str) -> None:
-        """Clean up partial download files. Each step is independent so one failure doesn't block others.
-
-        Only ever called for a download that did NOT commit an install (the
-        failure path and the cancel-without-commit path); a cancel that loses the
-        race to a committed install routes to the transfer's
-        ``_finalize_download_complete`` instead and never reaches here.
-
-        Removes ONLY the transient transfer artifacts (``.zip.tmp`` / ``.tmp``)
-        and, where *owns_folder*, the game's folder: the caller passes it only
-        for a folder that was not there when the download started, since an
-        installed game a re-download fills lies in that same folder. The
-        bare ``target_path`` is NEVER removed: a single-file transfer writes to
-        ``target_path + .tmp`` and only renames to ``target_path`` on success, so
-        deleting the bare path would destroy a PRE-EXISTING install (a re-download
-        that fails mid-stream) or a just-committed one (a cancel race).
-
-        *extract_dir_name* is the same ROM-identity-derived base name extraction
-        created the extract dir under (``_names.safe_extract_dir_name``), so
-        cleanup targets exactly that dir rather than re-deriving it from a stale
-        source. A single zip's is not
-        removed here: whether it was unpacked at all is known only inside the
-        unpack, which removes its own directory on failure, and a folder of that
-        name it never created is not this download's to delete.
-        """
-        self.remove_partial_tmp_files(target_path)
-        if owns_folder:
-            self._remove_extract_dir(os.path.join(os.path.dirname(target_path), extract_dir_name))
-
-    def folder_exists(self, path: str) -> bool:
-        return self._download_file_store.exists(path)
-
     def remove_partial_tmp_files(self, target_path: str) -> None:
         """Remove the ``.zip.tmp`` and ``.tmp`` partials for *target_path*.
 
         Each removal is independent so one failure doesn't block the other, and a
-        missing partial is not an error. The bare ``target_path`` is NEVER touched
-        — only the transient transfer artifacts. Shared by
-        :meth:`remove_partial_download` (running-cancel / failure) and the
-        download service's paused-cancel path, which has no live task in scope
-        to name the extension.
+        missing partial is not an error. The bare ``target_path`` is NEVER
+        touched: a single-file transfer renames onto it only on success, so it
+        holds a pre-existing or just-committed install. A folder a failed
+        download created is removed by the unpack that created it.
         """
         for path in (target_path + ZIP_TMP_EXT, target_path + TMP_EXT):
             try:

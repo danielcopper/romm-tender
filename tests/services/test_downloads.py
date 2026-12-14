@@ -3250,15 +3250,14 @@ class TestAPlatformWithNoSystemDownloadsNothing:
 
 
 class TestCleanupPartialDownload:
-    """Tests for DownloadUnpacker.remove_partial_download — all paths."""
+    """Tests for DownloadUnpacker.remove_partial_tmp_files — all paths."""
 
     def test_cleans_tmp_file_single(self, downloads, tmp_path):
         target = str(tmp_path / "game.z64")
         tmp_file = tmp_path / "game.z64.tmp"
         tmp_file.write_text("partial")
 
-        # Single-file: no extract dir, so extract_dir_name is unused ("").
-        downloads.unpacker.remove_partial_download(target, False, "")
+        downloads.unpacker.remove_partial_tmp_files(target)
         assert not tmp_file.exists()
 
     def test_cleans_zip_tmp_multi(self, downloads, tmp_path):
@@ -3266,24 +3265,13 @@ class TestCleanupPartialDownload:
         zip_tmp = tmp_path / "game.zip.zip.tmp"
         zip_tmp.write_text("partial zip")
 
-        downloads.unpacker.remove_partial_download(target, True, "game")
+        downloads.unpacker.remove_partial_tmp_files(target)
         assert not zip_tmp.exists()
-
-    def test_cleans_extract_dir(self, downloads, tmp_path):
-        target = str(tmp_path / "game.zip")
-        extract_dir = tmp_path / "game"
-        extract_dir.mkdir()
-        (extract_dir / "disc1.bin").write_bytes(b"\x00" * 100)
-
-        downloads.unpacker.remove_partial_download(target, True, "game")
-        assert not extract_dir.exists()
 
     def test_cleanup_errors_are_caught(self, downloads, tmp_path):
         """Cleanup should not raise even if files don't exist."""
         target = str(tmp_path / "nonexistent.z64")
-        # Should not raise
-        downloads.unpacker.remove_partial_download(target, False, "")
-        downloads.unpacker.remove_partial_download(target, True, "nonexistent")
+        downloads.unpacker.remove_partial_tmp_files(target)
 
 
 class TestResolveSafeExtractDirName:
@@ -4512,12 +4500,10 @@ class TestProgressPhase:
 
 
 class TestCleanupPartialDownloadFailureInjection:
-    """Tests for DownloadUnpacker.remove_partial_download — adapter raises mid-cleanup.
+    """Tests for DownloadUnpacker.remove_partial_tmp_files — adapter raises mid-cleanup.
 
     The cleanup loop must swallow per-path OSError so one failing
-    remove never blocks the others, AND the multi-file remove_tree
-    branch must swallow its own failure the same way (logged as a
-    warning, no re-raise).
+    remove never blocks the others.
     """
 
     def test_remove_failures_are_logged_and_other_paths_still_removed(self, make_downloads, caplog, logger):
@@ -4535,7 +4521,7 @@ class TestCleanupPartialDownloadFailureInjection:
         downloads = make_downloads(download_file_store=fake)
 
         with caplog.at_level(logging.WARNING, logger=logger.name):
-            downloads.unpacker.remove_partial_download(target, False, "")
+            downloads.unpacker.remove_partial_tmp_files(target)
 
         # The failing transient is still in the fake (remove raised); the
         # other transient was successfully removed.
@@ -4546,30 +4532,6 @@ class TestCleanupPartialDownloadFailureInjection:
         assert target in fake.files
         # Warning mentions the failing path.
         assert any("Cleanup failed for" in rec.message and (target + TMP_EXT) in rec.message for rec in caplog.records)
-
-    def test_remove_tree_failure_is_logged_and_swallowed(self, make_downloads, caplog, logger):
-        from fakes.fake_download_file_store import FakeDownloadFileStore
-
-        fake = FakeDownloadFileStore()
-        target = "/roms/psx/game.zip"
-        extract_dir = "/roms/psx/game"
-        fake.make_dirs(extract_dir)
-        fake.files[os.path.join(extract_dir, "disc1.bin")] = b"\x00" * 16
-        # Inject a remove_tree failure for the extract dir; remove on
-        # the three tmp paths is a no-op (paths absent).
-        fake.remove_tree_failures.add(extract_dir)
-        downloads = make_downloads(download_file_store=fake)
-
-        with caplog.at_level(logging.WARNING, logger=logger.name):
-            # Must NOT raise even though remove_tree raises.
-            downloads.unpacker.remove_partial_download(target, True, "game")
-
-        # The dir is still present (remove_tree raised before clearing).
-        assert extract_dir in fake.dirs
-        # Warning mentions the failing directory.
-        assert any(
-            "Cleanup failed for directory" in rec.message and extract_dir in rec.message for rec in caplog.records
-        )
 
 
 class TestStartDownloadInProgressLeak:
@@ -5217,6 +5179,78 @@ class TestARedownloadOfAnInstalledFolderGameKeepsItsFolder:
 
         assert downloads.queue.entries[1]["status"] == "failed"
         assert {name: (game / name).read_bytes() for name in installed} == installed
+
+
+class TestAFailedDownloadRemovesTheFolderItCreated:
+    _DETAIL: ClassVar[dict[str, Any]] = {
+        "id": 42,
+        "name": "Game",
+        "fs_name": "Game",
+        "fs_name_no_ext": "Game",
+        "platform_slug": "psx",
+        "platform_fs_slug": "psx",
+        "platform_name": "PlayStation",
+        "has_multiple_files": True,
+    }
+
+    async def _run(self, downloads, platform, payload: bytes) -> None:
+        from unittest.mock import patch
+
+        target_path = str(platform / "Game.zip")
+        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(payload)
+
+        with patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer):
+            await downloads.transfer.run(
+                42,
+                self._DETAIL,
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.zip",
+                _admitted(downloads, 42),
+                platform_name="PlayStation",
+            )
+
+    async def test_an_install_record_that_cannot_be_written_takes_the_folder_with_it(self, make_downloads, tmp_path):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+
+        with patch.object(
+            downloads.uow.rom_installs, "save", side_effect=sqlite3.OperationalError("database is locked")
+        ):
+            await self._run(downloads, platform, _zip_bytes({"Game (Disc 1).chd": b"DISC1"}))
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert os.listdir(platform) == []
+
+    async def test_a_folder_that_cannot_be_removed_is_logged_and_the_download_still_fails(
+        self, make_downloads, tmp_path, caplog, logger
+    ):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+
+        with (
+            patch.object(downloads.unpacker._download_file_store, "remove_tree", side_effect=OSError("busy")),
+            caplog.at_level(logging.WARNING, logger=logger.name),
+        ):
+            await self._run(downloads, platform, b"not a zip file")
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        extract_dir = str(platform / "Game")
+        assert any(
+            "Cleanup failed for directory" in rec.message and extract_dir in rec.message for rec in caplog.records
+        )
 
 
 class TestDoDownloadCancelReconcile:
