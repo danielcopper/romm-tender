@@ -14,7 +14,14 @@ import { FC, type ReactElement } from "react";
 import { DialogButton } from "@decky/ui";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../types";
 import { scrollFocusedToCenter } from "../utils/scrollHelpers";
-import { earnedByBadgeId, orderEarnedFirst, type AchievementsLoad } from "../utils/achievements";
+import {
+  achievementBadgeSrc,
+  achievementProgressCounts,
+  earnedByBadgeId,
+  orderEarnedFirst,
+  type AchievementsLoad,
+} from "../utils/achievements";
+import { achievementEmptySentence } from "../utils/achievementsWording";
 import { formatCheevoDate } from "../utils/formatters";
 import { ConnectingIndicator } from "./saves/ConnectingIndicator";
 
@@ -68,7 +75,7 @@ function renderCheevoRow(a: Achievement, earnedMap: Map<string, EarnedAchievemen
     <img
       alt=""
       className={imgClasses}
-      src={isEarned ? a.badge_url : a.badge_url_lock || a.badge_url}
+      src={achievementBadgeSrc(a, isEarned)}
       style={isEarned ? {} : { filter: "grayscale(0.7) opacity(0.6)" }}
     />
   );
@@ -129,8 +136,7 @@ function renderCheevoRow(a: Achievement, earnedMap: Map<string, EarnedAchievemen
 /** The list body: summary bar, progress bar, then the earned rows and the
  *  locked ones, in `orderEarnedFirst`'s order. */
 function renderCheevoList(achievements: Achievement[], progress: AchievementProgress | null): ReactElement {
-  const earned = progress?.earned ?? 0;
-  const total = progress?.total ?? achievements.length;
+  const { earned, total, earnedHardcore, pct } = achievementProgressCounts(achievements, progress);
 
   const earnedMap = earnedByBadgeId(progress);
   const sorted = orderEarnedFirst(achievements, earnedMap);
@@ -138,25 +144,15 @@ function renderCheevoList(achievements: Achievement[], progress: AchievementProg
   const earnedList = sorted.filter((a) => earnedMap.has(a.badge_id));
   const lockedList = sorted.filter((a) => !earnedMap.has(a.badge_id));
 
-  const cheevoChildren: ReactElement[] = [];
-
-  // Summary bar
-  cheevoChildren.push(
+  const cheevoChildren: ReactElement[] = [
     <div key="summary" className="romm-cheevo-summary">
       <span className="romm-cheevo-summary-text">{`${earned} / ${total} Achievements`}</span>
-      {progress?.earned_hardcore ? (
-        <span className="romm-cheevo-summary-sub">{`${progress.earned_hardcore} hardcore`}</span>
-      ) : null}
+      {earnedHardcore > 0 ? <span className="romm-cheevo-summary-sub">{`${earnedHardcore} hardcore`}</span> : null}
     </div>,
-  );
-
-  // Progress bar
-  const pct = total > 0 ? (earned / total) * 100 : 0;
-  cheevoChildren.push(
     <div key="progress-bar" className="romm-cheevo-progress-bar">
       <div className="romm-cheevo-progress-fill" style={{ width: `${pct}%` }} />
     </div>,
-  );
+  ];
 
   if (earnedList.length > 0) {
     cheevoChildren.push(
@@ -179,7 +175,7 @@ function renderCheevoList(achievements: Achievement[], progress: AchievementProg
 }
 
 export const AchievementsTab: FC<{ state: AchievementsLoad }> = ({
-  state: { achievements, progress, loading, isOffline },
+  state: { achievements, progress, loading, isOffline, loadFailed },
 }) => {
   if (loading) {
     // The load pays the backend retry ladder — surface the shared
@@ -189,14 +185,7 @@ export const AchievementsTab: FC<{ state: AchievementsLoad }> = ({
   }
 
   if (achievements.length === 0) {
-    // No cached list to fall back on. When the server is known-offline this is
-    // the degraded state for the fast path (no ladder hang); otherwise it's the
-    // genuine "this game has none" case (#1345).
-    return (
-      <div className="romm-panel-muted">
-        {isOffline ? "RomM offline — achievements unavailable." : "No achievements found for this game"}
-      </div>
-    );
+    return <div className="romm-panel-muted">{achievementEmptySentence(isOffline, loadFailed)}</div>;
   }
 
   return renderCheevoList(achievements, progress);

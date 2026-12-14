@@ -1,16 +1,16 @@
 /**
- * A ROM's RetroAchievements list and progress: the lazy load of both, the map of
- * what is earned, and the earned-first order a list is drawn in.
+ * RetroAchievements loading and shaping for a ROM, shared across surfaces.
  *
  * The hook binds what it holds to the ROM it was read for, and shows it only while
  * that ROM is the one asked about (`docs/architecture/invariants/panel.md`, the entry on
- * per-rom detail state): the game page calls it from the panel, which a version
- * switch does not remount.
+ * per-rom detail state) so a caller that a version switch does not remount never
+ * shows a previous version's achievements.
  */
 
 import { useState, useEffect, useRef } from "react";
-import { getAchievements, getAchievementProgress, debugLog } from "../api/backend";
+import { getAchievements, getAchievementProgress } from "../api/backend";
 import type { Achievement, AchievementProgress, EarnedAchievement } from "../types";
+import { logFailure } from "./backendLog";
 import {
   beginServerLoad,
   reportServerReachable,
@@ -20,11 +20,15 @@ import {
 } from "./connectionState";
 import { detach } from "./detach";
 
+export type ProgressFailure = "no_ra_username" | "error";
+
 export interface AchievementsLoad {
   achievements: Achievement[];
   progress: AchievementProgress | null;
   loading: boolean;
   isOffline: boolean;
+  loadFailed: boolean;
+  progressFailure: ProgressFailure | null;
 }
 
 /** One ROM's answers, tagged with the ROM they were read for. */
@@ -32,9 +36,37 @@ interface LoadedAchievements {
   romId: number;
   achievements: Achievement[];
   progress: AchievementProgress | null;
+  loadFailed: boolean;
+  progressFailure: ProgressFailure | null;
 }
 
 const NO_ACHIEVEMENTS: Achievement[] = [];
+
+function classifyProgressFailure(result: Awaited<ReturnType<typeof getAchievementProgress>>): ProgressFailure | null {
+  if (result.success || result.reason === "server_unreachable") return null;
+  if (result.reason === "no_ra_username") return "no_ra_username";
+  return "error";
+}
+
+function mergeLoadedAchievements(
+  prev: LoadedAchievements | null,
+  romId: number,
+  nextList: Achievement[] | null,
+  nextProgress: AchievementProgress | null,
+  listFailed: boolean,
+  progressFailure: ProgressFailure | null,
+): LoadedAchievements {
+  const kept = prev?.romId === romId ? prev : null;
+  const achievements = nextList ?? kept?.achievements ?? NO_ACHIEVEMENTS;
+  const progress = nextProgress ?? kept?.progress ?? null;
+  return {
+    romId,
+    achievements,
+    progress,
+    loadFailed: listFailed && achievements.length === 0,
+    progressFailure: progress === null ? progressFailure : null,
+  };
+}
 
 /** Load `romId`'s achievement list and progress the first time `isActive` is
  *  true with a `raId` while RomM is not known offline, and keep them while
@@ -103,20 +135,23 @@ export function useAchievements(romId: number | null, raId: number | null, isAct
         }
         // A failed answer keeps the last-known list or progress rather than
         // emptying it on a transient blip.
-        setLoaded((prev) => {
-          const kept = prev?.romId === forRom ? prev : null;
-          return {
-            romId: forRom,
-            achievements: listResult.success ? listResult.achievements : (kept?.achievements ?? NO_ACHIEVEMENTS),
-            progress: progressResult.success ? progressResult : (kept?.progress ?? null),
-          };
-        });
+        setLoaded((prev) =>
+          mergeLoadedAchievements(
+            prev,
+            forRom,
+            listResult.success ? listResult.achievements : null,
+            progressResult.success ? progressResult : null,
+            !listResult.success && !unreachable,
+            classifyProgressFailure(progressResult),
+          ),
+        );
         setLoadingFor(null);
       } catch (e) {
-        detach(debugLog(`Failed to load achievements: ${e}`));
+        logFailure("useAchievements", "load achievements for", forRom, e);
         if (!cancelled) {
           settled = true;
           loadedRef.current = null;
+          setLoaded((prev) => mergeLoadedAchievements(prev, forRom, null, null, true, "error"));
           setLoadingFor(null);
         }
       } finally {
@@ -143,6 +178,8 @@ export function useAchievements(romId: number | null, raId: number | null, isAct
     progress: shown?.progress ?? null,
     loading: loadingFor !== null && loadingFor === romId,
     isOffline,
+    loadFailed: shown?.loadFailed ?? false,
+    progressFailure: shown?.progressFailure ?? null,
   };
 }
 
@@ -155,15 +192,64 @@ export function earnedByBadgeId(progress: AchievementProgress | null): Map<strin
   return earnedMap;
 }
 
-/** A copy of `achievements`, earned first, then by `display_order`. */
-export function orderEarnedFirst(
+type EarnedMap = ReadonlyMap<string, EarnedAchievement>;
+
+function sortAchievements(
   achievements: readonly Achievement[],
-  earnedMap: ReadonlyMap<string, EarnedAchievement>,
+  earnedMap: EarnedMap,
+  compareEarned?: (a: EarnedAchievement, b: EarnedAchievement) => number,
 ): Achievement[] {
   return [...achievements].sort((a, b) => {
-    const aEarned = earnedMap.has(a.badge_id) ? 0 : 1;
-    const bEarned = earnedMap.has(b.badge_id) ? 0 : 1;
-    if (aEarned !== bEarned) return aEarned - bEarned;
+    const aData = earnedMap.get(a.badge_id);
+    const bData = earnedMap.get(b.badge_id);
+    if (Boolean(aData) !== Boolean(bData)) return aData ? -1 : 1;
+    if (compareEarned && aData && bData) {
+      const byEarned = compareEarned(aData, bData);
+      if (byEarned !== 0) return byEarned;
+    }
     return (a.display_order || 0) - (b.display_order || 0);
   });
+}
+
+function compareUnlockDateDesc(a: EarnedAchievement, b: EarnedAchievement): number {
+  return b.date.localeCompare(a.date);
+}
+
+/** A copy of `achievements`, earned first, then by `display_order`. */
+export const orderEarnedFirst = (achievements: readonly Achievement[], earnedMap: EarnedMap): Achievement[] =>
+  sortAchievements(achievements, earnedMap);
+
+/**
+ * A copy of `achievements`, earned first ordered by unlock date descending
+ * (dated unlocks before undated, equal dates broken by `display_order`), then
+ * locked ordered by `display_order`.
+ */
+export const orderEarnedRecentFirst = (achievements: readonly Achievement[], earnedMap: EarnedMap): Achievement[] =>
+  sortAchievements(achievements, earnedMap, compareUnlockDateDesc);
+
+interface AchievementProgressCounts {
+  earned: number;
+  total: number;
+  earnedHardcore: number;
+  pct: number;
+}
+
+export function achievementBadgeSrc(achievement: Achievement, isEarned: boolean): string {
+  return isEarned ? achievement.badge_url : achievement.badge_url_lock || achievement.badge_url;
+}
+
+/**
+ * Summary counts and clamped completion percentage (`0..100`) from an
+ * achievement list and its progress answer. Falls back to `achievements.length`
+ * when progress is absent or reports `total: 0`.
+ */
+export function achievementProgressCounts(
+  achievements: readonly Achievement[],
+  progress: AchievementProgress | null,
+): AchievementProgressCounts {
+  const earned = progress?.earned ?? 0;
+  const total = progress && progress.total > 0 ? progress.total : achievements.length;
+  const earnedHardcore = progress?.earned_hardcore ?? 0;
+  const pct = total > 0 ? Math.min(100, Math.max(0, (earned / total) * 100)) : 0;
+  return { earned, total, earnedHardcore, pct };
 }

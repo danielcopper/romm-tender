@@ -64,6 +64,21 @@ export const BACKDROP_BUTTON_STYLE: CSSProperties = {
   cursor: "default",
 };
 
+export const DIALOG_BOX_BASE_STYLE: CSSProperties = {
+  maxWidth: "92vw",
+  maxHeight: "88vh",
+  background: "linear-gradient(180deg, #243547 0%, #17212b 40%, #0e141b 100%)",
+  backgroundColor: "#161e27",
+  border: "1px solid rgba(255, 255, 255, 0.15)",
+  borderRadius: "6px",
+  boxShadow: "0 16px 48px rgba(0, 0, 0, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.12)",
+  position: "relative",
+  zIndex: 1,
+  color: "#c7d5e0",
+  fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+  outline: "none",
+};
+
 export const ACCENT_BLUE = "#1a9fff";
 export const SYNCED_GREEN = "#5ba32b";
 export const ATTENTION_AMBER = "#d4a72c";

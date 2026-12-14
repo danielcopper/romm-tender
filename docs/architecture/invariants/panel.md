@@ -95,8 +95,10 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   `frontend/src/index.test.tsx`, `frontend/src/bigpicture/RomMGameInfoPanel.test.tsx`,
   `frontend/src/bigpicture/RomMPlaySection.test.tsx`, `frontend/src/bigpicture/CustomPlayButton.test.tsx`,
   `frontend/src/utils/launchInterceptor.test.ts`, `frontend/src/boot/FallbackActions.test.tsx` and, in the desktop dev
-  build, `frontend/src/desktop/gameview/PlayButton.test.tsx`, `frontend/src/desktop/gameview/EmulationSettings.test.tsx`
-  and `frontend/src/desktop/gameview/SaveManagementCard.test.tsx`, each in its stranded-panel `describe` block (or
+  build, `frontend/src/desktop/gameview/PlayButton.test.tsx`,
+  `frontend/src/desktop/gameview/EmulationSettings.test.tsx`,
+  `frontend/src/desktop/gameview/SaveManagementCard.test.tsx` and
+  `frontend/src/desktop/gameview/AchievementsCard.test.tsx`, each in its stranded-panel `describe` block (or
   `"gates before mounting content"` in `SaveManagementCard.test.tsx`). They pin the six shells a shipped bundle has that
   gate today: the Quick Access root (`QAMPanel` in `frontend/src/index.tsx`) renders the card above its page switch, so
   no page component runs; the game page's section (`RomMGameInfoPanel.tsx`) renders it ahead of every other card and of
@@ -108,26 +110,27 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   give way to the answer — every button but Restart Steam, which asks Steam rather than the backend — with the line that
   an update's result shows after the reload or restart that answer names. In the desktop dev build the desktop client's
   Play button (`frontend/src/desktop/gameview/PlayButton.tsx`) renders nothing, and the Emulation card
-  (`frontend/src/desktop/gameview/EmulationSettings.tsx`) and Saves card
-  (`frontend/src/desktop/gameview/SaveManagementCard.tsx`) render nothing and issue no backend reads, since none of them
-  has Resume and every press they offer needs the backend, pinned by the stranded-panel `describe` blocks of
-  `frontend/src/desktop/gameview/PlayButton.test.tsx` and `frontend/src/desktop/gameview/EmulationSettings.test.tsx` and
-  the stranded-panel test in `frontend/src/desktop/gameview/SaveManagementCard.test.tsx`. **Why**: a stranded panel is
-  never admitted again — it holds the token of a backend process that is gone — so every press that reaches the backend
-  could only fail. Before #2275 each such press failed in a way of its own: some with the answer, some with a bare
-  failure, some with a wrong reason, some with nothing at all, leaving a switch at a value that was never saved; Play on
-  a page opened before the restart started the game without its pre-launch save sync. A gate at the shells covers a
-  press added inside them later without a change of its own, where a message per press would be a rule every new failure
-  path has to remember. **What fails green**: a new surface outside the shells — another element injected into Steam's
-  game page, another hook on Steam's launch — offers presses that can only fail, and nothing notices: `api/host` is
-  stubbed suite-wide, so a test of that surface sees a stranded panel only if it arranges one
-  (`frontend/src/test-utils/stranded-panel.ts`). That half is prompt-only: such a surface gates itself on
-  `useStrandedAnswer()` in a component or `strandedAnswer()` in a handler. **The exceptions are deliberate**: a Tender
-  dialog or menu already open when the panel is stranded stays open and its buttons fail as before (#2275 D6), since
-  closing every one would need one opener in place of `showModal` and `showContextMenu` everywhere one is opened, and
-  Stop Game in a menu opened before the strand says at once that it cannot stop the game; a Play press on a game already
-  running passes the interceptor, whose running-game guard comes before the cancel. Detail:
-  `docs/architecture/loading-the-panel.md` → What the stranded panel is told
+  (`frontend/src/desktop/gameview/EmulationSettings.tsx`), Saves card
+  (`frontend/src/desktop/gameview/SaveManagementCard.tsx`) and Achievements card
+  (`frontend/src/desktop/gameview/AchievementsCard.tsx`) render nothing and issue no backend reads, since none of them
+  has Resume and their reads or presses need the backend, pinned by the stranded-panel `describe` blocks of
+  `frontend/src/desktop/gameview/PlayButton.test.tsx`, `frontend/src/desktop/gameview/EmulationSettings.test.tsx` and
+  `frontend/src/desktop/gameview/AchievementsCard.test.tsx` and the stranded-panel test in
+  `frontend/src/desktop/gameview/SaveManagementCard.test.tsx`. **Why**: a stranded panel is never admitted again — it
+  holds the token of a backend process that is gone — so every press that reaches the backend could only fail. Before
+  #2275 each such press failed in a way of its own: some with the answer, some with a bare failure, some with a wrong
+  reason, some with nothing at all, leaving a switch at a value that was never saved; Play on a page opened before the
+  restart started the game without its pre-launch save sync. A gate at the shells covers a press added inside them later
+  without a change of its own, where a message per press would be a rule every new failure path has to remember. **What
+  fails green**: a new surface outside the shells — another element injected into Steam's game page, another hook on
+  Steam's launch — offers presses that can only fail, and nothing notices: `api/host` is stubbed suite-wide, so a test
+  of that surface sees a stranded panel only if it arranges one (`frontend/src/test-utils/stranded-panel.ts`). That half
+  is prompt-only: such a surface gates itself on `useStrandedAnswer()` in a component or `strandedAnswer()` in a
+  handler. **The exceptions are deliberate**: a Tender dialog or menu already open when the panel is stranded stays open
+  and its buttons fail as before (#2275 D6), since closing every one would need one opener in place of `showModal` and
+  `showContextMenu` everywhere one is opened, and Stop Game in a menu opened before the strand says at once that it
+  cannot stop the game; a Play press on a game already running passes the interceptor, whose running-game guard comes
+  before the cancel. Detail: `docs/architecture/loading-the-panel.md` → What the stranded panel is told
 
 - **Every write into per-rom detail state that crosses an `await` is bound to a rom identity** — test + prompt-only
 
@@ -137,12 +140,14 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   (`bindRom`, `bindRomInState`); `useAchievements` (`frontend/src/utils/achievements.ts`) by tagging each answer with
   the rom it was read for (`forRom`) and showing it only while that rom shows, and `useRomMetadata`
   (`frontend/src/utils/useRomMetadata.ts`), `EmulationSettings` (`frontend/src/desktop/gameview/EmulationSettings.tsx`,
-  in the desktop dev build) and `SaveManagementCard` (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, in the
+  in the desktop dev build), `SaveManagementCard` (`frontend/src/desktop/gameview/SaveManagementCard.tsx`, in the
   desktop dev build — keyed by `detail.romId` on `SaveManagementCardContent` so a version switch tears down its subtree
   alongside `isCancelled()` and `mountedRef` guards across `SaveManagementCard.tsx`, `DesktopSlotPanel`
   (`frontend/src/desktop/gameview/DesktopSlotPanel.tsx` / `frontend/src/utils/useSlotPanelState.ts`) and
   `DesktopVersionHistory` (`frontend/src/desktop/gameview/DesktopVersionHistory.tsx` /
-  `frontend/src/utils/useFileVersionHistory.ts`)) the same way. Both disc selectors
+  `frontend/src/utils/useFileVersionHistory.ts`)) and `AchievementsCard`
+  (`frontend/src/desktop/gameview/AchievementsCard.tsx`, in the desktop dev build — keyed by `romId` on
+  `AchievementsCardContent` over `useAchievements`) the same way. Both disc selectors
   (`frontend/src/bigpicture/DiscSelector.tsx`, `frontend/src/desktop/gameview/DiscSelector.tsx`) read and pick through
   `useDiscSelection` (`frontend/src/utils/useDiscSelection.ts`), which compares the rom a disc read or a pick was issued
   for with the rom it holds bound (`romIdRef`) and drops the answer where the two differ; the detail read that sets that
@@ -162,20 +167,21 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   The panel component itself holds none of these writes. `RomBinding` is built by `bindRom` for a read a run of the
   `[appId]` effect issued and by `bindRomInState` for the active tab's panes, whose writer is built during render; the
   achievements load's tagging means its state cannot outlive the identity it was read for; `useRomMetadata`,
-  `EmulationSettings` and `SaveManagementCard` are the desktop game view's metadata, BIOS / launch-verdict and save-sync
-  reads. A version switch changes the rom without closing, so neither the store's generation counter nor the panel's
-  `[appId]` effect sees this class. Binding answers the wrong-rom question only; the ordering of two answers for the
-  SAME rom is #1717. Five writes are unbound. Four are ordered: the two identity writes and `useDiscSelection`'s detail
-  read (one write, which both selectors share) install what a binding would compare against, so ordering is all they can
-  have, and the fourth is the panel's lazy SAVES-tab slot load, ordered by the `slots` ticket. The fifth, the store's
-  `cached.bios_status` fold, has neither — it runs in the same synchronous run as its guard. The event lane's
-  `rereadBiosAnswer` re-reads `get_bios_status` for the rom it shows, whose emulator is resolved per ROM — a per-game
-  pin over the platform's pick — and takes the `bios` ticket the panel's other BIOS re-reads take (#1718). The play
-  button's exclusion is #1714. The panel's fourteen bound sites each carry a version-switch test
-  (`frontend/src/bigpicture/RomMGameInfoPanel.test.tsx`), `useRomMetadata`'s, `EmulationSettings`'s and
-  `SaveManagementCard`'s bindings are pinned by `frontend/src/utils/useRomMetadata.test.ts`,
-  `frontend/src/desktop/gameview/EmulationSettings.test.tsx` and
-  `frontend/src/desktop/gameview/SaveManagementCard.test.tsx`, `useDiscSelection`'s by the version-switch tests of both
+  `EmulationSettings`, `SaveManagementCard` and `AchievementsCard` are the desktop game view's metadata, BIOS /
+  launch-verdict, save-sync and achievements reads. A version switch changes the rom without closing, so neither the
+  store's generation counter nor the panel's `[appId]` effect sees this class. Binding answers the wrong-rom question
+  only; the ordering of two answers for the SAME rom is #1717. Five writes are unbound. Four are ordered: the two
+  identity writes and `useDiscSelection`'s detail read (one write, which both selectors share) install what a binding
+  would compare against, so ordering is all they can have, and the fourth is the panel's lazy SAVES-tab slot load,
+  ordered by the `slots` ticket. The fifth, the store's `cached.bios_status` fold, has neither — it runs in the same
+  synchronous run as its guard. The event lane's `rereadBiosAnswer` re-reads `get_bios_status` for the rom it shows,
+  whose emulator is resolved per ROM — a per-game pin over the platform's pick — and takes the `bios` ticket the panel's
+  other BIOS re-reads take (#1718). The play button's exclusion is #1714. The panel's fourteen bound sites each carry a
+  version-switch test (`frontend/src/bigpicture/RomMGameInfoPanel.test.tsx`), `useRomMetadata`'s, `EmulationSettings`'s,
+  `SaveManagementCard`'s and `AchievementsCard`'s bindings are pinned by `frontend/src/utils/useRomMetadata.test.ts`,
+  `frontend/src/desktop/gameview/EmulationSettings.test.tsx`,
+  `frontend/src/desktop/gameview/SaveManagementCard.test.tsx` and
+  `frontend/src/desktop/gameview/AchievementsCard.test.tsx`, `useDiscSelection`'s by the version-switch tests of both
   selectors in `frontend/src/bigpicture/DiscSelector.test.tsx` and
   `frontend/src/desktop/gameview/DiscSelector.test.tsx`, and the Saves tab's keys by
   `frontend/src/bigpicture/SavesTab.panelState.test.tsx` and

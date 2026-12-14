@@ -24,10 +24,7 @@ if TYPE_CHECKING:
 
 
 class NoRaUsername(NamedRefused):
-    """No RetroAchievements username could be had, so there is no progress to read.
-
-    The RomM user profile names none, or it could not be read and none is cached.
-    """
+    """The RomM user profile has no RetroAchievements username configured, so there is no progress to read."""
 
     reason = "no_ra_username"
 
@@ -91,22 +88,26 @@ class AchievementsService:
         return ""
 
     async def _fetch_ra_username(self):
-        """Fetch RA username from RomM user profile and cache it."""
+        """Fetch RA username from RomM user profile and cache it.
+
+        A RomM error answers from the stale cached username where there is one,
+        and otherwise propagates.
+        """
         try:
             user_data = await self._loop.run_in_executor(None, self._romm_api.get_current_user)
-            ra_username = (user_data.get("ra_username") or "").strip()
-            self._achievements_cache["_ra_user"] = {
-                "username": ra_username,
-                "cached_at": self._clock.time(),
-            }
-            return ra_username
-        except Exception as e:
-            self._logger.warning(f"Failed to fetch RA username from RomM: {e}")
-            # Return stale cache if available
+        except RommApiError as e:
             cached = self._achievements_cache.get("_ra_user")
-            if cached:
-                return cached.get("username", "")
-            return ""
+            stale_username = cached.get("username", "") if cached else ""
+            if not stale_username:
+                raise
+            self._log_romm_error("Failed to fetch RA username from RomM, answering the stale username", e)
+            return stale_username
+        ra_username = (user_data.get("ra_username") or "").strip()
+        self._achievements_cache["_ra_user"] = {
+            "username": ra_username,
+            "cached_at": self._clock.time(),
+        }
+        return ra_username
 
     def _get_achievements_cache_entry(self, rom_id_str):
         """Get cached achievement data for a ROM if not expired."""

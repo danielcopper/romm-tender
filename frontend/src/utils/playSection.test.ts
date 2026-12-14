@@ -1,5 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { resolveSaveSyncLabel, applySaveSyncDisplay, extractBiosInfo, extractCoreInfo, timeoutMs } from "./playSection";
+import {
+  resolveSaveSyncLabel,
+  applySaveSyncDisplay,
+  extractBiosInfo,
+  extractCoreInfo,
+  formatAchievementCount,
+  timeoutMs,
+} from "./playSection";
 import { libretroEmu } from "../test-utils/coreFixtures";
 import type { CoreInfo, SaveStatus, SaveSyncDisplay } from "../types";
 import { coreInfo as coreInfoFixture } from "../test-utils/coreFixtures";
@@ -304,6 +311,17 @@ describe("extractCoreInfo", () => {
     );
     expect(result.emulators).toEqual([]);
     expect(result.emulatorDataAvailable).toBe(false);
+  });
+});
+
+describe("formatAchievementCount", () => {
+  it("formats earned/total when total is positive, earned alone when total is 0, and total or em-dash when earned is null", () => {
+    expect(formatAchievementCount(5, 10)).toBe("5/10");
+    expect(formatAchievementCount(0, 10)).toBe("0/10");
+    expect(formatAchievementCount(3, 0)).toBe("3");
+    expect(formatAchievementCount(0, 0)).toBe("0");
+    expect(formatAchievementCount(null, 5)).toBe("5");
+    expect(formatAchievementCount(null, 0)).toBe("\u2014");
   });
 });
 

@@ -13,7 +13,8 @@
  *
  * Read by:
  *   - MainPage.tsx, RomMGameInfoPanel.tsx, RomMPlaySection.tsx and the desktop
- *     surface's GameView.tsx, all through {@link useMigrationStatus}
+ *     surface's GameView.tsx and PlayButtonBadges.tsx, all through
+ *     {@link useMigrationStatus}
  *   - launchGateOps.ts, which reads the current status through
  *     {@link getMigrationState} outside of any render
  *

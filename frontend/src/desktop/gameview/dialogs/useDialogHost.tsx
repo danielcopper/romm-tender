@@ -19,12 +19,12 @@ interface DialogHost {
 }
 
 /**
- * Draws the dialog into the body of the document the host is mounted in. Not in
+ * Draws its children into the body of the document it is mounted in. Not in
  * place: the play bar can carry a `backdrop-filter` (`stickyPlayBarController`
  * sets one), which makes it the containing block of every `position: fixed`
  * descendant, so a dialog drawn inside it would be clipped to the bar.
  */
-const DialogPortal: FC<{ children: ReactNode }> = ({ children }) => {
+export const DialogPortal: FC<{ children: ReactNode }> = ({ children }) => {
   const [anchor, setAnchor] = useState<HTMLSpanElement | null>(null);
   const target = anchor?.ownerDocument.body ?? null;
   return (

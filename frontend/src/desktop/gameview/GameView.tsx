@@ -15,6 +15,7 @@ import { registerConnectionHeartbeat } from "../../utils/connectionHeartbeat";
 import { useMigrationStatus } from "../../utils/migrationStore";
 import { useMigrationRefresh } from "../../utils/migrationRefresh";
 import { AboutDetails } from "./AboutDetails";
+import { AchievementsCard } from "./AchievementsCard";
 import { EmulationSettings } from "./EmulationSettings";
 import { MigrationBlockedCard } from "./MigrationBlockedCard";
 import { SaveManagementCard } from "./SaveManagementCard";
@@ -60,6 +61,7 @@ export const GameView: FC<GameViewProps> = ({ appId }) => {
 
   const metadata = useRomMetadata(detail.romId);
   const title = appStore.GetAppOverviewByAppID(appId)?.display_name || detail.romName;
+  const covers = steamsCover(appId, detail.romId);
 
   if (migration.pending) {
     return (
@@ -74,17 +76,13 @@ export const GameView: FC<GameViewProps> = ({ appId }) => {
       <div style={COLUMNS_STYLE}>
         <div style={COLUMN_STYLE}>
           <div style={CARD_STYLE}>
-            <AboutDetails
-              title={title}
-              platformName={detail.platformName}
-              metadata={metadata}
-              covers={steamsCover(appId, detail.romId)}
-            />
+            <AboutDetails title={title} platformName={detail.platformName} metadata={metadata} covers={covers} />
           </div>
           <EmulationSettings appId={appId} detail={detail} />
         </div>
         <div style={COLUMN_STYLE}>
           <SaveManagementCard appId={appId} detail={detail} />
+          <AchievementsCard romId={detail.romId} raId={detail.raId} title={title} covers={covers} />
         </div>
       </div>
     </div>

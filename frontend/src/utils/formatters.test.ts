@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
   formatBytes,
   formatCheevoDate,
+  formatCheevoUnlockDate,
   formatLastPlayed,
   formatPlaytime,
   formatSteamPlaytime,
@@ -96,8 +97,8 @@ const realToLocaleDateString = Date.prototype.toLocaleDateString;
 /** Format dates as a Steam client in *locale* would: the code under test asks
  *  for the context's own language (`undefined`), which a test cannot set, and
  *  a call that names a language fails the test. */
-function formatDatesIn(locale: string): void {
-  vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (
+function formatDatesIn(locale: string) {
+  return vi.spyOn(Date.prototype, "toLocaleDateString").mockImplementation(function (
     this: Date,
     locales?: Intl.LocalesArgument,
     options?: Intl.DateTimeFormatOptions,
@@ -327,5 +328,34 @@ describe("formatCheevoDate", () => {
 
   it("leaves a date with no time part as it is", () => {
     expect(formatCheevoDate("2025-02-14")).toBe("2025-02-14");
+  });
+});
+
+describe("formatCheevoUnlockDate", () => {
+  beforeEach(() => {
+    vi.stubEnv("TZ", "America/New_York");
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it("parses space-separated UTC timestamps and formats in the local time zone and runtime locale", () => {
+    const spy = formatDatesIn("en-US");
+
+    expect(formatCheevoUnlockDate("2025-02-22 12:48:00")).toBe("Feb 22, 2025, 7:48 AM");
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it("preserves explicit ISO T separator and timezone offsets without doubling Z", () => {
+    formatDatesIn("en-US");
+
+    expect(formatCheevoUnlockDate("2025-02-22T12:48:00Z")).toBe("Feb 22, 2025, 7:48 AM");
+    expect(formatCheevoUnlockDate("2025-02-22T14:48:00+02:00")).toBe("Feb 22, 2025, 7:48 AM");
+  });
+
+  it("falls back to stripping seconds when parsing fails", () => {
+    expect(formatCheevoUnlockDate("invalid-date 12:34:56")).toBe("invalid-date 12:34");
   });
 });
