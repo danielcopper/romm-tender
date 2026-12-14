@@ -167,8 +167,8 @@ describe("AdoptExistingModal — where the download would write", () => {
   it("says Tender cannot use it yet", () => {
     const { container } = renderModal();
     expect(container.textContent).toContain(
-      "A file is already where this game would be downloaded in Tender's library. Tender did not put it there and " +
-        "cannot use it yet, so it will not be touched until you decide.",
+      "A file is already where this game would be downloaded in Tender's library. Tender holds no record of it " +
+        "and cannot use it yet, so it will not be touched until you decide.",
     );
   });
 });

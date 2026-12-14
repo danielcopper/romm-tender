@@ -112,8 +112,8 @@ export function existingIntro(occupied: TargetOccupiedResult, candidate: boolean
   const noun = nounFor(occupied);
   return candidate
     ? `This ${noun} carries this game's name. Tender did not put it there, so it will not be touched until you decide.`
-    : `A ${noun} is already where this game would be downloaded in Tender's library. Tender did not put it there and ` +
-        "cannot use it yet, so it will not be touched until you decide.";
+    : `A ${noun} is already where this game would be downloaded in Tender's library. Tender holds no record of it ` +
+        "and cannot use it yet, so it will not be touched until you decide.";
 }
 
 /**

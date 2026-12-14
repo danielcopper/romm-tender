@@ -47,8 +47,8 @@ describe("DesktopAdoptExistingDialog", () => {
     renderDialog();
     const dialog = screen.getByRole("dialog", { name: "This Game Is Already on Your Device" });
     expect(dialog).toHaveTextContent(
-      "A file is already where this game would be downloaded in Tender's library. Tender did not put it there and " +
-        "cannot use it yet",
+      "A file is already where this game would be downloaded in Tender's library. Tender holds no record of it " +
+        "and cannot use it yet",
     );
     expect(dialog).toHaveTextContent("On this device");
     expect(dialog).toHaveTextContent("On the server");
