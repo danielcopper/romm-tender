@@ -16,8 +16,8 @@ from typing import TYPE_CHECKING, Any
 from domain.emulator_choice import starting_entry
 from domain.platform_system import PlatformKeys, system_key
 from domain.save_answer import UNESTABLISHED_NOT_ASKED, unestablished_answer
-from lib.library_folder import library_platform_folder
-from lib.path_safety import PathTraversalError, safe_join
+from lib.library_folder import library_game_path
+from lib.path_safety import PathTraversalError
 
 if TYPE_CHECKING:
     import logging
@@ -195,8 +195,7 @@ class RomInfoService:
         if system is None:
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
         try:
-            folder = library_platform_folder(self._tender_folder.place().folder, rom.platform_fs_slug)
-            content_path = safe_join(folder, rom.fs_name)
+            content_path = library_game_path(self._tender_folder.place().folder, rom.platform_fs_slug, rom.fs_name)
         except PathTraversalError:
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
         return self._ask_resolver(system, content_path, entry(), installed=False)

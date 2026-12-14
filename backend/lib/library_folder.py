@@ -15,3 +15,8 @@ class PlatformFolderUnknown(NamedRefused):
 def library_platform_folder(tender_folder: str, platform_folder: str) -> str:
     """Raises :class:`~lib.path_safety.PathTraversalError` where *platform_folder* would leave the library."""
     return safe_join(safe_join(tender_folder, LIBRARY_FOLDER), platform_folder)
+
+
+def library_game_path(tender_folder: str, platform_folder: str, fs_name: str) -> str:
+    """Raises :class:`~lib.path_safety.PathTraversalError` where the game's place would leave the library."""
+    return safe_join(library_platform_folder(tender_folder, platform_folder), fs_name)

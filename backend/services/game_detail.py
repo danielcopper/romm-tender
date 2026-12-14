@@ -21,8 +21,8 @@ from domain.emulator_choice import starting_entry
 from domain.platform_names import PLATFORM_NAMES_KEY, platform_display_name
 from domain.platform_system import PlatformKeys
 from domain.save_status import compute_save_sync_display
-from lib.library_folder import library_platform_folder
-from lib.path_safety import PathTraversalError, safe_join
+from lib.library_folder import library_game_path
+from lib.path_safety import PathTraversalError
 
 if TYPE_CHECKING:
     import asyncio
@@ -368,8 +368,7 @@ class GameDetailService:
         if not rom.fs_name or not rom.platform_fs_slug:
             return False
         try:
-            folder = library_platform_folder(self._tender_folder.place().folder, rom.platform_fs_slug)
-            target = safe_join(folder, rom.fs_name)
+            target = library_game_path(self._tender_folder.place().folder, rom.platform_fs_slug, rom.fs_name)
         except PathTraversalError:
             return False
         return self._path_exists.exists(target)
