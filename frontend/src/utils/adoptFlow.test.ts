@@ -237,7 +237,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   });
 
   it("adopt records the install and tells the caller in order", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     vi.mocked(backend.adoptExistingRom).mockResolvedValue(ADOPTED);
     const { flow, dialogs } = makeFlow();
     dialogs.showExisting.mockResolvedValue("adopt");
@@ -250,10 +250,10 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
       globalThis.removeEventListener("romm_data_changed", dataChanged);
     }
 
-    expect(vi.mocked(backend.adoptExistingRom).mock.calls).toEqual([[ROM_ID, "/roms/n64/game.z64", null]]);
+    expect(vi.mocked(backend.adoptExistingRom).mock.calls).toEqual([[ROM_ID, CANDIDATE.path, null]]);
     expect(log).toEqual([
       "busy:true",
-      "occupied:true",
+      "candidate:true",
       "busy:false",
       "busy:true",
       "occupied:false",
@@ -266,7 +266,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   });
 
   it("names the ROM generically when the caller has no name for it", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     vi.mocked(backend.adoptExistingRom).mockResolvedValue(ADOPTED);
     const { flow, dialogs } = makeFlow({ romName: "" });
     dialogs.showExisting.mockResolvedValue("adopt");
@@ -277,7 +277,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   });
 
   it("a refused adoption toasts its message, is logged as a warning and leaves the flags alone", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     vi.mocked(backend.adoptExistingRom).mockResolvedValue({
       success: false,
       reason: "nothing_to_adopt",
@@ -292,11 +292,11 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
     expect(backend.logWarn).toHaveBeenCalledExactlyOnceWith(
       "test: the backend refused to adopt romId=42: nothing_to_adopt: The files are no longer there — nothing was adopted",
     );
-    expect(log).toEqual(["busy:true", "occupied:true", "busy:false", "busy:true", "busy:false"]);
+    expect(log).toEqual(["busy:true", "candidate:true", "busy:false", "busy:true", "busy:false"]);
   });
 
   it("a refused adoption with no message still says what failed", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     vi.mocked(backend.adoptExistingRom).mockResolvedValue({ success: false, reason: "nothing_to_adopt", message: "" });
     const { flow, dialogs } = makeFlow();
     dialogs.showExisting.mockResolvedValue("adopt");
@@ -310,7 +310,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   });
 
   it("a thrown adoption is toasted, logged as an error and busy cleared", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     vi.mocked(backend.adoptExistingRom).mockRejectedValue(new Error("bridge down"));
     const { flow, dialogs } = makeFlow();
     dialogs.showExisting.mockResolvedValue("adopt");
@@ -359,7 +359,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   ])(
     "hands a hook that throws after a successful adoption (%s) to the caller as an adoption that was recorded",
     async (_case, arrange, breakHook) => {
-      vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+      vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
       arrange();
       const { flow, dialogs } = makeFlow();
       dialogs.showExisting.mockResolvedValue("adopt");
@@ -423,7 +423,7 @@ describe("runDownloadWithAdoption — content at the game's own location", () =>
   });
 
   it("hands a taken-names question that rejects during an adoption to the caller, with busy ended", async () => {
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(FOUND);
     vi.mocked(backend.adoptExistingRom).mockResolvedValue(COLLISIONS);
     const { flow, dialogs } = makeFlow();
     dialogs.showExisting.mockResolvedValue("adopt");
@@ -735,14 +735,14 @@ describe("runDownloadWithAdoption — a single zip and its folder both in the wa
     expect(vi.mocked(backend.adoptExistingRom)).not.toHaveBeenCalled();
   });
 
-  it("adopts the folder the second dialog showed", async () => {
+  it("adopts nothing of what lies where the download would write", async () => {
     vi.mocked(backend.startDownload).mockResolvedValueOnce(ZIP_OCCUPIED).mockResolvedValueOnce(FOLDER_OCCUPIED);
-    vi.mocked(backend.adoptExistingRom).mockResolvedValue(ADOPTED);
     const { flow, dialogs } = makeFlow();
     dialogs.showExisting.mockResolvedValueOnce("replace").mockResolvedValueOnce("adopt");
 
-    await expect(runDownloadWithAdoption(flow)).resolves.toBe("adopted");
+    await expect(runDownloadWithAdoption(flow)).resolves.toBe("cancelled");
 
-    expect(vi.mocked(backend.adoptExistingRom).mock.calls).toEqual([[ROM_ID, "/roms/saturn/Game", null]]);
+    expect(vi.mocked(backend.adoptExistingRom)).not.toHaveBeenCalled();
+    expect(vi.mocked(backend.startDownload)).toHaveBeenCalledTimes(2);
   });
 });

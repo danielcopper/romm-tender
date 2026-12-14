@@ -421,13 +421,15 @@ and the BIOS table says so ([Where downloads go](bios-management.md#where-downlo
 RetroDECK's ROM folder keeps the system it was downloaded under, and the buttons on its **BIOS** tab fetch and link the
 files for that system.
 
-**A download does not need RetroDECK.** It lands in Tender's library, so RetroDECK not installed, switched off in
-**Settings › Emulator sources**, or naming no ROM folder for the game's system refuses no download; Tender then only
-cannot look in RetroDECK's ROM folder for a copy of the game already there. **Use Existing Files** and **Check Against
-Server** work on that folder and still need it: they are refused, saying why, while RetroDECK is not installed
-(**Downloads need RetroDECK, which is not installed.**), while it is switched off (**Downloads need RetroDECK, which is
-switched off in Settings › Emulator sources.**), or where it names no ROM folder for the game's system (**RetroDECK
-names no ROM folder for _system_, so Tender cannot download this game.**).
+**A download does not need RetroDECK.** It lands in Tender's library. RetroDECK's folders are asked only by the search
+for a copy of the game already on your device, which finds none where they are refused, and by the removal of a copy you
+chose to download over, which RetroDECK's refusal stops. So RetroDECK not installed, switched off in **Settings ›
+Emulator sources**, or naming no ROM folder for the game's system refuses no download. Using or removing a copy in
+RetroDECK's ROM folder is then refused, saying why: while RetroDECK is not installed (**Using or removing a copy in
+RetroDECK's ROM folder needs RetroDECK, which is not installed.**), while it is switched off (**Using or removing a copy
+in RetroDECK's ROM folder needs RetroDECK, which is switched off in Settings › Emulator sources.**), or where it names
+no ROM folder for the game's system (**RetroDECK names no ROM folder for _system_, so Tender cannot use or remove a copy
+of this game there.**).
 
 **Tender uses no folder of RetroDECK's that is only a guess.** Where RetroDECK's settings file does not say where a
 folder is — the file is missing, cannot be read or is damaged, or it leaves that folder out — the folder Tender would
@@ -461,9 +463,14 @@ game is on is left untouched ([The Switch-version control](#the-switch-version-c
 
 ### When the game is already on your device
 
-A game may already be sitting exactly where a download would write — because you copied ROMs into your RetroDECK folders
-yourself, or because another version of the same game was downloaded to that place. Tender never writes over it.
-Instead, the Play button reads **Use Existing Files**, and pressing it opens a dialog rather than starting a download.
+Something Tender holds no record of may already be sitting exactly where a download would write in Tender's library — a
+file or folder you put there yourself, or one left by a download Tender has since forgotten. Tender never writes over
+it. Instead, the Play button reads **Use Existing Files**, and pressing it opens a dialog rather than starting a
+download. Tender cannot use what lies in its library yet, so that dialog offers only **Download Instead**, which asks a
+second time and names what will be removed, and **Cancel**.
+
+A copy of the game in RetroDECK's ROM folder is found by the search below and opens the same dialog with all its
+choices.
 
 The dialog shows both sides — what is on your device (name, size, when it last changed) and what the server would send —
 and says plainly whether the two are the same size. The server's side is the size of the files a download brings,
@@ -509,7 +516,7 @@ server serves a single file, or the reverse. The dialog says so and only offers 
 
 A disc game your server keeps as a single zip has two right shapes: the zip itself, and the folder unpacking it produces
 (see [Multi-Disc and Multi-File Games](#multi-disc-and-multi-file-games)). So a folder you unpacked yourself, under the
-name the zip unpacks into, is the same game, and the dialog offers to use it. A folder an earlier download unpacked
+name the zip unpacks into, stands where a download would write, as the zip does. A folder an earlier download unpacked
 carries its launch file's name (`<Game>.m3u/`, say) and is found the way any copy under another name is — see
 [When the same game is on your device under a different name](#when-the-same-game-is-on-your-device-under-a-different-name).
 **Check Against Server** compares such a folder against the files your server lists inside the zip; a server that lists
@@ -517,9 +524,9 @@ none (one not rescanned since RomM 4.9.0) cannot confirm it. Only a zip your ser
 its top level (or, for a zip that holds nothing but one folder, at that folder's top level) has the one shape, the zip.
 
 When both are on your device — the zip and an unpacked folder — each gets a dialog of its own, one after the other.
-**Use These Files** in either dialog uses the copy that dialog shows. **Download Instead** in the first one opens the
-second, and nothing is deleted until you have chosen **Download Instead** in both: **Cancel** in the second dialog
-leaves both copies as they are, including the one you already agreed to replace.
+**Download Instead** in the first one opens the second, and nothing is deleted until you have chosen **Download
+Instead** in both: **Cancel** in the second dialog leaves both copies as they are, including the one you already agreed
+to replace.
 
 **Coming soon:** **on the desktop client's game page** the download button behaves the same way: it reads **USE EXISTING
 FILES**, and this dialog — and every other one in this section and the next — opens there with the same choices and the

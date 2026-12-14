@@ -96,8 +96,8 @@ describe("the modified line", () => {
 describe("existingIntro", () => {
   it("places content at the game's own location", () => {
     expect(existingIntro(ofKind("dir"), false)).toBe(
-      "A folder is already where this game would be downloaded. Tender did not put it there, so it will not be " +
-        "touched until you decide.",
+      "A folder is already where this game would be downloaded in Tender's library. Tender did not put it there and " +
+        "cannot use it yet, so it will not be touched until you decide.",
     );
   });
 

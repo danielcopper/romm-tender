@@ -134,22 +134,26 @@ export const DesktopAdoptExistingDialog: FC<DesktopAdoptExistingDialogProps> = (
         </div>
       ) : (
         <div style={DIALOG_ACTIONS_STYLE}>
-          <button
-            type="button"
-            style={dialogButtonStyle("primary", !occupied.adoptable)}
-            disabled={!occupied.adoptable}
-            onClick={() => onChoice("adopt")}
-          >
-            {adoptButtonLabel(occupied)}
-          </button>
-          <button
-            type="button"
-            style={dialogButtonStyle("secondary", verifying)}
-            disabled={verifying}
-            onClick={() => detach(verify())}
-          >
-            {CHECK_AGAINST_SERVER_LABEL}
-          </button>
+          {candidate && (
+            <>
+              <button
+                type="button"
+                style={dialogButtonStyle("primary", !occupied.adoptable)}
+                disabled={!occupied.adoptable}
+                onClick={() => onChoice("adopt")}
+              >
+                {adoptButtonLabel(occupied)}
+              </button>
+              <button
+                type="button"
+                style={dialogButtonStyle("secondary", verifying)}
+                disabled={verifying}
+                onClick={() => detach(verify())}
+              >
+                {CHECK_AGAINST_SERVER_LABEL}
+              </button>
+            </>
+          )}
           <button type="button" style={dialogButtonStyle("secondary")} onClick={() => setConfirmingReplace(true)}>
             {DOWNLOAD_INSTEAD_LABEL}
           </button>

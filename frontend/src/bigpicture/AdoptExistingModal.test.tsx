@@ -12,6 +12,7 @@ vi.mock("../api/backend", () => ({
 }));
 
 const ROM_ID = 42;
+const CANDIDATE_PATH = "/roms/snes/Game (U).sfc";
 
 function occupied(overrides: Partial<TargetOccupiedResult> = {}): TargetOccupiedResult {
   return {
@@ -159,30 +160,46 @@ describe("AdoptExistingModal — the comparison", () => {
   });
 });
 
+describe("AdoptExistingModal — where the download would write", () => {
+  it("offers only to replace it or to cancel", () => {
+    const { container } = renderModal();
+    const labels = Array.from(container.querySelectorAll("button")).map((b) => b.textContent);
+    expect(labels).toEqual(["Download Instead", "Cancel"]);
+  });
+
+  it("says Tender cannot use it yet", () => {
+    const { container } = renderModal();
+    expect(container.textContent).toContain(
+      "A file is already where this game would be downloaded in Tender's library. Tender did not put it there and " +
+        "cannot use it yet, so it will not be touched until you decide.",
+    );
+  });
+});
+
 describe("AdoptExistingModal — the three exits", () => {
   it("Use These Files closes the modal and resolves adopt", () => {
-    const { container, onChoice, closeModal } = renderModal();
+    const { container, onChoice, closeModal } = renderModal({ candidatePath: CANDIDATE_PATH });
     fireEvent.click(buttonByText(container, "Use These Files"));
     expect(closeModal).toHaveBeenCalledTimes(1);
     expect(onChoice).toHaveBeenCalledWith("adopt");
   });
 
   it("Cancel closes the modal and resolves cancel", () => {
-    const { container, onChoice, closeModal } = renderModal();
+    const { container, onChoice, closeModal } = renderModal({ candidatePath: CANDIDATE_PATH });
     fireEvent.click(buttonByText(container, "Cancel"));
     expect(closeModal).toHaveBeenCalledTimes(1);
     expect(onChoice).toHaveBeenCalledWith("cancel");
   });
 
   it("Download Instead does NOT replace on the first press", () => {
-    const { container, onChoice, closeModal } = renderModal();
+    const { container, onChoice, closeModal } = renderModal({ candidatePath: CANDIDATE_PATH });
     fireEvent.click(buttonByText(container, "Download Instead"));
     expect(onChoice).not.toHaveBeenCalled();
     expect(closeModal).not.toHaveBeenCalled();
   });
 
   it("the second confirmation names the deletion before replacing", () => {
-    const { container, onChoice } = renderModal();
+    const { container, onChoice } = renderModal({ candidatePath: CANDIDATE_PATH });
     fireEvent.click(buttonByText(container, "Download Instead"));
     expect(container.textContent).toContain("Downloading deletes the file that is here now");
     expect(container.textContent).toContain("Game.sfc");
@@ -191,7 +208,7 @@ describe("AdoptExistingModal — the three exits", () => {
   });
 
   it("Go Back leaves the confirmation without replacing", () => {
-    const { container, onChoice } = renderModal();
+    const { container, onChoice } = renderModal({ candidatePath: CANDIDATE_PATH });
     fireEvent.click(buttonByText(container, "Download Instead"));
     fireEvent.click(buttonByText(container, "Go Back"));
     expect(onChoice).not.toHaveBeenCalled();
@@ -200,20 +217,21 @@ describe("AdoptExistingModal — the three exits", () => {
 
   it("adopt is disabled when the content is the wrong shape for this ROM", () => {
     const { container } = renderModal({
+      candidatePath: CANDIDATE_PATH,
       occupied: occupied({ adoptable: false, existing: { ...occupied().existing, kind: "dir" } }),
     });
     expect(buttonByText(container, "Can't use this folder for this game").disabled).toBe(true);
   });
 
   it("adopt is disabled for a shortcut, and says so as a shortcut", () => {
-    const { container } = renderModal({ occupied: linkOccupied() });
+    const { container } = renderModal({ occupied: linkOccupied(), candidatePath: CANDIDATE_PATH });
     expect(buttonByText(container, "Can't use this shortcut to somewhere else for this game").disabled).toBe(true);
   });
 
   it("the replace confirmation for a shortcut describes what is actually destroyed", () => {
     // "If it is your own dump, patch or romhack, it is gone" is false here: only
     // the shortcut is unlinked, and whatever it points at is untouched.
-    const { container, onChoice } = renderModal({ occupied: linkOccupied() });
+    const { container, onChoice } = renderModal({ occupied: linkOccupied(), candidatePath: CANDIDATE_PATH });
     fireEvent.click(buttonByText(container, "Download Instead"));
     expect(container.textContent).toContain("Downloading deletes the shortcut that is here now");
     expect(container.textContent).toContain("Whatever it points at is left alone");
@@ -225,7 +243,7 @@ describe("AdoptExistingModal — the three exits", () => {
   it("the replace confirmation claims no more about a kindless entry than that it goes", () => {
     // It is neither a dump the user may have made nor a shortcut whose target
     // survives, so the confirmation says only what is certain.
-    const { container } = renderModal({ occupied: unknownOccupied() });
+    const { container } = renderModal({ occupied: unknownOccupied(), candidatePath: CANDIDATE_PATH });
     fireEvent.click(buttonByText(container, "Download Instead"));
     expect(container.textContent).toContain("Downloading removes what is here now");
     expect(container.textContent).toContain("Tender cannot tell what it is, only that it goes");
@@ -241,13 +259,12 @@ describe("AdoptExistingModal — the content check", () => {
       message: "These files match the ones on the server",
       differences: [],
     });
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
 
     await waitFor(() => expect(container.textContent).toContain("These files match the ones on the server"));
-    // A null candidate path checks the game's own location.
-    expect(vi.mocked(verifyExistingContent)).toHaveBeenCalledWith(ROM_ID, null);
+    expect(vi.mocked(verifyExistingContent)).toHaveBeenCalledWith(ROM_ID, CANDIDATE_PATH);
   });
 
   it("names what differed on a mismatch", async () => {
@@ -256,7 +273,7 @@ describe("AdoptExistingModal — the content check", () => {
       message: "These files differ from the ones on the server",
       differences: [{ name: "Game.sfc", detail: "contents differ from the server's copy" }],
     });
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
 
@@ -272,7 +289,7 @@ describe("AdoptExistingModal — the content check", () => {
         { name: "disc2.bin", detail: "missing" },
       ],
     });
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
 
@@ -290,7 +307,7 @@ describe("AdoptExistingModal — the content check", () => {
       differences: [],
     };
     vi.mocked(verifyExistingContent).mockResolvedValue(unverifiable);
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
 
@@ -302,7 +319,7 @@ describe("AdoptExistingModal — the content check", () => {
 
   it("surfaces a thrown check as an error rather than a silent no-op", async () => {
     vi.mocked(verifyExistingContent).mockRejectedValue(new Error("bridge down"));
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
 
@@ -316,7 +333,7 @@ describe("AdoptExistingModal — the content check", () => {
         resolveCheck = resolve;
       }),
     );
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
     await waitFor(() => expect(container.textContent).toContain("Checking the files…"));
@@ -342,7 +359,7 @@ describe("AdoptExistingModal — the content check", () => {
         resolveCheck = resolve;
       }),
     );
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
     expect(container.querySelector('[data-testid="spinner"]')).toBeNull();
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
@@ -367,7 +384,7 @@ describe("AdoptExistingModal — the content check", () => {
         resolveCheck = resolve;
       }),
     );
-    const { container } = renderModal();
+    const { container } = renderModal({ candidatePath: CANDIDATE_PATH });
 
     fireEvent.click(buttonByText(container, "Check Against Server"));
     await waitFor(() => expect(container.textContent).toContain("Checking the files…"));
@@ -383,7 +400,7 @@ describe("AdoptExistingModal — the content check", () => {
   });
 
   it("unsubscribes from verify_progress on unmount", () => {
-    const { unmount } = renderModal();
+    const { unmount } = renderModal({ candidatePath: CANDIDATE_PATH });
     expect(hostEventListenerCount("verify_progress")).toBe(1);
     unmount();
     expect(hostEventListenerCount("verify_progress")).toBe(0);

@@ -131,17 +131,21 @@ export const AdoptExistingModal: FC<AdoptExistingModalProps> = ({
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <DialogButton onClick={() => choose("adopt")} disabled={!occupied.adoptable}>
-              {adoptButtonLabel(occupied)}
-            </DialogButton>
-            <DialogButton
-              onClick={() => {
-                detach(verify());
-              }}
-              disabled={verifying}
-            >
-              {CHECK_AGAINST_SERVER_LABEL}
-            </DialogButton>
+            {candidate && (
+              <>
+                <DialogButton onClick={() => choose("adopt")} disabled={!occupied.adoptable}>
+                  {adoptButtonLabel(occupied)}
+                </DialogButton>
+                <DialogButton
+                  onClick={() => {
+                    detach(verify());
+                  }}
+                  disabled={verifying}
+                >
+                  {CHECK_AGAINST_SERVER_LABEL}
+                </DialogButton>
+              </>
+            )}
             <DialogButton onClick={() => setConfirmingReplace(true)}>{DOWNLOAD_INSTEAD_LABEL}</DialogButton>
             <DialogButton onClick={() => choose("cancel")} style={{ opacity: 0.5 }}>
               {CANCEL_LABEL}

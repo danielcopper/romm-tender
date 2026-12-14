@@ -237,9 +237,7 @@ async function answerOf<R>(
 // Replace names the path this dialog showed on top of those already answered,
 // and a further refusal opens the next dialog with that list: a game served as
 // a single zip can be in the way twice — the zip and the folder it unpacks
-// into. What the backend removes for a list is its `replace_covers`. Adopt
-// names the shown path, because with two copies there it is the only way the
-// backend knows which one the user meant.
+// into. What the backend removes for a list is its `replace_covers`.
 async function resolveOccupiedTarget(
   flow: DownloadWithAdoption,
   occupied: TargetOccupiedResult,
@@ -247,7 +245,6 @@ async function resolveOccupiedTarget(
 ): Promise<AdoptionOutcome> {
   const choice = await flow.dialogs.showExisting(flow.romId, occupied);
   if (choice === "replace") return download(flow, true, undefined, null, [...confirmedPaths, occupied.existing.path]);
-  if (choice === "adopt") return adopt(flow, occupied.existing.path, null);
   return "cancelled";
 }
 
