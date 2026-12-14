@@ -1674,7 +1674,6 @@ describe("PlayButton", () => {
       existing: { name: "smw.sfc", path: "/roms/snes/smw.sfc", kind: "file", size_bytes: 2048, modified_at: 0 },
       incoming: { name: "smw.sfc", size_bytes: 2048 },
       sizes_match: true,
-      adoptable: true,
     };
 
     const CANDIDATE_A: AdoptionCandidate = {

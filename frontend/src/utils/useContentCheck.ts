@@ -20,8 +20,8 @@ interface ContentCheck {
 }
 
 /**
- * Check the files at `candidatePath`, or at the ROM's own location without one,
- * against the server's. A check that throws answers that the server could not be
+ * Check the copy at `candidatePath` against the server's; without one there is
+ * nothing to check. A check that throws answers that the server could not be
  * reached, and is logged as a warning under `tag`.
  */
 export function useContentCheck(romId: number, candidatePath: string | undefined, tag: string): ContentCheck {
@@ -38,12 +38,12 @@ export function useContentCheck(romId: number, candidatePath: string | undefined
   }, [romId]);
 
   const verify = async () => {
-    if (verifying) return;
+    if (verifying || candidatePath === undefined) return;
     setVerifying(true);
     setVerdict(null);
     setProgress(0);
     try {
-      setVerdict(await verifyExistingContent(romId, candidatePath ?? null));
+      setVerdict(await verifyExistingContent(romId, candidatePath));
     } catch (e) {
       logWarn(`${tag}: the content check of romId=${romId} failed: ${e}`);
       setVerdict({ status: "error", message: VERIFY_UNREACHABLE_MESSAGE, differences: [] });

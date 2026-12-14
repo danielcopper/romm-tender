@@ -34,7 +34,6 @@ const OCCUPIED: TargetOccupiedResult = {
   existing: { name: "game.z64", path: "/roms/n64/game.z64", kind: "file", size_bytes: 2048, modified_at: 0 },
   incoming: { name: "game.z64", size_bytes: 1024 },
   sizes_match: false,
-  adoptable: true,
 };
 
 const CANDIDATE = {
@@ -684,10 +683,6 @@ describe("comparisonForCandidate", () => {
   it("cannot compare when the server stated no size", () => {
     const comparison = comparisonForCandidate(base, { name: "Game (USA).sfc", size_bytes: 0 });
     expect(comparison.sizes_match).toBeNull();
-  });
-
-  it("always offers the candidate, because the search only ever returns a usable shape", () => {
-    expect(comparisonForCandidate(base, { name: "Game (USA).sfc", size_bytes: 2048 }).adoptable).toBe(true);
   });
 });
 

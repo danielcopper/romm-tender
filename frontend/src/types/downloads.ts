@@ -69,11 +69,6 @@ export type EntryKind = "file" | "dir" | "link";
  * be made at all, so the dialog says so rather than implying a difference. That
  * covers a server that stated no size, and content whose byte count is not the
  * game's: a link's `size_bytes` is the length of the path it stores.
- *
- * `adoptable` is false whenever what is in the way could not become this game's
- * install: the wrong shape (a folder where the server serves one file, or the
- * reverse), a shortcut — which an uninstall can never remove — or something with
- * no `kind` at all. Replacing or cancelling are then the only honest exits.
  */
 export interface TargetOccupiedResult {
   success: false;
@@ -95,7 +90,6 @@ export interface TargetOccupiedResult {
   };
   incoming: { name: string; size_bytes: number };
   sizes_match: boolean | null;
-  adoptable: boolean;
 }
 
 /**

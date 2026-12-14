@@ -17,9 +17,9 @@ import {
   DOWNLOAD_INSTEAD_LABEL,
   EXISTING_TITLE,
   GO_BACK_LABEL,
+  USE_THESE_FILES_LABEL,
   ON_THE_SERVER_HEADING,
   ON_THIS_DEVICE_HEADING,
-  adoptButtonLabel,
   existingIntro,
   existingSize,
   incomingSize,
@@ -136,13 +136,8 @@ export const DesktopAdoptExistingDialog: FC<DesktopAdoptExistingDialogProps> = (
         <div style={DIALOG_ACTIONS_STYLE}>
           {candidate && (
             <>
-              <button
-                type="button"
-                style={dialogButtonStyle("primary", !occupied.adoptable)}
-                disabled={!occupied.adoptable}
-                onClick={() => onChoice("adopt")}
-              >
-                {adoptButtonLabel(occupied)}
+              <button type="button" style={dialogButtonStyle("primary")} onClick={() => onChoice("adopt")}>
+                {USE_THESE_FILES_LABEL}
               </button>
               <button
                 type="button"

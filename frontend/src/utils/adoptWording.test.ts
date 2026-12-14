@@ -2,7 +2,6 @@ import { describe, it, expect } from "vitest";
 import {
   COLLISION_KIND_LABEL,
   UNUSABLE_DOWNLOAD_NOTE,
-  adoptButtonLabel,
   adoptedToast,
   candidateDetail,
   candidatesTruncatedNote,
@@ -45,7 +44,6 @@ function occupied(overrides: Partial<TargetOccupiedResult> = {}): TargetOccupied
     },
     incoming: { name: "Game.sfc", size_bytes: 1024 },
     sizes_match: false,
-    adoptable: true,
     ...overrides,
   };
 }
@@ -198,13 +196,6 @@ describe("the comparison's other lines", () => {
     expect(renameNotice(occupied({ incoming: { name: "Game (USA).sfc", size_bytes: 2048 } }))).toBe(
       "Using it renames it to Game (USA).sfc, and moves any saves and savestates named after it with it, so this " +
         "game works the same as one Tender downloaded.",
-    );
-  });
-
-  it("labels adopt as an offer, or says why it is not one", () => {
-    expect(adoptButtonLabel(occupied())).toBe("Use These Files");
-    expect(adoptButtonLabel({ ...ofKind("link"), adoptable: false })).toBe(
-      "Can't use this shortcut to somewhere else for this game",
     );
   });
 

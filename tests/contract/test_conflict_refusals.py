@@ -78,7 +78,7 @@ _APP_ID = 0x80000001
 # The arguments of every endpoint with a rule, positional and typed the way
 # ``frontend/src/api/backend.ts`` declares them.
 _ARGS: dict[str, tuple[Any, ...]] = {
-    "adopt_existing_rom": (41, None, None),
+    "adopt_existing_rom": (41, "/roms/gba/rom-41", None),
     "apply_sgdb_game_id": (41, 7),
     "apply_steam_input_setting": (),
     "choose_artwork_slot_image": (41, "logo", 12),

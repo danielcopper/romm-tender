@@ -2,8 +2,8 @@
 
 Driven frontend-shaped per ``frontend/src/api/backend.ts``:
 ``startDownload = endpoint<[number, boolean], BackendResult | TargetOccupiedResult>``,
-``adoptExistingRom = endpoint<[number], AdoptResult>`` and
-``verifyExistingContent = endpoint<[number], VerifyContentResult>``.
+``adoptExistingRom = endpoint<[number, string, CollisionChoice | null], AdoptResult>`` and
+``verifyExistingContent = endpoint<[number, string], VerifyContentResult>``.
 
 The shape risk these pin is the refusal payload: the modal renders the whole
 comparison off it, so every key it reads must cross the wire, and the verify
@@ -41,6 +41,10 @@ def _place_single_file(harness, *, data: bytes = b"user's own dump") -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
     return path
+
+
+def _own_name(harness, name: str = "rom-41") -> str:
+    return str(Path(harness.roms_root) / "gba" / name)
 
 
 def _place_in_the_library(harness) -> Path:
@@ -87,7 +91,7 @@ async def test_start_download_refuses_an_occupied_target_with_the_comparison(har
     }
     assert result["incoming"] == {"name": "rom-41", "size_bytes": 4}
     assert result["sizes_match"] is False
-    assert result["adoptable"] is True
+    assert "adoptable" not in result
 
 
 async def test_a_refused_download_leaves_the_file_byte_identical(harness):
@@ -108,7 +112,7 @@ async def test_adopt_records_an_install_the_read_surface_reports(harness):
     _stage_detail(harness)
     path = _place_single_file(harness)
 
-    result = await harness.endpoints.adopt_existing_rom(_ROM_ID)
+    result = await harness.endpoints.adopt_existing_rom(_ROM_ID, _own_name(harness))
 
     assert result["success"] is True
     assert result["file_path"] == str(path)
@@ -124,7 +128,7 @@ async def test_adopt_leaves_the_bytes_untouched(harness):
     _stage_detail(harness)
     path = _place_single_file(harness)
 
-    await harness.endpoints.adopt_existing_rom(_ROM_ID)
+    await harness.endpoints.adopt_existing_rom(_ROM_ID, _own_name(harness))
 
     assert path.read_bytes() == b"user's own dump"
 
@@ -144,7 +148,7 @@ async def test_adopting_supersedes_the_group_s_other_installed_version(harness):
     _stage_detail(harness)
     _place_single_file(harness)
 
-    result = await harness.endpoints.adopt_existing_rom(_ROM_ID)
+    result = await harness.endpoints.adopt_existing_rom(_ROM_ID, _own_name(harness))
 
     assert result["success"] is True
     assert harness.endpoints.get_installed_rom(_ROM_ID) is not None
@@ -166,7 +170,7 @@ async def test_adopting_leaves_a_sibling_bound_to_a_different_shortcut_alone(har
     _stage_detail(harness)
     _place_single_file(harness)
 
-    result = await harness.endpoints.adopt_existing_rom(_ROM_ID)
+    result = await harness.endpoints.adopt_existing_rom(_ROM_ID, _own_name(harness))
 
     assert result["success"] is True
     assert harness.endpoints.get_installed_rom(42) is not None
@@ -177,7 +181,7 @@ async def test_adopt_refuses_when_nothing_is_there(harness):
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage_detail(harness)
 
-    result = await harness.endpoints.adopt_existing_rom(_ROM_ID)
+    result = await harness.endpoints.adopt_existing_rom(_ROM_ID, _own_name(harness))
 
     assert result["success"] is False
     assert result["reason"] == "nothing_to_adopt"
@@ -191,7 +195,7 @@ async def test_adopt_surfaces_a_server_failure_in_the_canonical_shape(harness):
     _place_single_file(harness)
     harness.romm.fail_on_next(RommConnectionError("no route to host"))
 
-    result = await harness.endpoints.adopt_existing_rom(_ROM_ID)
+    result = await harness.endpoints.adopt_existing_rom(_ROM_ID, _own_name(harness))
 
     assert result["success"] is False
     assert isinstance(result["reason"], str)
@@ -215,7 +219,7 @@ async def test_verify_reports_a_match_against_the_server_digest(harness):
         files=[{"file_name": "rom-41", "file_size_bytes": len(data), "md5_hash": _md5(data)}],
     )
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness))
 
     assert result == {"status": "match", "message": result["message"], "differences": []}
     assert result["message"]
@@ -231,7 +235,7 @@ async def test_verify_names_what_differed(harness):
         files=[{"file_name": "rom-41", "file_size_bytes": len(data), "md5_hash": "0" * 32}],
     )
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness))
 
     assert result["status"] == "mismatch"
     # One line per difference, and no digests in it: two 32-character hex
@@ -247,7 +251,7 @@ async def test_verify_reports_a_checksumless_server_as_its_own_outcome(harness):
     _place_single_file(harness, data=data)
     _stage_detail(harness, fs_size_bytes=len(data), files=[{"file_name": "rom-41", "file_size_bytes": len(data)}])
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness))
 
     assert result["status"] == "unverifiable"
     assert result["differences"] == []
@@ -258,7 +262,7 @@ async def test_verify_reports_a_server_failure_as_error(harness):
     _place_single_file(harness)
     harness.romm.fail_on_next(RommConnectionError("no route to host"))
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness))
 
     assert result["status"] == "error"
     assert isinstance(result["message"], str)
@@ -324,7 +328,7 @@ async def test_verify_matches_a_zipped_rom_tender_itself_downloaded(harness):
     archive = _place_archive(harness, members)
     _stage_archived_detail(harness, archive, members)
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness, "rom-41.zip"))
 
     assert result == {"status": "match", "message": result["message"], "differences": []}
 
@@ -335,7 +339,7 @@ async def test_verify_reports_a_changed_byte_inside_an_archive(harness):
     archive = _place_archive(harness, {"rom-41.gba": b"cartridge bytez" * 64})
     _stage_archived_detail(harness, archive, {"rom-41.gba": b"cartridge bytes" * 64})
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness, "rom-41.zip"))
 
     assert result["status"] == "mismatch"
     assert result["differences"] == [{"name": "rom-41.zip", "detail": "contents differ from the server's copy"}]
@@ -349,7 +353,7 @@ async def test_verify_cannot_confirm_an_archive_described_only_as_a_whole(harnes
     archive = _place_archive(harness, members)
     _stage_archived_detail(harness, archive, members)
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness, "rom-41.zip"))
 
     assert result["status"] == "unverifiable"
     assert result["differences"] == []
@@ -361,7 +365,7 @@ async def test_verify_names_the_member_that_differs_when_the_server_lists_them(h
     archive = _place_archive(harness, {"rom-41.gba": b"cartridge bytez" * 64})
     _stage_archived_detail(harness, archive, {"rom-41.gba": b"cartridge bytes" * 64}, state_members=True)
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness, "rom-41.zip"))
 
     assert result["status"] == "mismatch"
     assert result["differences"] == [
@@ -374,7 +378,7 @@ async def test_verify_reports_a_multi_member_archive_that_lost_a_member(harness)
     archive = _place_archive(harness, {"disc1.bin": b"one" * 32})
     _stage_archived_detail(harness, archive, {"disc1.bin": b"one" * 32, "disc2.bin": b"two" * 32}, state_members=True)
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness, "rom-41.zip"))
 
     assert result["status"] == "mismatch"
     assert result["differences"] == [{"name": "rom-41.zip/disc2.bin", "detail": "missing from the archive"}]
@@ -411,7 +415,7 @@ async def test_verify_holds_a_directory_file_to_the_place_the_server_named(harne
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage_directory_rom(harness, data=b"nested payload", on_disk_subdir="inner")
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness))
 
     assert result["status"] == "match"
 
@@ -423,7 +427,7 @@ async def test_verify_reports_a_file_in_the_wrong_subdirectory_as_missing(harnes
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage_directory_rom(harness, data=b"nested payload", on_disk_subdir="elsewhere")
 
-    result = await harness.endpoints.verify_existing_content(_ROM_ID)
+    result = await harness.endpoints.verify_existing_content(_ROM_ID, _own_name(harness))
 
     assert result["status"] == "mismatch"
     assert result["differences"] == [{"name": "inner/data.bin", "detail": "missing"}]

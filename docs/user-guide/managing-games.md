@@ -511,9 +511,6 @@ Once you use the existing files, they are a normal install in every respect — 
 exactly as it would a downloaded copy. That is the reason for the dialog: the decision is made once, up front, with the
 comparison in front of you.
 
-One case the dialog cannot help with: the folder or file in the way is the wrong shape for the game — a folder where the
-server serves a single file, or the reverse. The dialog says so and only offers replace or cancel.
-
 A disc game your server keeps as a single zip has two right shapes: the zip itself, and the folder unpacking it produces
 (see [Multi-Disc and Multi-File Games](#multi-disc-and-multi-file-games)). So a folder you unpacked yourself, under the
 name the zip unpacks into, stands where a download would write, as the zip does. A folder an earlier download unpacked

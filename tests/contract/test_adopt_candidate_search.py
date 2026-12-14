@@ -749,7 +749,6 @@ async def test_a_link_at_the_target_path_is_not_adoptable(harness):
 
     assert result["success"] is False
     assert result["reason"] == "target_occupied"
-    assert result["adoptable"] is False
     assert link.is_symlink()
 
 
@@ -784,13 +783,12 @@ async def test_a_named_pipe_at_the_target_path_is_never_offered_as_this_game(har
         os.mkfifo(str(pipe))
 
     result = await harness.endpoints.start_download(_ROM_ID, False)
-    adopted = await harness.endpoints.adopt_existing_rom(_ROM_ID, None, None)
+    adopted = await harness.endpoints.adopt_existing_rom(_ROM_ID, str(_platform_dir(harness) / _CANONICAL), None)
     await _drain_download(harness)
 
     assert result["success"] is False
     assert result["reason"] == "target_occupied"
     assert result["existing"]["kind"] is None
-    assert result["adoptable"] is False
     assert adopted["success"] is False
     assert adopted["reason"] == "unexpected_content_kind"
     assert harness.endpoints.get_installed_rom(_ROM_ID) is None
@@ -799,8 +797,7 @@ async def test_a_named_pipe_at_the_target_path_is_never_offered_as_this_game(har
 
 
 async def test_a_symlink_at_the_target_path_cannot_be_adopted_either(harness):
-    # The gate disables the button; this is the same answer from the acting
-    # site, which is what a stale dialog or a repeated call reaches.
+    # The acting site refuses it, whatever a stale dialog or a repeated call offers.
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage(harness)
     real = _platform_dir(harness) / "real.gba"
@@ -808,7 +805,7 @@ async def test_a_symlink_at_the_target_path_cannot_be_adopted_either(harness):
     link = _platform_dir(harness) / _CANONICAL
     link.symlink_to(real)
 
-    adopted = await harness.endpoints.adopt_existing_rom(_ROM_ID, None, None)
+    adopted = await harness.endpoints.adopt_existing_rom(_ROM_ID, str(_platform_dir(harness) / _CANONICAL), None)
 
     assert adopted["success"] is False
     assert adopted["reason"] == "unexpected_content_kind"

@@ -69,7 +69,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
     from domain.platform_system import SystemPair
-    from domain.rom_candidates import Kind
     from services.protocols import (
         ActiveCoreReader,
         AdoptionMoveStore,
@@ -319,7 +318,6 @@ class RomAdoptionService:
                     modified_at=existing["modified_at"],
                     incoming_name=os.path.basename(path),
                     incoming_size=download_size_bytes(rom_detail),
-                    served_dir=path == folder_path or FILE not in served_shapes(rom_detail),
                 )
         for path, existing in occupied:
             self._clear_for_replace(
@@ -514,7 +512,7 @@ class RomAdoptionService:
     # ── Adopt ───────────────────────────────────────────────────────
 
     async def adopt_existing_rom(
-        self, rom_id, candidate_path=None, collision_choice=None
+        self, rom_id, candidate_path, collision_choice=None
     ) -> dict[str, Any] | AdoptionIncomplete:
         """Adopt content already on disk for the ``adopt_existing_rom`` endpoint.
 
@@ -528,15 +526,13 @@ class RomAdoptionService:
     async def _adopt_existing_rom(
         self, rom_id, candidate_path, collision_choice
     ) -> dict[str, Any] | AdoptionIncomplete:
-        """Record content already on disk as this ROM's install.
+        """Record the copy the search offered at *candidate_path* as this ROM's install.
 
-        *candidate_path* is empty for content sitting at the ROM's own target
-        path — the case the occupied-target dialog opens on — and names an entry
-        elsewhere in the platform directory when the user picked one the search
-        offered. A candidate is **renamed into place**, saves and savestates with
-        it, so an adopted install is named as a downloaded one would be
-        (ADR-0028). *collision_choice* answers the second dialog, and is empty
-        until that dialog has been shown.
+        Refuses ``invalid_candidate`` where no copy is named. The copy is
+        **renamed into place**, saves and savestates with it, so an adopted
+        install is named as a downloaded one would be (ADR-0028).
+        *collision_choice* answers the second dialog, and is empty until that
+        dialog has been shown.
 
         Nothing is downloaded or generated. Every path is re-validated
         immediately before it is used, so content that vanished between the
@@ -563,6 +559,8 @@ class RomAdoptionService:
         touched the file, so whatever is still there can be adopted again.
         """
         rom_id = int(rom_id)
+        if not candidate_path:
+            raise Refused("invalid_candidate", "No copy of this game was named — nothing was adopted")
         rom_detail, target = await self._loop.run_in_executor(None, self._detail_and_target_io, rom_id, candidate_path)
         if isinstance(target, DomainRefused):
             raise target
@@ -580,16 +578,13 @@ class RomAdoptionService:
         await self._sibling_supersede()(rom_id, adopted_path=target.path)
         return await self._loop.run_in_executor(None, self._adopt_io, rom_id, rom_detail, target)
 
-    def _resolve_source(self, target: _Target, candidate_path) -> str | None:
-        """Where the content to adopt sits now: the target path, or a vetted candidate.
+    def _resolve_source(self, target: _Target, candidate_path: str) -> str | None:
+        """*candidate_path* vetted as a direct entry of this ROM's own platform directory, else ``None``.
 
-        ``None`` refuses a *candidate_path* that is not a direct entry of this
-        ROM's own platform directory. The frontend hands the path back from a list
-        this service produced, but it crosses the wire in between, and the rename
-        that follows both moves and — on an overwrite — deletes.
+        The frontend hands the path back from a list this service produced, but
+        it crosses the wire in between, and the rename that follows both moves
+        and — on an overwrite — deletes.
         """
-        if not candidate_path:
-            return target.path
         path = os.path.normpath(str(candidate_path))
         folder = self._rom_folder(target.system)
         if os.path.dirname(path) != os.path.dirname(target.path) or not is_inside_folder(path, folder):
@@ -703,14 +698,8 @@ class RomAdoptionService:
 
     # ── Verify ──────────────────────────────────────────────────────
 
-    async def verify_existing_content(self, rom_id, candidate_path=None) -> dict[str, Any]:
-        """Compare content already on disk against RomM's manifest for this ROM.
-
-        *candidate_path* is empty for the content at the ROM's own target path and
-        names an entry elsewhere in the platform directory when the user is
-        deciding about one the search offered. Either way the manifest is the
-        same: the question is whether these bytes are that ROM, not where they
-        currently sit.
+    async def verify_existing_content(self, rom_id, candidate_path) -> dict[str, Any]:
+        """Compare the copy the search offered at *candidate_path* against RomM's manifest for this ROM.
 
         A discriminated-status union rather than a success flag: ``match``,
         ``mismatch`` (naming what differed), ``unverifiable`` (the server holds
@@ -725,6 +714,13 @@ class RomAdoptionService:
         the entrypoint logs it at; any other exception propagates.
         """
         rom_id = int(rom_id)
+        if not candidate_path:
+            return {
+                "status": "error",
+                "reason": "invalid_candidate",
+                "message": "No copy of this game was named — nothing was checked",
+                "differences": [],
+            }
         try:
             rom_detail, target = await self._loop.run_in_executor(
                 None, self._detail_and_target_io, rom_id, candidate_path
@@ -954,7 +950,7 @@ class RomAdoptionService:
 
     # ── Target resolution ───────────────────────────────────────────
 
-    def _detail_and_target_io(self, rom_id: int, candidate_path=None) -> tuple[dict[str, Any], _Target | DomainRefused]:
+    def _detail_and_target_io(self, rom_id: int, candidate_path: str) -> tuple[dict[str, Any], _Target | DomainRefused]:
         """The ROM's server detail and the path its content occupies. Blocking: both may read RomM."""
         rom_detail = self._romm_api.get_rom(rom_id)
         return rom_detail, self._resolve_target(rom_detail, candidate_path)
@@ -963,7 +959,7 @@ class RomAdoptionService:
         keys = PlatformKeys.of_detail(rom_detail)
         return self._platform_systems.platform_system(keys, source=RETRODECK).folder_system(ROM_FOLDER_COPY)
 
-    def _resolve_target(self, rom_detail: dict[str, Any], candidate_path=None) -> _Target | DomainRefused:
+    def _resolve_target(self, rom_detail: dict[str, Any], candidate_path: str) -> _Target | DomainRefused:
         """Resolve the path this ROM's copy in RetroDECK's ROM folder takes, or why RetroDECK names no folder for it.
 
         The server-supplied name is coerced to a single safe component, and a
@@ -972,9 +968,8 @@ class RomAdoptionService:
         itself.
 
         A single zip that may be unpacked is served as both (``served_shapes``),
-        and the content decides which one this is: *candidate_path* when the
-        user picked an entry, else whatever sits at the zip's own path, else at
-        the folder's. Nothing at either is the file.
+        and the kind of what lies at *candidate_path* decides which one this is;
+        nothing there is the file.
         """
         answer = self._copy_system(rom_detail)
         if isinstance(answer, DomainRefused):
@@ -1003,15 +998,5 @@ class RomAdoptionService:
         )
         if DIR not in shapes:
             return file_target
-        return dir_target if self._content_kind(candidate_path, file_target, dir_target) == DIR else file_target
-
-    def _content_kind(self, candidate_path, file_target: _Target, dir_target: _Target) -> Kind | None:
-        """The kind of the content an adoption of a ROM served in both shapes is about."""
-        if candidate_path:
-            existing = self._download_file_store.describe_path(os.path.normpath(str(candidate_path)))
-            return None if existing is None else existing["kind"]
-        for target in (file_target, dir_target):
-            existing = self._download_file_store.describe_path(target.path)
-            if existing is not None:
-                return existing["kind"]
-        return None
+        existing = self._download_file_store.describe_path(os.path.normpath(str(candidate_path)))
+        return dir_target if existing is not None and existing["kind"] == DIR else file_target

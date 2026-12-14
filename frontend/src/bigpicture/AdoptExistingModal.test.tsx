@@ -28,18 +28,16 @@ function occupied(overrides: Partial<TargetOccupiedResult> = {}): TargetOccupied
     },
     incoming: { name: "Game.sfc", size_bytes: 1024 },
     sizes_match: false,
-    adoptable: true,
     ...overrides,
   };
 }
 
-/** A shortcut at the ROM's own path: never adoptable, and its size is the path's. */
+/** A shortcut at the ROM's own path: its size is the path's. */
 function linkOccupied(): TargetOccupiedResult {
   return occupied({
     message: "A shortcut named 'Game.sfc' is already in place",
     existing: { ...occupied().existing, kind: "link", size_bytes: 19 },
     sizes_match: null,
-    adoptable: false,
   });
 }
 
@@ -49,7 +47,6 @@ function unknownOccupied(): TargetOccupiedResult {
     message: "Something named 'Game.sfc' is already in place",
     existing: { ...occupied().existing, kind: null, size_bytes: 0 },
     sizes_match: null,
-    adoptable: false,
   });
 }
 
@@ -213,19 +210,6 @@ describe("AdoptExistingModal — the three exits", () => {
     fireEvent.click(buttonByText(container, "Go Back"));
     expect(onChoice).not.toHaveBeenCalled();
     expect(buttonByText(container, "Use These Files")).toBeTruthy();
-  });
-
-  it("adopt is disabled when the content is the wrong shape for this ROM", () => {
-    const { container } = renderModal({
-      candidatePath: CANDIDATE_PATH,
-      occupied: occupied({ adoptable: false, existing: { ...occupied().existing, kind: "dir" } }),
-    });
-    expect(buttonByText(container, "Can't use this folder for this game").disabled).toBe(true);
-  });
-
-  it("adopt is disabled for a shortcut, and says so as a shortcut", () => {
-    const { container } = renderModal({ occupied: linkOccupied(), candidatePath: CANDIDATE_PATH });
-    expect(buttonByText(container, "Can't use this shortcut to somewhere else for this game").disabled).toBe(true);
   });
 
   it("the replace confirmation for a shortcut describes what is actually destroyed", () => {

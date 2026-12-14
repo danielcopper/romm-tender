@@ -297,14 +297,14 @@ async function resolveVanished(
 // Record what is on disk as the install: an adopted install is an install (ADR-0028).
 async function adopt(
   flow: DownloadWithAdoption,
-  candidatePath: string | undefined,
+  candidatePath: string,
   collisionChoice: CollisionChoice | null,
 ): Promise<AdoptionOutcome> {
   const { romId, dialogs, hooks } = flow;
   hooks.setBusy(true);
   try {
     const result = await answerOf(flow, "adopt", ADOPT_THREW_TOAST, () =>
-      adoptExistingRom(romId, candidatePath ?? null, collisionChoice),
+      adoptExistingRom(romId, candidatePath, collisionChoice),
     );
     if (result === null) return "failed";
     if (isRenameCollisions(result)) {
@@ -344,12 +344,7 @@ function announceAdoption(flow: DownloadWithAdoption): void {
   }
 }
 
-/**
- * Reshape one candidate into the comparison the dialog renders. `adoptable` is
- * unconditionally true: the search only ever offers an entry whose shape matches
- * what the server serves, so there is no unusable candidate to disable the
- * button for.
- */
+/** Reshape one candidate into the comparison the dialog renders. */
 export function comparisonForCandidate(
   candidate: AdoptionCandidate,
   incoming: { name: string; size_bytes: number },
@@ -374,6 +369,5 @@ export function comparisonForCandidate(
     // two apart on the kind, because attributing our own choice not to measure to
     // the server would be a claim about their setup that is simply untrue.
     sizes_match: candidate.is_dir || !incoming.size_bytes ? null : candidate.size_bytes === incoming.size_bytes,
-    adoptable: true,
   };
 }

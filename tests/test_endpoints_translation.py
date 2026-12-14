@@ -2161,7 +2161,6 @@ class TestTheAdoptionRefusalsOnTheWire:
             },
             "incoming": {"name": "Game.sfc", "size_bytes": 10},
             "sizes_match": False,
-            "adoptable": True,
         }
 
     async def test_the_same_game_under_another_name_answers_the_candidates(self):
@@ -2276,7 +2275,9 @@ class TestTheAdoptionRefusalsOnTheWire:
         world = _AdoptionWorld()
         world.romm_api.fail_on_next(RommConnectionError("no route to host"))
 
-        result = await _answer(_dispatcher_over_adoption(world), "adopt_existing_rom", [_ADOPTED_ROM_ID])
+        result = await _answer(
+            _dispatcher_over_adoption(world), "adopt_existing_rom", [_ADOPTED_ROM_ID, "/roms/snes/Game (U).sfc"]
+        )
 
         assert result == {
             "success": False,

@@ -115,9 +115,13 @@ def _seed_what_a_press_would_touch(harness) -> list[str]:
     return [installed, leftover, bios, bios_leftover]
 
 
+def _other_copy(harness) -> str:
+    return os.path.join(harness.roms_root, "gba", "other.gba")
+
+
 _PRESSES: dict[str, Callable[[Any], Awaitable[dict[str, Any]]]] = {
     "start_download": lambda harness: harness.endpoints.start_download(8),
-    "adopt_existing_rom": lambda harness: harness.endpoints.adopt_existing_rom(8, None, None),
+    "adopt_existing_rom": lambda harness: harness.endpoints.adopt_existing_rom(8, _other_copy(harness), None),
     "download_platform_firmware_file": lambda harness: harness.endpoints.download_platform_firmware_file(
         "dc", "dc", "dc_boot.bin"
     ),
@@ -290,7 +294,7 @@ async def test_where_a_question_raises_check_against_server_says_so(harness, mon
     seed_es_systems(harness)
     monkeypatch.setattr(RetroDeck, raising, _raises)
 
-    result = await harness.endpoints.verify_existing_content(8)
+    result = await harness.endpoints.verify_existing_content(8, _other_copy(harness))
 
     assert result["status"] == "error"
     assert result["reason"] == "retrodeck_unanswered"
@@ -320,7 +324,7 @@ async def test_where_a_system_s_folder_question_raises_only_the_presses_that_ask
     monkeypatch.setattr(RetroDeck, "rom_location", _raises)
 
     asking = [
-        await harness.endpoints.adopt_existing_rom(8, None, None),
+        await harness.endpoints.adopt_existing_rom(8, _other_copy(harness), None),
         await harness.endpoints.remove_rom(_ROM_ID),
     ]
 

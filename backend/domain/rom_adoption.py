@@ -309,10 +309,10 @@ def sizes_agree(existing_size: int, incoming_size: int) -> bool | None:
 def adoptable_content(kind: Kind | None, *, served_dir: bool) -> bool:
     """Whether content of this *kind* could become this ROM's install row.
 
-    The one expression behind every adoption decision — the gate's ``adoptable``
-    flag, the validation immediately before the move, and the last check after
-    it. Written as a single equality rather than a chain of refusals because the
-    positive set is what is short: a directory where the server serves a folder,
+    The one expression behind every adoption decision — the validation
+    immediately before the move, and the last check after it. Written as a
+    single equality rather than a chain of refusals because the positive set
+    is what is short: a directory where the server serves a folder,
     a file where it serves one, and nothing else. A link fails it whatever it
     resolves to (an install row has to be removable and the uninstall path
     refuses one), and so does content with no kind at all.
@@ -343,9 +343,7 @@ class TargetOccupied(NamedDomainRefused):
 
     Carries both sides of the comparison plus the verdict on their sizes, so the
     dialog can state whether they match rather than printing two numbers and
-    leaving the subtraction to the user. ``adoptable`` is derived here rather
-    than passed in: it is :func:`adoptable_content`, and a caller that computed
-    it separately is a second copy of the rule.
+    leaving the subtraction to the user.
 
     The size verdict is withheld for anything but a file or a folder. A link's
     ``stat`` reports the length of the path it stores, not of the content behind
@@ -364,7 +362,6 @@ class TargetOccupied(NamedDomainRefused):
         modified_at: float,
         incoming_name: str,
         incoming_size: int,
-        served_dir: bool,
     ) -> None:
         super().__init__(
             f"{_A_KIND[kind]} named '{os.path.basename(path)}' is already in place",
@@ -377,7 +374,6 @@ class TargetOccupied(NamedDomainRefused):
             },
             incoming={"name": incoming_name, "size_bytes": incoming_size},
             sizes_match=sizes_agree(size_bytes, incoming_size) if kind in (FILE, DIR) else None,
-            adoptable=adoptable_content(kind, served_dir=served_dir),
         )
 
 

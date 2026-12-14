@@ -357,23 +357,17 @@ export const startDownload = endpoint<
   | RenameCollisionsResult
 >("start_download");
 /**
- * Record content already on disk as this ROM's install — nothing is fetched.
- *
- * `candidatePath` names an entry elsewhere in the platform folder when the user
- * picked one the search offered; it is renamed to the canonical name, saves and
- * savestates with it. `null` adopts what is at the game's own location.
- * `collisionChoice` answers the second dialog and stays `null` until that dialog
- * has been shown — the backend refuses rather than guessing.
+ * Record the copy the search offered at `candidatePath` as this ROM's install —
+ * nothing is fetched. It is renamed to the canonical name, saves and savestates
+ * with it. `collisionChoice` answers the second dialog and stays `null` until
+ * that dialog has been shown — the backend refuses rather than guessing.
  */
-export const adoptExistingRom = endpoint<[number, string | null, CollisionChoice | null], AdoptResult>(
-  "adopt_existing_rom",
-);
+export const adoptExistingRom = endpoint<[number, string, CollisionChoice | null], AdoptResult>("adopt_existing_rom");
 /**
- * Hash what is on disk and compare it against RomM's checksums. User-triggered
- * only. `candidatePath` picks the entry to check; `null` checks the game's own
- * location.
+ * Hash the copy the search offered at `candidatePath` and compare it against
+ * RomM's checksums. User-triggered only.
  */
-export const verifyExistingContent = endpoint<[number, string | null], VerifyContentResult>("verify_existing_content");
+export const verifyExistingContent = endpoint<[number, string], VerifyContentResult>("verify_existing_content");
 /**
  * What a download of this ROM would fetch, in bytes, read from RomM now: the
  * game's own files, leaving its manuals, soundtracks and other extras on the

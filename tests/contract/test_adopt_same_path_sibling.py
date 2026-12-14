@@ -83,7 +83,7 @@ def _seed_rebound_group(harness, *, new_fs_name: str) -> Path:
 async def test_using_the_files_another_version_is_recorded_at_keeps_them_and_installs_the_bound_version(harness):
     path = _seed_rebound_group(harness, new_fs_name=_FS_NAME)
 
-    result = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    result = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(path))
 
     assert path.read_bytes() == _DATA
     assert result["success"] is True
@@ -107,7 +107,7 @@ async def test_control_a_bound_version_with_its_own_file_name_adopts_its_own_fil
     new_path = old_path.parent / "game-new.gba"
     new_path.write_bytes(_DATA)
 
-    result = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    result = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(new_path))
 
     assert result["success"] is True
     assert new_path.read_bytes() == _DATA
@@ -148,7 +148,7 @@ async def test_a_record_refused_after_the_hand_over_leaves_the_file_to_adopt_aga
     recorder = harness.app.services.rom_adoption_service._install_recorder
     monkeypatch.setattr(recorder, "do_record_install", lambda **_: (None, "Invalid install metadata: refused"))
 
-    refused = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    refused = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(path))
 
     assert refused["success"] is False
     assert refused["reason"] == "invalid_install"
@@ -159,7 +159,7 @@ async def test_a_record_refused_after_the_hand_over_leaves_the_file_to_adopt_aga
     assert page["adoption_candidate_present"] is True
 
     monkeypatch.undo()
-    again = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    again = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(path))
 
     assert again["success"] is True
     installed = harness.endpoints.get_installed_rom(_NEW_ID)

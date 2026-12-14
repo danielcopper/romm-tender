@@ -51,6 +51,8 @@ export const ON_THIS_DEVICE_HEADING = "On this device";
 /** The heading over the side that describes what the server would send. */
 export const ON_THE_SERVER_HEADING = "On the server";
 
+export const USE_THESE_FILES_LABEL = "Use These Files";
+
 export const CHECK_AGAINST_SERVER_LABEL = "Check Against Server";
 
 export const DOWNLOAD_INSTEAD_LABEL = "Download Instead";
@@ -170,11 +172,6 @@ export function renameNotice(occupied: TargetOccupiedResult): string {
     `Using it renames it to ${occupied.incoming.name}, and moves any saves and savestates named after it with it, ` +
     "so this game works the same as one Tender downloaded."
   );
-}
-
-/** The adopt exit's label: the offer, or — disabled — why it is not one. */
-export function adoptButtonLabel(occupied: TargetOccupiedResult): string {
-  return occupied.adoptable ? "Use These Files" : `Can't use this ${nounFor(occupied)} for this game`;
 }
 
 /**

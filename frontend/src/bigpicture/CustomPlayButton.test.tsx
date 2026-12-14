@@ -1055,7 +1055,6 @@ describe("CustomPlayButton — pause/resume on active download (#1124)", () => {
       existing: { name: "Game 1", path: "/roms/psx/Game 1", kind: "dir", size_bytes: 2048, modified_at: 0 },
       incoming: { name: "Game 1", size_bytes: 2048 },
       sizes_match: true,
-      adoptable: true,
     });
     const { findByLabelText } = await renderActive(42, { status: "paused", resumable: true });
     const menu = openMenu(await findByLabelText("Download actions"));
@@ -5519,7 +5518,6 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
     existing: { name: "game.z64", path: "/roms/n64/game.z64", kind: "file" as const, size_bytes: 2048, modified_at: 0 },
     incoming: { name: "game.z64", size_bytes: 1024 },
     sizes_match: false,
-    adoptable: true,
   };
   const COPY_PATH = "/roms/n64/game (U).z64";
   const ONE_COPY = {

@@ -7577,7 +7577,6 @@ class TestAnEarlierUnpackedCopyIsTheSameGame:
             await downloads.service.start_download(77)
 
         assert refused.value.details["existing"]["path"] == str(platform_dir / "Game")
-        assert refused.value.details["adoptable"] is True
 
     async def test_beside_its_zip_the_folder_gets_a_dialog_of_its_own(self, downloads, tmp_path):
         platform_dir = self._stage(downloads, tmp_path, _single_zip_detail(b"zip"))

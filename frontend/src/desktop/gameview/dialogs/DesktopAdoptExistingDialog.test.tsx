@@ -21,7 +21,6 @@ function occupied(overrides: Partial<TargetOccupiedResult> = {}): TargetOccupied
     existing: { name: "Game.sfc", path: "/roms/snes/Game.sfc", kind: "file", size_bytes: 2048, modified_at: 0 },
     incoming: { name: "Game.sfc", size_bytes: 1024 },
     sizes_match: false,
-    adoptable: true,
     ...overrides,
   };
 }
@@ -83,17 +82,6 @@ describe("DesktopAdoptExistingDialog", () => {
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Close dialog" }));
     expect(onChoice.mock.calls).toEqual([["adopt"], ["cancel"], ["cancel"], ["cancel"]]);
-  });
-
-  it("disables the adopt exit for content it cannot use, and says why", () => {
-    const { onChoice } = renderDialog({
-      candidatePath: "/roms/snes/Other.sfc",
-      occupied: occupied({ existing: { ...occupied().existing, kind: "link" }, sizes_match: null, adoptable: false }),
-    });
-    const adopt = screen.getByRole("button", { name: "Can't use this shortcut to somewhere else for this game" });
-    expect(adopt).toBeDisabled();
-    fireEvent.click(adopt);
-    expect(onChoice).not.toHaveBeenCalled();
   });
 
   it("asks a second time before the destructive exit, and Go Back returns to the choice", () => {

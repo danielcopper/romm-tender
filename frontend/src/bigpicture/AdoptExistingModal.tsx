@@ -21,9 +21,9 @@ import {
   DOWNLOAD_INSTEAD_LABEL,
   EXISTING_TITLE,
   GO_BACK_LABEL,
+  USE_THESE_FILES_LABEL,
   ON_THE_SERVER_HEADING,
   ON_THIS_DEVICE_HEADING,
-  adoptButtonLabel,
   existingIntro,
   existingSize,
   incomingSize,
@@ -133,9 +133,7 @@ export const AdoptExistingModal: FC<AdoptExistingModalProps> = ({
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
             {candidate && (
               <>
-                <DialogButton onClick={() => choose("adopt")} disabled={!occupied.adoptable}>
-                  {adoptButtonLabel(occupied)}
-                </DialogButton>
+                <DialogButton onClick={() => choose("adopt")}>{USE_THESE_FILES_LABEL}</DialogButton>
                 <DialogButton
                   onClick={() => {
                     detach(verify());
