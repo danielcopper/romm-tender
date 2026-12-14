@@ -199,19 +199,22 @@ class DownloadUnpacker:
         (:meth:`_finish_folder`). *rel_path* is RomM's, so it is joined under
         the folder only where it stays inside it (``safe_join``), and the folder
         only inside the platform's folder in the library. Any failure from the
-        folder's creation onward removes the folder again.
+        folder's creation onward removes the folder again, unless it was there
+        before this download.
         """
         destination = safe_join(extract_dir, rel_path)
         if not is_inside_folder(extract_dir, landing.platform_folder):
             raise ValueError(f"{extract_dir} is not inside the platform's folder {landing.platform_folder}")
+        created = not self._download_file_store.exists(extract_dir)
         self._download_file_store.make_dirs(os.path.dirname(destination))
         try:
             self._download_file_store.rename(tmp_path, destination)
             launch_file = self._finish_folder(extract_dir, rom_detail, landing.system)
         except BaseException:
-            self._remove_extract_dir(extract_dir)
+            if created:
+                self._remove_extract_dir(extract_dir)
             raise
-        return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing)
+        return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing, created=created)
 
     def _members_to_unpack(
         self, rom_detail: dict[str, Any], archive: str, extract_dir: str
@@ -283,7 +286,7 @@ class DownloadUnpacker:
         archive left where it is for a retry. ``None`` — a file that would not
         open as a zip — skips the check, and the extraction then raises. Any
         failure from the first directory it creates onward removes that
-        directory again; a member whose
+        directory again, unless it was there before this download; a member whose
         CRC-32 does not match is one, raised by ``zipfile`` when the member is
         read to its end. *removed* are files the download leaves out, taken
         back out of the folder where the zip holds them.
@@ -296,6 +299,7 @@ class DownloadUnpacker:
             )
             if not verdict.fits:
                 raise NotEnoughSpaceToUnpack(verdict)
+        created = not self._download_file_store.exists(extract_dir)
         self._download_file_store.make_dirs(extract_dir)
         try:
             # ZIP-slip protection: adapter validates members resolve within extract_dir
@@ -315,9 +319,10 @@ class DownloadUnpacker:
                 self._remove_left_out(extract_dir, rom_detail, removed)
             launch_file = self._finish_folder(extract_dir, rom_detail, landing.system)
         except BaseException:
-            self._remove_extract_dir(extract_dir)
+            if created:
+                self._remove_extract_dir(extract_dir)
             raise
-        return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing)
+        return self._record_folder(rom_id, rom_detail, extract_dir, launch_file, landing, created=created)
 
     def _finish_folder(self, extract_dir: str, rom_detail: dict[str, Any], system: SystemArgument) -> str:
         """Give a game's folder its playlist and answer its launch file.
@@ -332,7 +337,14 @@ class DownloadUnpacker:
         return self.detect_launch_file(extract_dir, m3u_supported)
 
     def _record_folder(
-        self, rom_id: int, rom_detail: dict[str, Any], extract_dir: str, launch_file: str, landing: DownloadLanding
+        self,
+        rom_id: int,
+        rom_detail: dict[str, Any],
+        extract_dir: str,
+        launch_file: str,
+        landing: DownloadLanding,
+        *,
+        created: bool,
     ) -> tuple[str | None, str | None]:
         return self._install_recorder.do_record_install(
             rom_id=rom_id,
@@ -341,7 +353,7 @@ class DownloadUnpacker:
             rom_dir=extract_dir,
             system=None,
             origin=InstallOrigin.DOWNLOADED,
-            cleanup=lambda: self._download_file_store.remove_tree(extract_dir),
+            cleanup=(lambda: self._download_file_store.remove_tree(extract_dir)) if created else _keep,
             folder=landing.tender_folder,
         )
 
@@ -400,7 +412,7 @@ class DownloadUnpacker:
             else:
                 self._download_file_store.remove_file(playlist)
 
-    def remove_partial_download(self, target_path, has_multiple, extract_dir_name):
+    def remove_partial_download(self, target_path: str, owns_folder: bool, extract_dir_name: str) -> None:
         """Clean up partial download files. Each step is independent so one failure doesn't block others.
 
         Only ever called for a download that did NOT commit an install (the
@@ -409,7 +421,9 @@ class DownloadUnpacker:
         ``_finalize_download_complete`` instead and never reaches here.
 
         Removes ONLY the transient transfer artifacts (``.zip.tmp`` / ``.tmp``)
-        and, for a multi-file ROM, the extract dir(s) this download created. The
+        and, where *owns_folder*, the game's folder: the caller passes it only
+        for a folder that was not there when the download started, since an
+        installed game a re-download fills lies in that same folder. The
         bare ``target_path`` is NEVER removed: a single-file transfer writes to
         ``target_path + .tmp`` and only renames to ``target_path`` on success, so
         deleting the bare path would destroy a PRE-EXISTING install (a re-download
@@ -424,8 +438,11 @@ class DownloadUnpacker:
         name it never created is not this download's to delete.
         """
         self.remove_partial_tmp_files(target_path)
-        if has_multiple:
+        if owns_folder:
             self._remove_extract_dir(os.path.join(os.path.dirname(target_path), extract_dir_name))
+
+    def folder_exists(self, path: str) -> bool:
+        return self._download_file_store.exists(path)
 
     def remove_partial_tmp_files(self, target_path: str) -> None:
         """Remove the ``.zip.tmp`` and ``.tmp`` partials for *target_path*.
@@ -490,6 +507,10 @@ class DownloadUnpacker:
         all_files = self._download_file_store.scan_files_with_sizes(extract_dir)
         result = detect_launch_file(all_files, m3u_supported)
         return result if result is not None else extract_dir
+
+
+def _keep() -> None:
+    pass
 
 
 def _file_names(rom_detail: dict[str, Any]) -> list[str]:

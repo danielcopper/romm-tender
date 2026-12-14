@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -2048,12 +2048,7 @@ class TestDoDownloadMultiFile:
 
     @pytest.mark.asyncio
     async def test_nested_multi_file_cleanup_removes_extract_dir(self, make_downloads, tmp_path, emit):
-        """#855: a nested-multi download failure must remove the extract dir.
-
-        The partial-download cleanup keys on the same multi-file gate, so a
-        ZIP-extraction failure for a nested-multi ROM must tear down the
-        per-game folder (the 2x-reservation multi-file branch), not leave it.
-        """
+        """#855: a nested-multi download whose unpack fails removes the folder it created."""
         from unittest.mock import patch
 
         downloads = make_downloads(
@@ -2065,11 +2060,7 @@ class TestDoDownloadMultiFile:
         roms_dir = tmp_path / "Tender" / "roms" / "switch"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Zelda.nsp")
-
-        # Pre-seed an extract dir as if extraction had partially happened.
         extract_dir = roms_dir / "Zelda"
-        extract_dir.mkdir()
-        (extract_dir / "Zelda.nsp").write_bytes(b"\x00" * 100)
 
         rom_detail = {
             "id": 99,
@@ -2087,8 +2078,9 @@ class TestDoDownloadMultiFile:
             ],
         }
 
-        def fake_download(_rom_id, _filename, _dest, _progress_callback=None, *, resume=False, on_meta=None):
-            raise OSError("network died mid-download")
+        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(b"not a zip file")
 
         downloads.queue.enqueue(99, {"rom_id": 99, "status": "downloading", "progress": 0})
 
@@ -2103,7 +2095,6 @@ class TestDoDownloadMultiFile:
                 platform_name="Nintendo Switch",
             )
 
-        # Failure path keyed on the multi-file gate → extract dir torn down.
         assert not extract_dir.exists()
         assert downloads.queue.entries[99]["status"] == "failed"
 
@@ -2273,11 +2264,7 @@ class TestDoDownloadMultiFile:
     @pytest.mark.asyncio
     async def test_nested_multi_file_cleanup_targets_identity_dir_not_files_zero(self, make_downloads, tmp_path, emit):
         """#1292: a failed folder-game download tears down the identity-named
-        extract dir, not a ``files[0]``-derived stale name.
-
-        The extract dir is created and cleaned up from the SAME
-        ROM-identity base name, so a failure never orphans the real dir while
-        removing a phantom one.
+        folder it created, and leaves nothing under a ``files[0]``-derived name.
         """
         from unittest.mock import patch
 
@@ -2290,11 +2277,7 @@ class TestDoDownloadMultiFile:
         roms_dir = tmp_path / "Tender" / "roms" / "ps3"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "AttackoftheDwarfGekko.dbm")
-
-        # Pre-seed the identity-named extract dir as if extraction had partially run.
         extract_dir = roms_dir / "Metal Gear Solid 4"
-        extract_dir.mkdir()
-        (extract_dir / "PS3_GAME").mkdir()
 
         rom_detail = {
             "id": 4778,
@@ -2312,8 +2295,9 @@ class TestDoDownloadMultiFile:
             ],
         }
 
-        def fake_download(_rom_id, _filename, _dest, _progress_callback=None, *, resume=False, on_meta=None):
-            raise OSError("network died mid-download")
+        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(b"not a zip file")
 
         downloads.queue.enqueue(4778, {"rom_id": 4778, "status": "downloading", "progress": 0})
 
@@ -2328,9 +2312,8 @@ class TestDoDownloadMultiFile:
                 platform_name="PlayStation 3",
             )
 
-        # The identity-named dir is torn down; the files[0]-derived name was never
-        # the target, so nothing orphans.
         assert not extract_dir.exists()
+        assert os.listdir(roms_dir) == []
         assert downloads.queue.entries[4778]["status"] == "failed"
 
     @pytest.mark.asyncio
@@ -5065,6 +5048,153 @@ class TestDoDownloadRedownloadPreservesExisting:
         with open(target_path, "rb") as f:
             assert f.read() == b"REAL INSTALLED ROM DATA"
         assert downloads.queue.entries[42]["status"] == "failed"
+
+
+class TestARedownloadOfAnInstalledFolderGameKeepsItsFolder:
+    """A re-download into the folder an installed game already lies in removes nothing of it when it ends unfinished."""
+
+    _DETAIL: ClassVar[dict[str, Any]] = {
+        "id": 42,
+        "name": "Game",
+        "fs_name": "Game",
+        "fs_name_no_ext": "Game",
+        "platform_slug": "psx",
+        "platform_fs_slug": "psx",
+        "platform_name": "PlayStation",
+        "has_multiple_files": True,
+    }
+    _INSTALLED: ClassVar[dict[str, bytes]] = {
+        "Game (Disc 1).chd": b"DISC1",
+        "Game.m3u": b"Game (Disc 1).chd\n",
+        "Game.srm": b"SAVE BESIDE CONTENT",
+    }
+
+    @pytest.fixture
+    def game(self, tmp_path):
+        folder = tmp_path / "Tender" / "roms" / "psx" / "Game"
+        folder.mkdir(parents=True)
+        for name, data in self._INSTALLED.items():
+            (folder / name).write_bytes(data)
+        return folder
+
+    def _left(self, game) -> dict[str, bytes]:
+        return {name: (game / name).read_bytes() for name in sorted(os.listdir(game))}
+
+    async def _run(self, downloads, game, transfer) -> None:
+        from unittest.mock import patch
+
+        target_path = str(game.parent / "Game.zip")
+        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
+        with patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer):
+            await downloads.transfer.run(
+                42,
+                self._DETAIL,
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.zip",
+                _admitted(downloads, 42),
+                platform_name="PlayStation",
+            )
+
+    async def test_a_failed_transfer_keeps_it(self, make_downloads, game):
+        downloads = make_downloads()
+
+        def transfer(*_args, **_kwargs):
+            raise OSError("network died mid-redownload")
+
+        await self._run(downloads, game, transfer)
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert self._left(game) == self._INSTALLED
+
+    async def test_a_cancelled_transfer_keeps_it(self, make_downloads, game):
+        downloads = make_downloads()
+
+        def transfer(*_args, **_kwargs):
+            raise asyncio.CancelledError()
+
+        with pytest.raises(asyncio.CancelledError):
+            await self._run(downloads, game, transfer)
+
+        assert self._left(game) == self._INSTALLED
+
+    async def test_a_failed_unpack_keeps_it(self, make_downloads, game):
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+        intact = _zip_bytes({"Other.bin": b"ABCD" * 64})
+        payload = intact.replace(b"ABCDABCD", b"ABCEABCD", 1)
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(payload)
+
+        await self._run(downloads, game, transfer)
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert {name: data for name, data in self._left(game).items() if name in self._INSTALLED} == self._INSTALLED
+
+    async def test_a_refused_install_record_keeps_it(self, make_downloads, game):
+        from unittest.mock import patch
+
+        downloads = make_downloads()
+        payload = _zip_bytes({"Game (Disc 1).chd": b"NEW DISC1"})
+        target_path = str(game.parent / "Game.zip")
+        downloads.queue.enqueue(0, {"rom_id": 0, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(payload)
+
+        with patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer):
+            await downloads.transfer.run(
+                0,
+                {**self._DETAIL, "id": 0},
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.zip",
+                _admitted(downloads, 0),
+                platform_name="PlayStation",
+            )
+
+        assert downloads.queue.entries[0]["status"] == "failed"
+        assert self._left(game)["Game.srm"] == self._INSTALLED["Game.srm"]
+
+    async def test_a_failed_placing_of_its_one_file_keeps_it(self, make_downloads, tmp_path):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "gc"
+        game = platform / "Game"
+        game.mkdir(parents=True)
+        installed = {"Game.rvz": b"INSTALLED RVZ", "Game.sav": b"SAVE BESIDE CONTENT"}
+        for name, data in installed.items():
+            (game / name).write_bytes(data)
+        detail = _folder_game(
+            _rom_file(11, "Game.rvz", "game", 1000), _rom_file(12, "soundtrack/01.flac", "soundtrack", 40), nested=True
+        )
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 1, platform_slug="gc")
+        downloads.queue.enqueue(1, {"rom_id": 1, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None, file_ids=None):
+            with open(dest, "wb") as f:
+                f.write(b"new-rvz")
+
+        with (
+            patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer),
+            patch.object(downloads.unpacker._download_file_store, "rename", side_effect=OSError("card pulled")),
+        ):
+            await downloads.transfer.run(
+                1,
+                detail,
+                str(game),
+                _landing(str(game), "gc"),
+                "Game",
+                _admitted(downloads, 1),
+                platform_name="GameCube",
+            )
+
+        assert downloads.queue.entries[1]["status"] == "failed"
+        assert {name: (game / name).read_bytes() for name in installed} == installed
 
 
 class TestDoDownloadCancelReconcile:
