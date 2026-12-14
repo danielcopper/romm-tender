@@ -295,7 +295,7 @@ export function unusableDownloadLabel(unusable: UnusableNamesakeResult): string 
 }
 
 export const UNUSABLE_DOWNLOAD_NOTE =
-  "Nothing above is renamed, moved or deleted — the download lands beside it under your server's name.";
+  "Nothing above is renamed, moved or deleted — the download lands in Tender's library under your server's name.";
 
 // ── The backstop: the page found a copy and the search now finds nothing ──
 

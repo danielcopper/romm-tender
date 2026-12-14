@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   COLLISION_KIND_LABEL,
+  UNUSABLE_DOWNLOAD_NOTE,
   adoptButtonLabel,
   adoptedToast,
   candidateDetail,
@@ -90,6 +91,14 @@ describe("the modified line", () => {
     expect(lastChangedLine(occupied({ existing: { ...occupied().existing, modified_at: 0 } }))).toBeNull();
     expect(lastChangedLine(ofKind("link"))).toBeNull();
     expect(lastChangedLine(ofKind(null))).toBeNull();
+  });
+});
+
+describe("UNUSABLE_DOWNLOAD_NOTE", () => {
+  it("says the download lands in Tender's library", () => {
+    expect(UNUSABLE_DOWNLOAD_NOTE).toBe(
+      "Nothing above is renamed, moved or deleted — the download lands in Tender's library under your server's name.",
+    );
   });
 });
 

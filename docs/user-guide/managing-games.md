@@ -535,13 +535,13 @@ same words. Pressing **Escape** or clicking outside a dialog is the same as **Ca
 ### When the same game is on your device under a different name
 
 Your copy is rarely named the way your server names it. `Example Quest - Second Journey (U).zip` and
-`Example Quest - Second Journey (USA).zip` are the same game, and a download would land beside your file rather than on
-it — leaving you with two copies of one game.
+`Example Quest - Second Journey (USA).zip` are the same game, and a download would land in Tender's library while your
+file stays where it is — leaving you with two copies of one game.
 
-So Tender has a look around the platform folder — when the game's page opens, and again when you press the button. It
-reads that folder's top level only — never inside your subfolders, and never inside a game folder — keeps whatever your
-emulator accepts as a ROM for that system, skips anything it already has an install record for, and compares names with
-the version tags removed. `Example Quest - Second Journey (Rev 1) (USA).zip` and
+So Tender has a look in the game's system folder in RetroDECK's ROM folder — when the game's page opens, and again when
+you press the button. It reads that folder's top level only — never inside your subfolders, and never inside a game
+folder — keeps whatever your emulator accepts as a ROM for that system, skips anything it already has an install record
+for, and compares names with the version tags removed. `Example Quest - Second Journey (Rev 1) (USA).zip` and
 `Example Quest - Second Journey (U).zip` both reduce to the same game.
 
 **You find out before you press anything.** If your copy is there, the button reads **Use Existing Files** rather than
@@ -567,8 +567,8 @@ one would leave you with a game you could never uninstall from here.
 
 Either way you are told instead of the download simply starting: **something with this name is here, it cannot be used
 as this game, so downloading leaves you with two copies.** You can go ahead and download anyway, which lands the
-server's copy beside what is already there under the server's own name, or cancel and sort it out yourself. Neither
-choice renames, moves or deletes anything you have.
+server's copy in Tender's library under the server's own name, or cancel and sort it out yourself. Neither choice
+renames, moves or deletes anything you have.
 
 Things that are neither files, folders nor shortcuts are ignored entirely — Tender will not offer you something that
 only looks like a game because it happens to have the right name. The one place it does mention such a thing is when it
@@ -593,7 +593,8 @@ game's own location — it asks a second time and names what goes first. Your sa
 canonical name rather than left behind, so the freshly downloaded copy finds them. (For a game made of several files,
 and for one your server keeps as a single zip that may be unpacked, they stay where they are: the name they would need
 depends on what is inside the archive, which is not known until it has been downloaded.) Choosing **None of These**
-deletes nothing — you declined every candidate rather than picking one, so the download simply lands beside them.
+deletes nothing — you declined every candidate rather than picking one, so the download simply lands in Tender's library
+and they stay where they are.
 
 If a name it needs is already taken — you have played both versions and both left saves — a second dialog opens **before
 anything has been moved**, lists everything that collides, and asks once for the whole set. This is the same dialog on
