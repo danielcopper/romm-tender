@@ -37,9 +37,6 @@ RETRODECK_UNANSWERED = "retrodeck_unanswered"
 # finding's notice shows, so the press and the notice say the same thing.
 RETRODECK_FINDING = "retrodeck_finding"
 
-# What a refusal of RetroDECK's ROM folder for a game's copy there names as refused.
-ROM_FOLDER_COPY = "Using or removing a copy in RetroDECK's ROM folder"
-
 
 class FolderRefused(DomainRefused):
     """A folder Tender may not use, and why — handed back as a value and raised by the caller that needed it."""
@@ -73,15 +70,20 @@ class MoveRoots:
     saves: str
 
 
-def not_installed(purpose: str) -> FolderRefused:
-    """The refusal of *purpose* where no RetroDECK is detected."""
-    return FolderRefused(RETRODECK_NOT_INSTALLED, f"{purpose} needs RetroDECK, which is not installed.")
-
-
-def switched_off(purpose: str) -> FolderRefused:
-    """The refusal of *purpose* while RetroDECK is switched off."""
+def copy_not_installed() -> FolderRefused:
+    """The refusal of a game's copy in RetroDECK's ROM folder where no RetroDECK is detected."""
     return FolderRefused(
-        RETRODECK_SWITCHED_OFF, f"{purpose} needs RetroDECK, which is switched off in Settings › Emulator sources."
+        RETRODECK_NOT_INSTALLED,
+        "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, which is not installed.",
+    )
+
+
+def copy_switched_off() -> FolderRefused:
+    """The refusal of a game's copy in RetroDECK's ROM folder while RetroDECK is switched off."""
+    return FolderRefused(
+        RETRODECK_SWITCHED_OFF,
+        "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, "
+        "which is switched off in Settings › Emulator sources.",
     )
 
 

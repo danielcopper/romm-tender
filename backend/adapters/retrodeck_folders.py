@@ -49,16 +49,15 @@ from adapters.emulator_sources import source_roots
 from domain.emulator_sources import RETRODECK
 from domain.platform_system import system_keys
 from domain.retrodeck_folders import (
-    ROM_FOLDER_COPY,
     FolderRefused,
     MoveRoots,
+    copy_not_installed,
+    copy_switched_off,
     finding_refusal,
     no_bios_root,
     no_rom_folder,
     no_rom_root,
-    not_installed,
     rom_root_missing,
-    switched_off,
     system_unanswered_refusal,
     unanswered_refusal,
     uninstall_not_installed,
@@ -119,7 +118,7 @@ class RetroDeckFoldersAdapter:
 
         A system that resolves to no one system RetroDECK holds has no folder.
         """
-        retrodeck = self._for_copy(ROM_FOLDER_COPY)
+        retrodeck = self._for_copy()
         if isinstance(retrodeck, FolderRefused):
             return retrodeck
         root = _root(retrodeck.roots, ROOT_ROMS)
@@ -222,13 +221,13 @@ class RetroDeckFoldersAdapter:
         path = _root(retrodeck.roots, name)
         return path if path is None or isinstance(path, FolderRefused) else os.path.realpath(path)
 
-    def _for_copy(self, purpose: str) -> _Usable | FolderRefused:
+    def _for_copy(self) -> _Usable | FolderRefused:
         """RetroDECK as a copy in it is used: detected, switched on, its roots established, its home not missing."""
         retrodeck = self._retrodeck()
         if retrodeck is None:
-            return not_installed(purpose)
+            return copy_not_installed()
         if retrodeck.switched_off:
-            return switched_off(purpose)
+            return copy_switched_off()
         if retrodeck.roots is None:
             return unanswered_refusal()
         roots = retrodeck.roots

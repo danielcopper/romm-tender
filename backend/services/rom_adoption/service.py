@@ -30,7 +30,7 @@ from domain.emulator_sources import RETRODECK
 from domain.game_files import download_size_bytes
 from domain.platform_system import PlatformKeys
 from domain.refusal import DomainRefused
-from domain.retrodeck_folders import ROM_FOLDER_COPY, FolderRefused, folder_of
+from domain.retrodeck_folders import FolderRefused, folder_of
 from domain.rom_adoption import (
     DigestRequest,
     FileDifference,
@@ -957,7 +957,7 @@ class RomAdoptionService:
 
     def _copy_system(self, rom_detail: dict[str, Any]) -> tuple[str | SystemPair, str] | DomainRefused:
         keys = PlatformKeys.of_detail(rom_detail)
-        return self._platform_systems.platform_system(keys, source=RETRODECK).folder_system(ROM_FOLDER_COPY)
+        return self._platform_systems.platform_system(keys, source=RETRODECK).folder_system()
 
     def _resolve_target(self, rom_detail: dict[str, Any], candidate_path: str) -> _Target | DomainRefused:
         """Resolve the path this ROM's copy in RetroDECK's ROM folder takes, or why RetroDECK names no folder for it.

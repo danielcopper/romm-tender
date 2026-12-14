@@ -36,7 +36,7 @@ from domain.emulator_sources import (
 )
 from domain.platform_listing import listed_text, platform_entry_of
 from domain.refusal import DomainRefused
-from domain.retrodeck_folders import FolderRefused, not_installed, switched_off, unanswered_refusal
+from domain.retrodeck_folders import FolderRefused, copy_not_installed, copy_switched_off, unanswered_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -414,30 +414,36 @@ class PlatformSystem:
             return self.named
         return () if self.recorded is None else (self.recorded,)
 
-    def folder_system(self, purpose: str) -> tuple[str | SystemPair, str] | DomainRefused:
+    def folder_system(self) -> tuple[str | SystemPair, str] | DomainRefused:
         """The system a game in a source's folder lies under, as its folder is asked for and as its install records it.
 
         Such a game lies in one system's folder, so anything but one system
-        found is the platform's refusal of *purpose*.
+        found is :meth:`copy_refusal`.
         """
         system = self.one_system
         if system is None:
-            return self.refusal(purpose)
+            return self.copy_refusal()
         return system, system.key if isinstance(system, SystemPair) else system
 
     def shown(self) -> tuple[str, ...]:
         """The keys the sentences name the platform's systems by."""
         return tuple(system.key if isinstance(system, SystemPair) else system for system in self.wanting_systems())
 
-    def refusal(self, purpose: str | None = None) -> DomainRefused:
-        """Why an action on this platform's games may not go ahead: it has no system to use.
+    def refusal(self) -> DomainRefused:
+        """Why a download of this platform's games into the library may not go ahead: it has no system to use."""
+        return self._refusal(copy=False)
 
-        *purpose* names an action in a source's own folder, which RetroDECK's
-        absence or switch refuses as such where no source was asked; without
-        one the action is a download into the library, which needs no source's
-        folder. The panel words the refusals of its own from their details;
-        their messages stand where it does not.
+    def copy_refusal(self) -> DomainRefused:
+        """Why a game's copy in RetroDECK's ROM folder may not be used: the platform has no system to use.
+
+        RetroDECK's absence or switch refuses it as such where no source was
+        asked, where a download, which needs no source's folder, is refused
+        for the platform.
         """
+        return self._refusal(copy=True)
+
+    def _refusal(self, *, copy: bool) -> DomainRefused:
+        """The panel words the refusals of its own from their details; their messages stand where it does not."""
         case = _CASE_OF_STATE.get(self.state)
         if case is not None:
             kind = self.source.kind if self.source is not None else None
@@ -462,12 +468,12 @@ class PlatformSystem:
                 source=self.source.kind,
                 unasked=self.unasked,
             )
-        if purpose is None:
+        if not copy:
             return self._no_source_asked()
         if self.unasked == NO_SOURCE_DETECTED:
-            return not_installed(purpose)
+            return copy_not_installed()
         if self.unasked == ALL_SOURCES_SWITCHED_OFF:
-            return switched_off(purpose)
+            return copy_switched_off()
         return unanswered_refusal()
 
     def _no_source_asked(self) -> DomainRefused:

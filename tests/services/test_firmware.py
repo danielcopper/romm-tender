@@ -52,7 +52,7 @@ from domain.firmware_wants import (
     FolderVerdict,
 )
 from domain.platform_system import NO_SYSTEM, SWITCHED_OFF
-from domain.retrodeck_folders import ROM_FOLDER_COPY, finding_refusal, no_bios_root, switched_off
+from domain.retrodeck_folders import copy_switched_off, finding_refusal, no_bios_root
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.tender_folder import DRIVE_NOT_MOUNTED, FOLDER_NOT_CURRENT
@@ -662,7 +662,7 @@ class TestWhileRetroDeckIsSwitchedOff:
 
     @staticmethod
     def _switched_off(tmp_path) -> FakeRetroDeckFolders:
-        return FakeRetroDeckFolders(bios=str(tmp_path / "bios"), copy_refusal=switched_off(ROM_FOLDER_COPY))
+        return FakeRetroDeckFolders(bios=str(tmp_path / "bios"), copy_refusal=copy_switched_off())
 
     @pytest.mark.asyncio
     async def test_a_row_nothing_declares_could_not_be_established(self, firmware, tmp_path):
