@@ -11,8 +11,6 @@ if TYPE_CHECKING:
 
     from domain.retrodeck_folders import FolderRefused
 
-LIBRARY_FOLDER = "roms"
-
 
 class InstallOrigin(StrEnum):
     """Where an install's file came from (GLOSSARY.md → Origin: downloaded / recognised)."""
@@ -29,7 +27,7 @@ class RomInstall:
     file_path: str
     rom_dir: str | None
     platform_slug: str
-    system: str
+    system: str | None
     installed_at: str
     origin: InstallOrigin
     fetched_size_bytes: int | None = None
@@ -43,7 +41,7 @@ class RomInstall:
         file_path: str,
         rom_dir: str | None,
         platform_slug: str,
-        system: str,
+        system: str | None,
         installed_at: str,
         origin: InstallOrigin,
         fetched_size_bytes: int | None = None,

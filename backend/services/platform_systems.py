@@ -7,8 +7,8 @@ handed (``keep_listing``) — and their one live read from RomM where none is
 kept for a platform yet. Which system a platform is, asked by the slug and the
 folder its caller names, is asked of one source at a time
 (``SourcePlatformSystems``); the kept record gives the platform's name. An
-installed game keeps the system its install record holds, because only a new
-download follows the resolver's current answer.
+install in RetroDECK's folder keeps the system its record holds; one in the
+library records none and follows the resolver's current answer (#2223 D39).
 
 Every method blocks: it reads the database, and may read RomM and the resolver.
 """
@@ -39,6 +39,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from domain.emulator_sources import SourcesReading
+    from domain.platform_system import SystemArgument
     from domain.rom_install import RomInstall
     from services.protocols import (
         DebugLogger,
@@ -125,10 +126,19 @@ class PlatformSystemService:
     def rom_system(
         self, keys: PlatformKeys, install: RomInstall | None, *, reading: SourcesReading | None = None
     ) -> PlatformSystem:
-        """The install record's system for an installed game, else :meth:`platform_system` in the answering source."""
-        if install is not None:
+        """The install record's system where it records one, else :meth:`platform_system` in the answering source."""
+        if install is not None and install.system is not None:
             return PlatformSystem(FOUND, keys, keys.kept_as, recorded=install.system)
         return self.platform_system(keys, reading=reading)
+
+    def installed_system(self, install: RomInstall, *, reading: SourcesReading | None = None) -> SystemArgument | None:
+        """:meth:`rom_system`'s ``taken`` for *install*, its platform named by the game's slug and folder in RomM."""
+        if install.system is not None:
+            return install.system
+        with self._uow_factory() as uow:
+            rom = uow.roms.get(install.rom_id)
+        folder = rom.platform_fs_slug if rom is not None else None
+        return self.platform_system(PlatformKeys.of(install.platform_slug, folder), reading=reading).taken
 
     def listed_platforms(self) -> frozenset[PlatformKeys] | None:
         """The slug and folder of every kept platform; ``None`` where no listing was ever kept. Reads nothing from RomM.

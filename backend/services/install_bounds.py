@@ -5,10 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from domain.retrodeck_folders import FolderRefused, folder_of
-from domain.rom_install import LIBRARY_FOLDER, RemovalBounds
+from domain.retrodeck_folders import FolderRefused, folder_of, no_rom_root
+from domain.rom_install import RemovalBounds
 from lib.errors import NamedRefused, Refused
-from lib.path_safety import safe_join
+from lib.library_folder import library_platform_folder
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -52,9 +52,11 @@ class InstallBounds:
 
     def bounds(self, installs: Sequence[RomInstall]) -> RemovalBounds[Refused | DomainRefused]:
         retrodeck = [install for install in installs if install.folder is None]
-        folders = self._retrodeck_folders.rom_folders(install.system for install in retrodeck) if retrodeck else {}
+        systems = [install.system for install in retrodeck if install.system is not None]
+        folders = self._retrodeck_folders.rom_folders(systems) if retrodeck else {}
         answer: dict[int, str | Refused | DomainRefused] = {
-            install.rom_id: folder_of(folders, install.system) for install in retrodeck
+            install.rom_id: no_rom_root() if install.system is None else folder_of(folders, install.system)
+            for install in retrodeck
         }
         library = [(install.rom_id, install.folder) for install in installs if install.folder is not None]
         if not library:
@@ -77,6 +79,6 @@ def _library_bound(folder: str, platform_folder: str | None) -> str | Refused:
     if platform_folder is None:
         return PlatformFolderUnknown(_PLATFORM_FOLDER_UNKNOWN_MESSAGE)
     try:
-        return safe_join(safe_join(folder, LIBRARY_FOLDER), platform_folder)
+        return library_platform_folder(folder, platform_folder)
     except ValueError as exc:
         return Refused("path_traversal", f"The game's platform folder in RomM is no folder inside the library: {exc}")

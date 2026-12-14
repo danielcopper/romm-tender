@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from domain.emulator_choice import starting_entry
 from domain.emulator_sources import RETRODECK
-from domain.platform_system import PlatformKeys
+from domain.platform_system import PlatformKeys, system_key
 from domain.retrodeck_folders import FolderRefused
 from domain.save_answer import UNESTABLISHED_NOT_ASKED, unestablished_answer
 
@@ -74,10 +74,12 @@ class RomInfoService:
         self._logger = config.logger
 
     def get_rom_save_info(self, rom_id: int, *, save_answer: SaveAnswer | None = None) -> dict[str, Any] | None:
-        """Save-related info for an installed ROM, or ``None`` when it is not installed.
+        """Save-related info for an installed ROM, or ``None`` when it is not installed or no system names it now.
 
         Returns a dict with keys ``system``, ``rom_name``, ``saves_dir``,
-        ``platform_slug``, ``file_path`` and ``save_answer``. ``saves_dir`` is
+        ``platform_slug``, ``file_path`` and ``save_answer``. ``system`` is the
+        key the game's system is named by, ``""`` where it is several systems'
+        shared answer (``system_key``). ``saves_dir`` is
         the resolver's answer for where this ROM's emulator keeps the save, and
         is ``None`` wherever no placement could be resolved — never replaced by
         a guess. A reader that writes or syncs keys its refusal on
@@ -95,7 +97,7 @@ class RomInfoService:
         if answer is None:
             answer = self._installed_answer(system, file_path, self._fresh_entry(rom_id))
         return {
-            "system": system,
+            "system": system_key(system) or "",
             "rom_name": os.path.splitext(os.path.basename(file_path))[0],
             "saves_dir": answer.directory,
             "platform_slug": platform_slug,
@@ -103,13 +105,21 @@ class RomInfoService:
             "save_answer": answer,
         }
 
-    def _install_row(self, rom_id: int) -> tuple[str, str, str] | None:
-        """``(system, file_path, platform_slug)`` off the install record, or ``None``."""
+    def _install_row(self, rom_id: int) -> tuple[SystemArgument, str, str] | None:
+        """``(system, file_path, platform_slug)`` off the install record, or ``None``.
+
+        An install in the library records no system and is asked about by its
+        platform's (``PlatformSystems.installed_system``); ``None`` where there
+        is none.
+        """
         with self._uow_factory() as uow:
             installed = uow.rom_installs.get(int(rom_id))
-        if not installed or not installed.system or not installed.file_path:
+        if not installed or not installed.file_path:
             return None
-        return (installed.system, installed.file_path, installed.platform_slug)
+        system = self._platform_systems.installed_system(installed)
+        if not system:
+            return None
+        return (system, installed.file_path, installed.platform_slug)
 
     def is_content_installed(self, rom_id: int) -> bool:
         """Whether this ROM's content is on disk, without asking where its saves go.
@@ -118,7 +128,9 @@ class RomInfoService:
         live reading of the machine behind it. Callers that need only to know
         whether the ROM is installed ask here, so that costs one row read.
         """
-        return self._install_row(rom_id) is not None
+        with self._uow_factory() as uow:
+            installed = uow.rom_installs.get(int(rom_id))
+        return installed is not None and bool(installed.file_path)
 
     def installation_detected(self) -> bool:
         """Whether an emulator installation was found for the save answers to come from."""
@@ -200,10 +212,12 @@ class RomInfoService:
         content_path = os.path.join(folder, rom.fs_name)
         return self._ask_resolver(system, content_path, entry(), installed=False)
 
-    def _installed_answer(self, system: str, file_path: str, entry: Callable[[], EmulatorOption | None]) -> SaveAnswer:
+    def _installed_answer(
+        self, system: SystemArgument, file_path: str, entry: Callable[[], EmulatorOption | None]
+    ) -> SaveAnswer:
         """The answer for an installed ROM, asked about the file on disk.
 
-        The system is the NORMALIZED one the install record carries, never the
+        The system is the one :meth:`_install_row` names, never the
         raw RomM ``platform_slug`` beside it (ADR-0010): the slug names no
         system any emulator declares, so asking with it answers about nothing.
         One of the two places in THIS service that decide a system and a path —

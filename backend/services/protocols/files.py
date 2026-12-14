@@ -903,7 +903,7 @@ class TenderFolderStore(Protocol):
 
 
 class TenderFolderPlace(Protocol):
-    """Where Tender's folder lies as the settings name it — the one question a start asks of it.
+    """Where Tender's folder lies as the settings name it, asked without looking at the folder.
 
     The composition root satisfies this with ``TenderFolderAdapter``, the same
     object as :class:`TenderFolderStore`.

@@ -29,7 +29,7 @@ import pytest
 
 from ._seed import seed_retrodeck_not_set_up, seed_rom
 
-# Every download, adoption and removal here lands in RetroDECK's folders.
+# Every adoption and removal here acts in RetroDECK's folders; a download lands in the library.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _ROM_ID = 41
@@ -41,6 +41,10 @@ def _platform_dir(harness) -> Path:
     path = Path(harness.roms_root) / "gba"
     path.mkdir(parents=True, exist_ok=True)
     return path
+
+
+def _library_dir(harness) -> Path:
+    return Path(harness.app.services.tender_folder_service.do_prepare_for_write()) / "roms" / "gba"
 
 
 def _saves_dir(harness) -> Path:
@@ -113,7 +117,7 @@ async def test_a_refused_download_leaves_the_candidate_byte_identical(harness):
     await harness.endpoints.start_download(_ROM_ID, False)
 
     assert candidate.read_bytes() == b"my own dump"
-    assert not (_platform_dir(harness) / _CANONICAL).exists()
+    assert not (_library_dir(harness) / _CANONICAL).exists()
 
 
 async def test_an_unrelated_platform_folder_downloads_as_before(harness):
@@ -171,7 +175,7 @@ async def test_a_same_named_folder_refuses_a_single_file_download(harness):
     assert result["incoming"] == {"name": _CANONICAL, "size_bytes": 4}
     # The point of the refusal: no transfer started behind the user's back.
     await _drain_download(harness)
-    assert not (_platform_dir(harness) / _CANONICAL).exists()
+    assert not (_library_dir(harness) / _CANONICAL).exists()
     assert harness.endpoints.get_installed_rom(_ROM_ID) is None
 
 
@@ -188,7 +192,7 @@ async def test_a_same_named_file_refuses_a_folder_download(harness):
     assert result["existing"] == [{"name": "rom-41 (U).gba", "path": str(loose), "kind": "file"}]
     assert result["served_is_dir"] is True
     await _drain_download(harness)
-    assert not (_platform_dir(harness) / "rom-41 (USA)").exists()
+    assert not (_library_dir(harness) / "rom-41 (USA)").exists()
 
 
 async def test_the_refusal_leaves_the_folder_byte_identical(harness):
@@ -207,7 +211,7 @@ async def test_the_refusal_leaves_the_folder_byte_identical(harness):
     assert (folder / "notes.txt").read_bytes() == b"mine"
 
 
-async def test_downloading_anyway_lands_beside_the_namesake(harness):
+async def test_downloading_anyway_lands_in_the_library_and_leaves_the_namesake(harness):
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage(harness)
     harness.romm.download_payloads[f"rom:{_ROM_ID}:{_CANONICAL}"] = b"srv!"
@@ -219,9 +223,9 @@ async def test_downloading_anyway_lands_beside_the_namesake(harness):
     await _drain_download(harness)
 
     assert result["success"] is True
-    assert (_platform_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
+    assert (_library_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
     # A second copy, said out loud in the dialog — and the user's folder is
-    # neither renamed nor removed to make room for it.
+    # neither renamed nor removed.
     assert (folder / "notes.txt").read_bytes() == b"mine"
 
 
@@ -242,20 +246,22 @@ async def test_the_page_reports_a_candidate_without_the_user_pressing_download(h
 
 async def test_a_retrodeck_that_is_not_set_up_is_not_searched_and_its_systems_stay_known(harness):
     # Its folders are only defaults until it is set up, so Tender looks into
-    # none of them: the page shows no candidate and the press says why. Its
-    # catalogue answers nothing yet, which still says nothing against a system.
+    # none of them: the page shows no candidate and the press downloads into
+    # the library. Its catalogue answers nothing yet, which still says nothing
+    # against a system.
     seed_retrodeck_not_set_up(harness)
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage(harness)
+    harness.romm.download_payloads[f"rom:{_ROM_ID}:{_CANONICAL}"] = b"srv!"
     candidate = _place_candidate(harness)
 
     detail = await harness.endpoints.get_cached_game_detail(_ROM_ID)
     pressed = await harness.endpoints.start_download(_ROM_ID, False, None, None)
+    await _drain_download(harness)
 
     assert detail["adoption_candidate_present"] is False
-    assert pressed["success"] is False
-    assert pressed["reason"] == "retrodeck_finding"
-    assert pressed["finding"]["code"] == "not-set-up"
+    assert pressed["success"] is True
+    assert (_library_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
     assert harness.app.services.rom_adoption_service._search._system_known("gba") is not False
     assert candidate.read_bytes() == b"my own dump"
 
@@ -664,7 +670,7 @@ async def test_a_symlink_is_never_offered_as_a_candidate(harness):
     assert result["existing"] == [{"name": link.name, "path": str(link), "kind": "link"}]
     assert "candidates" not in result
     await _drain_download(harness)
-    assert not (_platform_dir(harness) / _CANONICAL).exists()
+    assert not (_library_dir(harness) / _CANONICAL).exists()
     assert link.is_symlink()
 
 
@@ -695,8 +701,8 @@ async def test_a_named_pipe_with_the_game_s_name_is_not_mentioned_at_all(harness
     await _drain_download(harness)
 
     assert detail["adoption_candidate_present"] is False
-    assert result["success"] is True
-    assert (_platform_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
+    assert result["success"] is True, result
+    assert (_library_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
 
 
 async def test_downloading_anyway_leaves_the_link_alone(harness):
@@ -710,7 +716,7 @@ async def test_downloading_anyway_leaves_the_link_alone(harness):
 
     assert result["success"] is True
     assert link.is_symlink()
-    assert (_platform_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
+    assert (_library_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
 
 
 async def test_the_page_and_the_click_search_see_the_same_link(harness):
@@ -737,7 +743,8 @@ async def test_a_link_at_the_target_path_is_not_adoptable(harness):
     _stage(harness)
     real = _platform_dir(harness) / "real.gba"
     real.write_bytes(b"my own dump")
-    link = _platform_dir(harness) / _CANONICAL
+    _library_dir(harness).mkdir(parents=True, exist_ok=True)
+    link = _library_dir(harness) / _CANONICAL
     link.symlink_to(real)
 
     result = await harness.endpoints.start_download(_ROM_ID, False)
@@ -754,8 +761,9 @@ async def test_a_link_pointing_nowhere_at_the_target_path_is_not_silently_destro
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage(harness)
     harness.romm.download_payloads[f"rom:{_ROM_ID}:{_CANONICAL}"] = b"srv!"
-    link = _platform_dir(harness) / _CANONICAL
-    link.symlink_to(_platform_dir(harness) / "gone.gba")
+    _library_dir(harness).mkdir(parents=True, exist_ok=True)
+    link = _library_dir(harness) / _CANONICAL
+    link.symlink_to(_library_dir(harness) / "gone.gba")
 
     result = await harness.endpoints.start_download(_ROM_ID, False)
     await _drain_download(harness)
@@ -766,14 +774,17 @@ async def test_a_link_pointing_nowhere_at_the_target_path_is_not_silently_destro
 
 
 async def test_a_named_pipe_at_the_target_path_is_never_offered_as_this_game(harness):
-    # The search leaves one out, so the whole question reaches this door and no
-    # other. Adopting one wrote a row ``claim_source`` then refused to release,
-    # leaving a game that could not be uninstalled.
+    # The search leaves one out, so the whole question reaches these doors and
+    # no other: the download's own path in the library, and the adoption's in
+    # RetroDECK's folder. Adopting one wrote a row ``claim_source`` then refused
+    # to release, leaving a game that could not be uninstalled.
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage(harness)
     harness.romm.download_payloads[f"rom:{_ROM_ID}:{_CANONICAL}"] = b"srv!"
-    pipe = _platform_dir(harness) / _CANONICAL
-    os.mkfifo(str(pipe))
+    _library_dir(harness).mkdir(parents=True, exist_ok=True)
+    pipes = [_library_dir(harness) / _CANONICAL, _platform_dir(harness) / _CANONICAL]
+    for pipe in pipes:
+        os.mkfifo(str(pipe))
 
     result = await harness.endpoints.start_download(_ROM_ID, False)
     adopted = await harness.endpoints.adopt_existing_rom(_ROM_ID, None, None)
@@ -786,8 +797,8 @@ async def test_a_named_pipe_at_the_target_path_is_never_offered_as_this_game(har
     assert adopted["success"] is False
     assert adopted["reason"] == "unexpected_content_kind"
     assert harness.endpoints.get_installed_rom(_ROM_ID) is None
-    # And it is still a pipe: nothing wrote over it, and nothing removed it.
-    assert stat.S_ISFIFO(os.lstat(str(pipe)).st_mode)
+    # And they are still pipes: nothing wrote over them, and nothing removed them.
+    assert all(stat.S_ISFIFO(os.lstat(str(pipe)).st_mode) for pipe in pipes)
 
 
 async def test_a_symlink_at_the_target_path_cannot_be_adopted_either(harness):
@@ -827,7 +838,7 @@ async def test_a_page_that_found_a_copy_never_ends_in_a_silent_download(harness)
     assert result["message"]
     assert result["incoming"] == {"name": _CANONICAL, "size_bytes": 4}
     await _drain_download(harness)
-    assert not (_platform_dir(harness) / _CANONICAL).exists()
+    assert not (_library_dir(harness) / _CANONICAL).exists()
 
 
 async def test_answering_the_backstop_downloads(harness):
@@ -839,7 +850,7 @@ async def test_answering_the_backstop_downloads(harness):
     await _drain_download(harness)
 
     assert result["success"] is True
-    assert (_platform_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
+    assert (_library_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
 
 
 async def test_a_page_that_found_nothing_still_downloads_without_a_dialog(harness):
@@ -851,4 +862,4 @@ async def test_a_page_that_found_nothing_still_downloads_without_a_dialog(harnes
     await _drain_download(harness)
 
     assert result["success"] is True
-    assert (_platform_dir(harness) / _CANONICAL).read_bytes() == b"srv!"
+    assert (_library_dir(harness) / _CANONICAL).read_bytes() == b"srv!"

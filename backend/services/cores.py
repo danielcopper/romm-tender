@@ -49,7 +49,7 @@ if TYPE_CHECKING:
     from domain.emulator_choice import ResolvedEmulator
     from domain.emulator_sources import SourcesReading
     from domain.launchability import Launchability
-    from domain.platform_system import PlatformSystem
+    from domain.platform_system import PlatformSystem, SystemArgument
     from domain.rom import Rom
     from domain.rom_install import RomInstall
     from domain.start_command import StartAnswer
@@ -234,9 +234,12 @@ class CoreService:
         if install is None or resolved is None or resolved.choice.option is None:
             return None
         reading = self._core_info.sources_reading()
+        system = self._platform_systems.installed_system(install, reading=reading)
+        if system is None:
+            return None
         path = self._disc_resolver.resolve_for_install(install, rom.selected_disc)
         label = resolved.choice.option.label
-        return self._core_info.launchability(install.system, path, label=label, reading=reading), reading
+        return self._core_info.launchability(system, path, label=label, reading=reading), reading
 
     def _chosen_command(
         self,
@@ -257,7 +260,10 @@ class CoreService:
             return refusal
         if resolved.choice.option.not_installed:
             return None
-        return self._start_commands.start_command(install.system, launch, reading=reading)
+        system = self._platform_systems.installed_system(install, reading=reading)
+        if system is None:
+            return None
+        return self._start_commands.start_command(system, launch, reading=reading)
 
     async def get_emulator_launches(self, rom_id: int) -> list[dict[str, Any]]:
         """Whether each emulator entry of ``rom_id``'s system starts the game's installed file.
@@ -302,7 +308,7 @@ class CoreService:
             for option, launch in launches
         ]
 
-    def _launch_question(self, rom_id: int) -> tuple[str, str, ResolvedEmulator, str] | None:
+    def _launch_question(self, rom_id: int) -> tuple[SystemArgument, str, ResolvedEmulator, str] | None:
         """``None`` for a ROM that is not installed or has no system to ask."""
         rom, install = self._read_rom_and_install(rom_id)
         if rom is None or install is None:
@@ -310,8 +316,11 @@ class CoreService:
         resolved = self._active_core.resolve_rom(rom_id)
         if resolved is None:
             return None
+        system = self._platform_systems.installed_system(install)
+        if system is None:
+            return None
         return (
-            install.system,
+            system,
             self._disc_resolver.resolve_for_install(install, rom.selected_disc),
             resolved,
             self._platform_name(rom),

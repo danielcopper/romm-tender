@@ -34,7 +34,8 @@ class ShortcutRegistryEntry(TypedDict):
 class InstalledRomEntry(TypedDict):
     """One installed ROM record — the ``rom_installs`` / ``RomInstall`` projection handed across service boundaries.
 
-    Identified by ``rom_id``. ``rom_dir`` is set only for ROMs
+    Identified by ``rom_id``. ``system`` is ``None`` for an install in the
+    library, which records none. ``rom_dir`` is set only for ROMs
     extracted from a multi-file archive (otherwise the parent directory
     is inferred from ``file_path``).
     """
@@ -42,7 +43,7 @@ class InstalledRomEntry(TypedDict):
     rom_id: int
     file_name: str
     file_path: str
-    system: str
+    system: str | None
     platform_slug: str
     installed_at: str
     rom_dir: NotRequired[str]

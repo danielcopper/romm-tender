@@ -25,6 +25,9 @@ export type RommErrorReason =
 export type WireReasonSubset<R extends WireReason> = R;
 
 export type WireReason =
+  | "emulator_sources_switched_off"
+  | "no_emulator_source"
+  | "platform_system_unanswered"
   | RommErrorReason
   | "action_mismatch"
   | "action_not_claimed"

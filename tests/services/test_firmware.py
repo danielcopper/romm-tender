@@ -28,6 +28,7 @@ from fakes.fake_platform_systems import FakePlatformSystems, platform_answer
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_settings_persister import FakeSettingsPersister
 from fakes.fake_start_commands import FakeStartCommands
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
@@ -3909,8 +3910,7 @@ def _rom_scoped_surfaces(
             achievements=MagicMock(),
             active_core=active_core,
             path_exists=FakePathExistsReader(),
-            retrodeck_folders=FakeRetroDeckFolders(),
-            platform_systems=platform_systems,
+            tender_folder=FakeTenderFolderPlace(),
             candidate_probe=lambda keys, fs_name: False,
         )
     )

@@ -4,13 +4,15 @@ Driven through the real endpoints and the real ``RetroDeckFoldersAdapter`` over 
 RetroDECK laid down under the harness home — marker, ES-DE's ROM folder setting,
 deploy. The four findings that leave RetroDECK's roots assumed are each produced
 the way the resolver meets them, and under every one a press that would
-download, delete or clean up in a root the resolver only assumed is refused and
+adopt, delete or clean up in a root the resolver only assumed is refused and
 leaves the folders as they were — as every press is where detecting the
-sources, or asking the resolver about RetroDECK's roots, raised.
+sources, or asking the resolver about RetroDECK's roots, raised. A game's
+download lands in Tender's library, so none of them refuses it.
 """
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import os
@@ -35,7 +37,7 @@ def _marker_missing(harness) -> None:
     # The marker is what detection found RetroDECK by, and it is gone by the
     # time the folders are asked: every answer is the handle's live reading.
     seed_es_systems(harness)
-    sources = harness.app.services.download_service._retrodeck_folders._sources
+    sources = harness.app.services.rom_adoption_service._retrodeck_folders._sources
     reading = sources.read()
     os.remove(_retrodeck_marker_path(harness))
     sources.read = lambda: reading
@@ -129,9 +131,10 @@ _PRESSES: dict[str, Callable[[Any], Awaitable[dict[str, Any]]]] = {
 
 # The BIOS presses, which RetroDECK's folders never refuse: a download lands in
 # Tender's firmware store, and a delete leaves a file under a folder it may not
-# touch where it is and says so.
+# touch where it is and says so. A game's download lands in Tender's library.
 _BIOS_PRESSES = ("download_platform_firmware_file", "download_all_firmware", "delete_platform_bios")
-_FOLDER_PRESSES = [name for name in _PRESSES if name not in _BIOS_PRESSES]
+_LIBRARY_PRESSES = ("start_download",)
+_FOLDER_PRESSES = [name for name in _PRESSES if name not in (*_BIOS_PRESSES, *_LIBRARY_PRESSES)]
 
 # What a marker finding refuses: the presses that need the saves root, which the
 # resolver then only assumed. ES-DE's ROM folder is read from ES-DE's own
@@ -173,7 +176,50 @@ _ROOT_QUESTIONS = ["roots"]
 
 
 def _detection_raises(harness) -> None:
-    harness.app.services.download_service._retrodeck_folders._sources._detect = _raises
+    harness.app.services.rom_adoption_service._retrodeck_folders._sources._detect = _raises
+
+
+async def _drain_background_tasks() -> None:
+    for _ in range(6):
+        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
+        if not pending:
+            return
+        await asyncio.gather(*pending, return_exceptions=True)
+
+
+async def _assert_the_download_lands_in_the_library(harness) -> None:
+    """The game seeded to download comes down into Tender's library, and nothing is written in RetroDECK's folder."""
+    seed_rom(harness, 8, platform_slug="gba")
+    harness.romm.download_payloads["rom:8:other.gba"] = b"x"
+    before = sorted(os.walk(harness.retrodeck_home)) if os.path.exists(harness.retrodeck_home) else None
+
+    result = await harness.endpoints.start_download(8)
+    await _drain_background_tasks()
+
+    library = os.path.join(harness.app.services.tender_folder_service.do_prepare_for_write(), "roms", "gba")
+    assert result["success"] is True, result
+    assert harness.endpoints.get_installed_rom(8)["file_path"] == os.path.join(library, "other.gba")
+    with open(os.path.join(library, "other.gba"), "rb") as f:
+        assert f.read() == b"x"
+    after = sorted(os.walk(harness.retrodeck_home)) if os.path.exists(harness.retrodeck_home) else None
+    assert after == before
+
+
+@pytest.mark.parametrize(("code", "make"), _FINDINGS)
+async def test_under_the_finding_a_game_still_downloads_into_the_library(harness, code, make):
+    _seed_what_a_press_would_touch(harness)
+    make(harness)
+
+    await _assert_the_download_lands_in_the_library(harness)
+
+
+@pytest.mark.parametrize("raising", _ROOT_QUESTIONS)
+async def test_where_a_question_about_retrodeck_s_roots_raises_a_game_still_downloads(harness, monkeypatch, raising):
+    _seed_what_a_press_would_touch(harness)
+    seed_es_systems(harness)
+    monkeypatch.setattr(RetroDeck, raising, _raises)
+
+    await _assert_the_download_lands_in_the_library(harness)
 
 
 @pytest.mark.parametrize("raising", _ROOT_QUESTIONS)
@@ -213,8 +259,16 @@ async def test_where_detecting_the_sources_raises_the_press_is_refused_never_as_
     assert all(os.path.exists(path) for path in on_disk)
 
 
+async def test_where_detecting_the_sources_raises_a_game_still_downloads(harness):
+    _seed_what_a_press_would_touch(harness)
+    seed_es_systems(harness)
+    _detection_raises(harness)
+
+    await _assert_the_download_lands_in_the_library(harness)
+
+
 @pytest.mark.parametrize("raising", [*_ROOT_QUESTIONS, "detection"])
-async def test_switched_off_a_download_says_so_where_a_question_raises(harness, monkeypatch, raising):
+async def test_switched_off_a_game_still_downloads_where_a_question_raises(harness, monkeypatch, raising):
     _seed_what_a_press_would_touch(harness)
     seed_es_systems(harness)
     harness.settings["emulator_sources_off"] = ["retrodeck"]
@@ -223,11 +277,9 @@ async def test_switched_off_a_download_says_so_where_a_question_raises(harness, 
     else:
         monkeypatch.setattr(RetroDeck, raising, _raises)
 
-    game = await harness.endpoints.start_download(8)
+    await _assert_the_download_lands_in_the_library(harness)
     removal = await harness.endpoints.remove_rom(_ROM_ID)
 
-    assert game["reason"] == "retrodeck_switched_off"
-    assert game["message"] == "Downloads need RetroDECK, which is switched off in Settings › Emulator sources."
     assert removal["message"] == _UNANSWERED
 
 
@@ -268,7 +320,6 @@ async def test_where_a_system_s_folder_question_raises_only_the_presses_that_ask
     monkeypatch.setattr(RetroDeck, "rom_location", _raises)
 
     asking = [
-        await harness.endpoints.start_download(8),
         await harness.endpoints.adopt_existing_rom(8, None, None),
         await harness.endpoints.remove_rom(_ROM_ID),
     ]
@@ -377,24 +428,15 @@ async def test_without_retrodeck_an_uninstall_is_refused_and_says_why(harness):
     assert os.path.exists(installed)
 
 
-async def test_while_retrodeck_s_folder_is_missing_a_download_is_refused_for_that_finding(harness):
-    # An SD card that is out: the download refuses with the finding the banner
-    # shows, and creates nothing where RetroDECK's folder belongs.
+async def test_while_retrodeck_s_folder_is_missing_a_game_still_downloads_into_the_library(harness):
+    # An SD card that is out: the download needs none of RetroDECK's folders,
+    # and creates nothing where RetroDECK's folder belongs.
     seed_es_systems(harness)
+    _seed_what_a_press_would_touch(harness)
     shutil.rmtree(harness.retrodeck_home)
-    harness.romm.roms[8] = {
-        "id": 8,
-        "name": "Other",
-        "fs_name": "other.gba",
-        "fs_size_bytes": 1,
-        "platform_slug": "gba",
-        "platform_fs_slug": "gba",
-        "platform_name": "GBA",
-    }
 
-    result = await harness.endpoints.start_download(8)
+    await _assert_the_download_lands_in_the_library(harness)
 
-    _assert_refused_for(result, "root-missing")
     assert not os.path.exists(harness.retrodeck_home)
 
 

@@ -22,7 +22,7 @@ from lib.errors import RommNotFoundError
 from ._harness import hold_sync_in_flight
 from ._seed import seed_es_systems
 
-# Every download, adoption and removal here lands in RetroDECK's folders.
+# Every adoption and removal here acts in RetroDECK's folders; a download lands in the library.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 CONTROL_ROM_ID = 900041

@@ -57,11 +57,12 @@ class SourcePlatformSystems(Protocol):
 
 
 class PlatformSystems(Protocol):
-    """The system a RomM platform is in an emulator source, and the system an installed game keeps.
+    """The system a RomM platform is in an emulator source, and the system an installed game is asked about.
 
     A platform's system reads its kept record and may read RomM's listing and ask
     the resolver, so no call is made while a Unit of Work is open or on the
-    event loop. An installed game's system comes from its record alone.
+    event loop. An install that records a system is asked about by it; one in
+    the library records none (#2223 D39) and is asked about by its platform's.
     """
 
     def platform_system(
@@ -88,7 +89,11 @@ class PlatformSystems(Protocol):
     def rom_system(
         self, keys: PlatformKeys, install: RomInstall | None, *, reading: SourcesReading | None = None
     ) -> PlatformSystem:
-        """The system a game is asked about: its install record's where it is installed, else the platform's."""
+        """The system a game is asked about: its install record's where that records one, else the platform's."""
+        ...
+
+    def installed_system(self, install: RomInstall, *, reading: SourcesReading | None = None) -> SystemArgument | None:
+        """What a question about *install*'s game names its system by (``PlatformSystem.taken``); opens its own UoW."""
         ...
 
     def listed_platforms(self) -> frozenset[PlatformKeys] | None:
@@ -352,6 +357,16 @@ class SystemSupportedExtensionsFn(Protocol):
     """
 
     def __call__(self, system: SystemArgument, /, *, reading: SourcesReading | None = None) -> frozenset[str]: ...
+
+
+class InstalledSystemFn(Protocol):
+    """What a question about an installed game names its system by: ``PlatformSystems.installed_system``.
+
+    Opens its own Unit of Work and may ask the resolver, so it is called from a
+    worker thread outside any.
+    """
+
+    def __call__(self, install: RomInstall, /, *, reading: SourcesReading | None = None) -> SystemArgument | None: ...
 
 
 class SystemKnownFn(Protocol):

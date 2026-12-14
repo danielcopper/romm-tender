@@ -59,7 +59,6 @@ from services.platform_systems import PlatformSystemService, PlatformSystemServi
 from services.playtime import PlaytimeService, PlaytimeServiceConfig
 from services.prune import PruneService, PruneServiceConfig
 from services.prune_leases import PruneLeaseService, PruneLeaseServiceConfig
-from services.ps3_folder_naming import Ps3FolderNamingService, Ps3FolderNamingServiceConfig
 from services.rom_adoption import RomAdoptionService, RomAdoptionServiceConfig
 from services.rom_install_recorder import RomInstallRecorder, RomInstallRecorderConfig
 from services.rom_removal import RomRemovalService, RomRemovalServiceConfig
@@ -171,7 +170,6 @@ class ServicesBundle:
     version_switch_service: VersionSwitchService
     connection_service: ConnectionService
     startup_healing_service: StartupHealingService
-    ps3_folder_naming_service: Ps3FolderNamingService
     shortcut_relocation_service: ShortcutRelocationService
     shortcut_file_service: ShortcutFileService
     update_check_service: UpdateCheckService
@@ -386,6 +384,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         config=DiscLaunchResolverConfig(
             list_files=cfg.callbacks.list_rom_dir_files,
             system_extensions=cfg.callbacks.system_extensions,
+            installed_system=platform_systems.installed_system,
             logger=cfg.runtime.logger,
         ),
     )
@@ -642,10 +641,8 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     download_unpacker = DownloadUnpacker(
         config=DownloadUnpackerConfig(
             download_file_store=cfg.adapters.download_file_store,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
             install_recorder=rom_install_recorder,
             m3u_support=cfg.callbacks.m3u_support,
-            system_extensions=cfg.callbacks.system_extensions,
             logger=cfg.runtime.logger,
         ),
     )
@@ -671,7 +668,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             platform_systems=platform_systems,
             loop=cfg.runtime.loop,
             logger=cfg.runtime.logger,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
+            prepare_folder=tender_folder_service.do_prepare_for_write,
             target_gate=rom_adoption_service.check_download_target,
             uow_factory=cfg.callbacks.uow_factory,
             rom_remover=rom_removal_service.remove_rom_unchecked,
@@ -735,8 +732,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             achievements=achievements_service,
             active_core=active_core_resolver,
             path_exists=cfg.adapters.path_probe,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
-            platform_systems=platform_systems,
+            tender_folder=cfg.adapters.tender_folder,
         ),
     )
 
@@ -814,15 +810,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
-    ps3_folder_naming_service = Ps3FolderNamingService(
-        config=Ps3FolderNamingServiceConfig(
-            uow_factory=cfg.callbacks.uow_factory,
-            file_store=cfg.adapters.download_file_store,
-            system_extensions=cfg.callbacks.system_extensions,
-            logger=cfg.runtime.logger,
-        ),
-    )
-
     shortcut_relocation_service = ShortcutRelocationService(
         config=ShortcutRelocationServiceConfig(
             launcher_exe=cfg.launcher.path,
@@ -867,6 +854,8 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             uow_factory=cfg.callbacks.uow_factory,
             active_core=active_core_resolver,
             disc_resolver=disc_launch_resolver,
+            installed_system=platform_systems.installed_system,
+            install_bounds=install_bounds,
             core_info=cfg.adapters.core_info_provider,
             start_commands=cfg.adapters.start_commands,
             handover=cfg.adapters.start_handover,
@@ -1050,7 +1039,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         version_switch_service=version_switch_service,
         connection_service=connection_service,
         startup_healing_service=startup_healing_service,
-        ps3_folder_naming_service=ps3_folder_naming_service,
         shortcut_relocation_service=shortcut_relocation_service,
         shortcut_file_service=shortcut_file_service,
         update_check_service=update_check_service,

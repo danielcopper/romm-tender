@@ -124,10 +124,12 @@ class CandidateSearch:
     ) -> None:
         """Raise the most specific refusal this search finds for a download.
 
-        *folder_path* is the folder a single zip that may be unpacked would
-        become, which this download claims beside *checked_path*. Such a ROM is
-        served in both shapes (``served_shapes``), so a namesake of either kind
-        is a candidate.
+        The folder searched is the platform's in RetroDECK (:meth:`_platform_dir`),
+        not the library one *checked_path* lies in: a copy of the game the user
+        keeps there is adopted in place (#2223 D34). *folder_path* is the folder
+        a single zip that may be unpacked would become, which this download
+        claims beside *checked_path*. Such a ROM is served in both shapes
+        (``served_shapes``), so a namesake of either kind is a candidate.
 
         Returning means proceed, which is every ordinary download. Three
         refusals, and the order is the point — a user meets the specific
@@ -142,10 +144,10 @@ class CandidateSearch:
         3. ``candidate_vanished`` — the backstop: the page found a copy, and
            neither of the above applies.
         """
-        platform_dir = os.path.dirname(checked_path)
         platform = self._platform_systems.platform_system(PlatformKeys.of_detail(rom_detail), source=RETRODECK)
         system = platform.one_system
-        if system is None:
+        platform_dir = None if system is None else self._platform_dir(system)
+        if system is None or platform_dir is None:
             return
         incoming_name = os.path.basename(checked_path)
         incoming_size = download_size_bytes(rom_detail)
@@ -209,7 +211,8 @@ class CandidateSearch:
 
         The system is the platform's in RetroDECK, asked without reaching RomM,
         because this is the page's half; a platform with none has no folder to
-        search. ES-DE names no folder for a system it does not declare, and
+        search. An entry under *fs_name* itself is one too: a download lands in
+        the library, never on it. ES-DE names no folder for a system it does not declare, and
         :meth:`_searchable_dir` refuses one besides: a namesake in such a
         directory is content no emulator will ever look at.
         """
@@ -220,9 +223,8 @@ class CandidateSearch:
         if system is None or platform_dir is None or not wanted_name:
             self._log_probe(keys.kept_as, platform_dir, wanted_name, entries=(), found=())
             return ()
-        covered = self._installed_paths() | {os.path.join(platform_dir, fs_name)}
         entries = self._local_names(platform_dir)
-        found = self._named(entries, system=system, wanted=frozenset({wanted_name}), covered=covered)
+        found = self._named(entries, system=system, wanted=frozenset({wanted_name}), covered=self._installed_paths())
         self._log_probe(keys.kept_as, platform_dir, wanted_name, entries=entries, found=found)
         return found
 
@@ -250,20 +252,18 @@ class CandidateSearch:
         )
 
     def _platform_dir(self, system: SystemArgument) -> str | None:
-        """The folder *system*'s games live in — the folder a download of one lands in.
+        """*system*'s folder in RetroDECK, where a copy of a game the user keeps there is looked for.
 
-        The download's own folder, from the same question
-        (``RetroDeckFolders.download_folder``), and resolved the same way. Both
-        sides must use it or neither may: with the ROMs root behind a link — a
-        library on removable storage — one side would describe a file under a
-        path the other never produces, and the install rows the search subtracts
-        are recorded under the download's spelling. The page would then report
-        a copy the click search cannot find, and the backstop would fire on
-        Tender's own installs.
+        Both halves of the search ask it through this one question
+        (``RetroDeckFolders.download_folder``), resolved the same way: with the
+        ROMs root behind a link — RetroDECK's folder on removable storage — one
+        side would describe a file under a path the other never produces, and
+        the install rows the search subtracts are recorded under that spelling.
+        The page would then report a copy the click search cannot find, and the
+        backstop would fire on Tender's own installs.
 
-        ``None`` wherever a download would be refused; the caller's answer is
-        "no candidate", which is what a folder nobody may download into honestly
-        supports.
+        ``None`` wherever RetroDECK names no such folder Tender may use; the
+        caller's answer is "no candidate".
         """
         if not system:
             return None

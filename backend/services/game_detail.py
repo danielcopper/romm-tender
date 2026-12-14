@@ -18,11 +18,10 @@ from typing import TYPE_CHECKING, Any, cast
 from domain.achievements import AchievementSummary
 from domain.bios_status import BIOS_LABEL_UNKNOWN, BIOS_LEVEL_UNKNOWN
 from domain.emulator_choice import starting_entry
-from domain.emulator_sources import RETRODECK
 from domain.platform_names import PLATFORM_NAMES_KEY, platform_display_name
 from domain.platform_system import PlatformKeys
-from domain.retrodeck_folders import FolderRefused
 from domain.save_status import compute_save_sync_display
+from lib.library_folder import library_platform_folder
 from lib.path_safety import PathTraversalError, safe_join
 
 if TYPE_CHECKING:
@@ -40,8 +39,7 @@ if TYPE_CHECKING:
         BiosChecker,
         Clock,
         PathExistsReader,
-        PlatformSystems,
-        RetroDeckFolders,
+        TenderFolderPlace,
         UnitOfWorkFactory,
     )
 
@@ -61,9 +59,8 @@ class GameDetailServiceConfig:
     ``BiosChecker`` and ``ActiveCoreReader`` answer the page's separate BIOS
     question, the latter naming the emulator this ROM launches with so the BIOS
     filter keys off the per-game pin, not a platform default. ``path_exists`` /
-    ``retrodeck_folders`` / ``platform_systems`` are the single ``stat`` the page
-    runs on an uninstalled ROM's target path, the last asked never to read RomM;
-    ``candidate_probe`` is the one ``readdir`` beside it, answering whether the
+    ``tender_folder`` are the single ``stat`` the page runs on an uninstalled
+    ROM's target path in the library; ``candidate_probe`` is the one ``readdir`` beside it, answering whether the
     same game is in the folder under another name. For an installed ROM
     ``path_exists`` instead answers whether the recorded file or folder is still
     there. All are bounded and network-free, which is the whole constraint on
@@ -79,8 +76,7 @@ class GameDetailServiceConfig:
     achievements: AchievementsReader
     active_core: ActiveCoreReader
     path_exists: PathExistsReader
-    retrodeck_folders: RetroDeckFolders
-    platform_systems: PlatformSystems
+    tender_folder: TenderFolderPlace
     candidate_probe: AdoptionCandidateProbeFn
 
 
@@ -97,8 +93,7 @@ class GameDetailService:
         self._achievements = config.achievements
         self._active_core = config.active_core
         self._path_exists = config.path_exists
-        self._retrodeck_folders = config.retrodeck_folders
-        self._platform_systems = config.platform_systems
+        self._tender_folder = config.tender_folder
         self._candidate_probe = config.candidate_probe
 
     @staticmethod
@@ -366,24 +361,16 @@ class GameDetailService:
         undifferentiated Download; the full comparison happens at click time
         (ADR-0028).
 
-        The path is derived from ``roms.fs_name``, which is exact for the
-        ordinary case. For a ROM RomM serves as a folder holding a single nested
-        file, the on-disk name comes from server data this page does not have, so
-        the computed path simply misses and this stays false. That degradation is
-        intended: it goes quiet rather than claiming something it cannot know,
-        and so does a page where RetroDECK names no folder a download could land
-        in, or no system for the platform.
+        The path is ``roms.fs_name`` in the platform's folder in the library:
+        a game RomM holds as one file lies there under that name, and one it
+        holds as a folder in a folder of that name (#2223 D42). A page for a
+        game whose platform folder in RomM is not known yet goes quiet rather
+        than claiming something it cannot know.
         """
-        if not rom.fs_name or not rom.platform_slug:
-            return False
-        keys = PlatformKeys.of(rom.platform_slug, rom.platform_fs_slug)
-        platform = self._platform_systems.platform_system(keys, source=RETRODECK, ask_romm=False)
-        if platform.one_system is None:
-            return False
-        folder = self._retrodeck_folders.download_folder(platform.one_system)
-        if isinstance(folder, FolderRefused):
+        if not rom.fs_name or not rom.platform_fs_slug:
             return False
         try:
+            folder = library_platform_folder(self._tender_folder.place().folder, rom.platform_fs_slug)
             target = safe_join(folder, rom.fs_name)
         except PathTraversalError:
             return False

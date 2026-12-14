@@ -13,25 +13,26 @@ from fakes.fake_firmware_resolver import FakeFirmwareResolver
 from fakes.fake_listing_refiler import FakeListingRefiler
 from fakes.fake_path_exists_reader import FakePathExistsReader
 from fakes.fake_platform_core_reader import FakePlatformCoreReader
-from fakes.fake_platform_systems import FakePlatformSystems, platform_answer
+from fakes.fake_platform_systems import FakePlatformSystems
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
 
 from adapters.firmware_file import FirmwareFileAdapter
-from domain.platform_system import NO_SYSTEM, SEVERAL, PlatformKeys, SystemPair
-from domain.retrodeck_folders import GAME_DOWNLOAD, switched_off
+from domain.platform_system import PlatformKeys
 from domain.rom_save_sync_state import FileSyncState
 from services.achievements import AchievementsService, AchievementsServiceConfig
 from services.firmware import FirmwareService, FirmwareServiceConfig
 from services.firmware.store import FirmwareStore, FirmwareStoreConfig
 from services.game_detail import GameDetailService, GameDetailServiceConfig
 
-# RetroDECK ROMs root the target-path probe resolves against. Never touched on
-# disk — the probe is a fake set of paths, so the base only has to be absolute
-# and normalized for the containment guard to accept a child of it.
 _ROMS_BASE = "/fake/retrodeck/roms"
+# The place Tender's folder lies in, and the library the target-path probe
+# resolves against. Never touched on disk — the probe is a fake set of paths.
+_PLACE = "/fake/home"
+_LIBRARY = f"{_PLACE}/Tender/roms"
 
 
 @pytest.fixture
@@ -156,8 +157,7 @@ def game_detail(clock, active_core_resolver, path_probe) -> GameDetailHarness:
             achievements=achievements,
             active_core=active_core_resolver,
             path_exists=path_probe,
-            retrodeck_folders=FakeRetroDeckFolders(roms=_ROMS_BASE),
-            platform_systems=FakePlatformSystems(),
+            tender_folder=FakeTenderFolderPlace(_PLACE),
             candidate_probe=candidate_probe,
         ),
     )
@@ -557,7 +557,7 @@ class TestTargetPathOccupied:
     @pytest.mark.asyncio
     async def test_true_when_the_target_path_exists(self, game_detail, path_probe):
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
-        path_probe.paths.add(f"{_ROMS_BASE}/snes/game_10.sfc")
+        path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
         result = await game_detail.service.get_cached_game_detail(50000)
         assert result["target_path_occupied"] is True
 
@@ -585,7 +585,7 @@ class TestTargetPathOccupied:
         # Two different states, and the occupied one is the exact path this ROM
         # would claim — there is nothing left to search for.
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
-        path_probe.paths.add(f"{_ROMS_BASE}/snes/game_10.sfc")
+        path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
         game_detail.candidate_present = True
 
         result = await game_detail.service.get_cached_game_detail(50000)
@@ -612,7 +612,7 @@ class TestTargetPathOccupied:
         # outright rather than run and ignored.
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
         _install_rom(game_detail, tmp_path, rom_id=10, system="snes", file_name="game.sfc")
-        path_probe.paths.add(f"{_ROMS_BASE}/snes/game_10.sfc")
+        path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
 
         result = await game_detail.service.get_cached_game_detail(50000)
 
@@ -630,56 +630,56 @@ class TestTargetPathOccupied:
         assert len(probed) == 1
 
     @pytest.mark.asyncio
-    async def test_false_where_retrodeck_names_no_rom_folder(self, game_detail, path_probe):
-        game_detail.service._retrodeck_folders.roms = ""
-        path_probe.exists = lambda _path: True
+    async def test_a_copy_in_retrodecks_folder_is_not_where_a_download_lands(self, game_detail, path_probe):
+        """A download lands in the library (#2223 D8); RetroDECK's copy is the candidate search's."""
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
+        path_probe.paths.add(f"{_ROMS_BASE}/snes/game_10.sfc")
         result = await game_detail.service.get_cached_game_detail(50000)
         assert result["target_path_occupied"] is False
 
     @pytest.mark.asyncio
-    async def test_false_while_no_download_may_land_in_retrodeck(self, game_detail, path_probe):
-        game_detail.service._retrodeck_folders.download_refusal = switched_off(GAME_DOWNLOAD)
+    async def test_a_game_held_as_a_folder_is_looked_for_under_romms_name_for_it(self, game_detail, path_probe):
+        _seed_rom(game_detail, 10, app_id=50000, platform_slug="psx", fs_name="Game v1.1")
+        path_probe.paths.add(f"{_LIBRARY}/psx/Game v1.1")
+        result = await game_detail.service.get_cached_game_detail(50000)
+        assert result["target_path_occupied"] is True
+
+    @pytest.mark.asyncio
+    async def test_the_platforms_folder_in_romm_names_the_folder_looked_in(self, game_detail, path_probe):
+        """Two platforms sharing a slug lie in a folder each, named by RomM's folder (#2223 D8)."""
+        from domain.rom import Rom
+
+        with game_detail.uow:
+            game_detail.uow.roms.save(
+                Rom(
+                    rom_id=10,
+                    platform_slug="snes",
+                    platform_fs_slug="snes-hacks",
+                    name="Game",
+                    fs_name="game_10.sfc",
+                    shortcut_app_id=50000,
+                    last_synced_at="2025-01-01T00:00:00",
+                )
+            )
+        path_probe.paths.add(f"{_LIBRARY}/snes/game_10.sfc")
+        assert (await game_detail.service.get_cached_game_detail(50000))["target_path_occupied"] is False
+        path_probe.paths.add(f"{_LIBRARY}/snes-hacks/game_10.sfc")
+        assert (await game_detail.service.get_cached_game_detail(50000))["target_path_occupied"] is True
+
+    @pytest.mark.asyncio
+    async def test_false_where_romm_names_no_folder_for_the_platform(self, game_detail, path_probe):
+        _seed_rom(game_detail, 10, app_id=50000, platform_slug="", fs_name="game_10.sfc")
         path_probe.exists = lambda _path: True
-        _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
         result = await game_detail.service.get_cached_game_detail(50000)
         assert result["target_path_occupied"] is False
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize(
-        ("state", "system"), [(NO_SYSTEM, None), (SEVERAL, (SystemPair("esde", "snes"), SystemPair("esde", "sfc")))]
-    )
-    async def test_false_where_the_platform_has_no_system_in_retrodeck(self, game_detail, path_probe, state, system):
-        """Several systems are no one folder to look in either."""
-        platform = platform_answer(state, "snes", system, name="SNES")
-        game_detail.service._platform_systems = FakePlatformSystems(answers={"snes": platform})
-        folders = game_detail.service._retrodeck_folders
-        asked_folders: list[object] = []
-        original = folders.download_folder
-        folders.download_folder = lambda system: asked_folders.append(system) or original(system)
-        path_probe.exists = lambda _path: True
+    async def test_the_page_looks_in_the_folder_the_settings_name_now(self, game_detail, path_probe):
+        game_detail.service._tender_folder.place_path = "/run/media/deck/SD"
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
+        path_probe.paths.add("/run/media/deck/SD/Tender/roms/snes/game_10.sfc")
         result = await game_detail.service.get_cached_game_detail(50000)
-        assert result["target_path_occupied"] is False
-        assert asked_folders == []
-
-    @pytest.mark.asyncio
-    async def test_the_page_asks_retrodeck_and_never_reads_rom_m(self, game_detail):
-        platform_systems = FakePlatformSystems()
-        asked: list[tuple[str | None, bool]] = []
-        original = platform_systems.platform_system
-
-        def recording(keys, *, source=None, reading=None, ask_romm=True):
-            asked.append((source, ask_romm))
-            return original(keys, source=source, reading=reading, ask_romm=ask_romm)
-
-        platform_systems.platform_system = recording
-        game_detail.service._platform_systems = platform_systems
-        _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
-
-        await game_detail.service.get_cached_game_detail(50000)
-
-        assert asked == [("retrodeck", False)]
+        assert result["target_path_occupied"] is True
 
     @pytest.mark.asyncio
     async def test_false_when_the_rom_has_no_fs_name(self, game_detail, path_probe):

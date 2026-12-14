@@ -219,6 +219,7 @@ class RomAdoptionService:
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        bound: str,
         replace: bool,
         resume: bool = False,
         candidate_path=None,
@@ -244,6 +245,7 @@ class RomAdoptionService:
             self._check_download_target_io,
             rom_detail,
             checked_path,
+            bound=bound,
             replace=replace,
             resume=resume,
             candidate_path=candidate_path,
@@ -259,6 +261,7 @@ class RomAdoptionService:
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        bound: str,
         replace: bool,
         resume: bool = False,
         candidate_path=None,
@@ -320,8 +323,8 @@ class RomAdoptionService:
                 )
         for path, existing in occupied:
             self._clear_for_replace(
-                rom_detail,
                 path,
+                bound,
                 is_dir=existing["kind"] == DIR,
                 own_file_path=path == checked_path and FILE in served_shapes(rom_detail),
             )
@@ -374,9 +377,7 @@ class RomAdoptionService:
             return False
         return checked_path in (install.rom_dir, install.file_path)
 
-    def _clear_for_replace(
-        self, rom_detail: dict[str, Any], checked_path: str, *, is_dir: bool, own_file_path: bool
-    ) -> None:
+    def _clear_for_replace(self, checked_path: str, bound: str, *, is_dir: bool, own_file_path: bool) -> None:
         """Remove what occupies *checked_path* so the download starts on clean ground.
 
         A directory always goes: ``make_dirs`` is ``exist_ok=True`` and the
@@ -390,18 +391,14 @@ class RomAdoptionService:
 
         That last carve-out is specific to content sitting **at the target path**,
         which is why :meth:`_discard_candidate` removes its subject through
-        :meth:`_remove_under_roms` directly: a candidate under a different name is
+        :meth:`_remove_inside` directly: a candidate under a different name is
         never the thing ``os.replace`` swaps, so leaving it would leave it.
         """
-        answer = self._download_system(rom_detail)
-        if isinstance(answer, FolderRefused):
-            raise answer
-        _, system = answer
         if not is_dir and own_file_path:
-            if not is_inside_folder(checked_path, self._rom_folder(system)):
+            if not is_inside_folder(checked_path, bound):
                 raise Refused("unsafe_replace_target", _UNSAFE_REPLACE_MESSAGE)
             return
-        self._remove_under_roms(checked_path, system, is_dir=is_dir)
+        self._remove_inside(checked_path, bound, is_dir=is_dir)
 
     def _rom_folder(self, system: str) -> str:
         """*system*'s own ROM folder, which bounds a replace as it bounds an uninstall.
@@ -415,16 +412,16 @@ class RomAdoptionService:
             raise folder
         return folder
 
-    def _remove_under_roms(self, path: str, system: str, *, is_dir: bool) -> None:
-        """Delete *path*, refusing anything that is not safely inside *system*'s own ROM folder.
+    def _remove_inside(self, path: str, folder: str, *, is_dir: bool) -> None:
+        """Delete *path*, refusing anything that is not safely inside *folder*.
 
         The one place this service deletes ROM content, shared by both legs of a
         replace so neither can acquire its own containment rule. Refuses a failed
         removal with ``replace_failed`` instead of letting the download proceed
         onto ground it could not clear.
         """
-        if not is_inside_folder(path, self._rom_folder(system)):
-            self._logger.error(f"Refusing to replace content outside the ROMs directory: {path}")
+        if not is_inside_folder(path, folder):
+            self._logger.error(f"Refusing to replace content outside {folder}: {path}")
             raise Refused("unsafe_replace_target", _UNSAFE_REPLACE_MESSAGE)
         try:
             if is_dir:
@@ -493,7 +490,7 @@ class RomAdoptionService:
         if stopped is not None:
             return stopped
         try:
-            self._remove_under_roms(source_path, target.system, is_dir=existing["kind"] == DIR)
+            self._remove_inside(source_path, self._rom_folder(target.system), is_dir=existing["kind"] == DIR)
         except (Refused, DomainRefused) as refused:
             if not carried:
                 raise

@@ -8,7 +8,6 @@ as parameters.
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
 from typing import Any
 
 from domain.disc_formats import TRACK_DESCRIPTORS
@@ -195,186 +194,6 @@ def detect_launch_file(files: list[tuple[str, int]], m3u_supported: bool) -> str
     return max(files, key=lambda t: t[1])[0]
 
 
-# Each marker is the trailing component run that identifies a PS3 game kept as
-# a folder; it is matched case-sensitively (the on-disk layout is standardised
-# uppercase) and stripped to yield the game root. No start and no question about
-# one reads it: docs/architecture/core-emulator-selection.md, "Folder-boot launch target".
-FOLDER_BOOT_MARKERS: tuple[tuple[str, ...], ...] = (("PS3_GAME", "USRDIR", "EBOOT.BIN"),)
-
-
-def folder_boot_root(launch_path: str, rom_dir: str | None) -> str | None:
-    """``None`` unless *rom_dir* is set and the root lies inside or at it.
-
-    A bare ``<roms>/<system>/PS3_GAME/USRDIR/EBOOT.BIN`` in the shared system
-    directory never makes that directory a game root.
-    """
-    if rom_dir is None:
-        return None
-    rom_dir_norm = os.path.normpath(rom_dir)
-    for marker in FOLDER_BOOT_MARKERS:
-        root = _strip_marker_components(launch_path, marker)
-        if root is None:
-            continue
-        root_norm = os.path.normpath(root)
-        if root_norm == rom_dir_norm or root_norm.startswith(rom_dir_norm + os.sep):
-            return root
-    return None
-
-
-# ES-DE scans a folder named with an extension its system accepts as one game,
-# and ps3's accept-list carries ``.ps3`` for a game kept as a folder (#2195 D11).
-PS3_FOLDER_SUFFIX = ".ps3"
-
-
-def ps3_folder_rename(rom_dir: str | None, launch_path: str, accepted: frozenset[str]) -> tuple[str, str] | None:
-    """Return ``(new_rom_dir, new_launch_path)`` naming a folder-boot install's folder as ES-DE scans it, or ``None``.
-
-    Applies to a folder-boot layout (:func:`folder_boot_root` answers for
-    *launch_path* inside *rom_dir*) whose folder is not named for ES-DE yet:
-    one whose extension is on ps3's accept-list *accepted*, compared exactly
-    as ES-DE compares it, or is :data:`PS3_FOLDER_SUFFIX`, is left as it is.
-    The launch path follows the folder. ``None`` for anything else, so asking
-    twice renames once.
-
-    Pure path algebra — the caller moves the folder.
-    """
-    if rom_dir is None or folder_boot_root(launch_path, rom_dir) is None:
-        return None
-    rom_dir = os.path.normpath(rom_dir)
-    extension = os.path.splitext(rom_dir)[1]
-    if extension == PS3_FOLDER_SUFFIX or extension in accepted:
-        return None
-    new_rom_dir = rom_dir + PS3_FOLDER_SUFFIX
-    return (new_rom_dir, os.path.join(new_rom_dir, os.path.relpath(launch_path, rom_dir)))
-
-
-# Where a game folder lifted into its install's place waits while that place is
-# emptied (#2195 D39). A sibling of the install's folder, so each move stays on
-# one filesystem.
-PS3_LIFT_STAGING_SUFFIX = ".tender-lift"
-
-
-@dataclass(frozen=True, slots=True)
-class Ps3FolderLift:
-    """Placing a game folder found one level inside its install's folder as that folder itself.
-
-    ``inner`` is the game folder, ``staging`` the sibling it waits in while the
-    install's folder is emptied, and ``launch_path`` the launch path once it
-    stands in the install's place.
-    """
-
-    inner: str
-    staging: str
-    launch_path: str
-
-
-def ps3_folder_lift(rom_dir: str | None, launch_path: str) -> Ps3FolderLift | None:
-    """Return the lift of a folder-boot install whose game folder lies exactly one level inside *rom_dir*, or ``None``.
-
-    The game folder is :func:`folder_boot_root`'s (#2195 D39). ``None`` for a game folder that is
-    *rom_dir* itself or lies deeper, and for any other layout, so asking twice
-    lifts once. Whether the game folder is the only entry of *rom_dir* — the
-    one case it is lifted in — is the caller's to read.
-
-    Pure path algebra — the caller moves the folders.
-    """
-    if rom_dir is None:
-        return None
-    root = folder_boot_root(launch_path, rom_dir)
-    if root is None:
-        return None
-    rom_dir = os.path.normpath(rom_dir)
-    inner = os.path.normpath(root)
-    if os.path.dirname(inner) != rom_dir:
-        return None
-    return Ps3FolderLift(
-        inner=inner,
-        staging=rom_dir + PS3_LIFT_STAGING_SUFFIX,
-        launch_path=os.path.join(rom_dir, os.path.relpath(launch_path, inner)),
-    )
-
-
-def folder_boot_layout_root(files: list[str]) -> str | None:
-    """Return the game root of a folder-boot layout among *files*, or ``None``.
-
-    Scans *files* for one whose trailing components match a folder-boot marker
-    (:data:`FOLDER_BOOT_MARKERS`, e.g. ``…/PS3_GAME/USRDIR/EBOOT.BIN``) and, on
-    the first match, returns the marker-stripped game root — the directory that
-    *contains* the marker run (where ``PS3_DISC.SFB`` and ``PS3_GAME`` sit).
-
-    Used by the download path to recognise a folder-boot dump — to suppress the
-    M3U playlist and heal the disc ``PS3_DISC.SFB`` — while it still holds only
-    the freshly-extracted file list, before the install's ``rom_dir`` is
-    recorded. Unlike :func:`folder_boot_root` it takes no ``rom_dir`` and applies
-    no containment guard: the caller already scoped *files* to one extract
-    directory, so the marker match alone identifies the layout. Case-sensitive,
-    stdlib-only.
-    """
-    for path in files:
-        for marker in FOLDER_BOOT_MARKERS:
-            root = _strip_marker_components(path, marker)
-            if root is not None:
-                return root
-    return None
-
-
-def _strip_marker_components(path: str, marker: tuple[str, ...]) -> str | None:
-    """Strip a trailing *marker* component run from *path*, or ``None`` if it does not match.
-
-    The marker components are compared against *path*'s trailing basenames in
-    order, case-sensitively. Returns the surviving prefix (the game root) when
-    every component matches, ``None`` on the first mismatch.
-    """
-    root = path
-    for expected in reversed(marker):
-        if os.path.basename(root) != expected:
-            return None
-        root = os.path.dirname(root)
-    return root
-
-
-def es_de_collapse_rename(rom_dir: str, launch_file: str) -> tuple[str, str] | None:
-    """Return ``(new_rom_dir, new_launch_file)`` renaming *rom_dir* after the launch file.
-
-    ES-DE collapses a multi-file ROM directory into a single game entry only
-    when the directory is named with the launch file's full name *including*
-    the extension (e.g. ``Example Quest - Second Journey (USA).m3u/`` containing
-    ``Example Quest - Second Journey (USA).m3u``). The download path extracts
-    into a dir named without the extension, so this computes the rename target.
-
-    Pure path algebra only — the caller performs the filesystem move.
-
-    Parameters
-    ----------
-    rom_dir:
-        Absolute path of the extracted ROM directory.
-    launch_file:
-        Absolute path of the detected launch file (``detect_launch_file``).
-
-    Returns
-    -------
-    tuple[str, str] | None
-        ``(new_rom_dir, new_launch_file)`` when a rename applies, or ``None``
-        when no rename is needed or possible:
-
-        - *launch_file* is falsy or equals *rom_dir* (the detect-fallback
-          case: no real launch file inside the directory).
-        - *launch_file* is nested in a subdirectory of *rom_dir* — ES-DE would
-          not collapse it anyway.
-        - *rom_dir* is already named after the launch file (idempotent).
-    """
-    if not launch_file or launch_file == rom_dir:
-        return None
-    if os.path.dirname(launch_file) != rom_dir:
-        return None
-    launch_basename = os.path.basename(launch_file)
-    if os.path.basename(rom_dir) == launch_basename:
-        return None
-    new_rom_dir = os.path.join(os.path.dirname(rom_dir), launch_basename)
-    new_launch_file = os.path.join(new_rom_dir, launch_basename)
-    return (new_rom_dir, new_launch_file)
-
-
 def synthetic_rom_name(rom_detail: dict[str, Any]) -> str:
     """Last-resort identity name for a ROM whose ``fs_name`` is missing or unusable.
 
@@ -417,12 +236,25 @@ def resolve_local_file_name(rom_detail: dict[str, Any]) -> tuple[str, bool]:
     return ((at_root or fetched)[0].file_name or fs_name, False)
 
 
+def library_folder_name(rom_detail: dict[str, Any]) -> str:
+    """The name of a game's own folder in the library, unsanitized (#2223 D42).
+
+    A game RomM holds as a folder (:func:`lands_as_folder`) is named exactly as
+    RomM's folder, ``fs_name``: RomM's ``fs_name_no_ext`` cuts a dotted tail off
+    a folder's name too (``Game v1.1`` → ``Game v1``). An archive Tender unpacks
+    takes the archive's name without its extension (:func:`resolve_extract_dir_name`).
+    """
+    if lands_as_folder(rom_detail) and rom_detail.get("fs_name"):
+        return rom_detail["fs_name"]
+    return resolve_extract_dir_name(rom_detail)
+
+
 def resolve_extract_dir_name(rom_detail: dict[str, Any]) -> str:
     """Resolve the directory name for an extracted multi-file ROM.
 
     The extract directory must carry the ROM's own identity, because
-    everything downstream inherits it — the launch ``file_path``, the
-    ``rom_dir`` install record, and a folder-boot game's launch target. RomM reports
+    everything downstream inherits it — the launch ``file_path`` and the
+    ``rom_dir`` install record. RomM reports
     the extensionless ROM name as ``fs_name_no_ext``; when that is absent the
     extension is stripped from ``fs_name``, and when ``fs_name`` is also
     missing the synthetic ``rom_<id>`` (or ``rom_unknown``) mirrors

@@ -19,6 +19,7 @@ from services.disc_launch_resolver import DiscLaunchResolver, DiscLaunchResolver
 
 if TYPE_CHECKING:
     from domain.platform_system import SystemArgument
+    from services.protocols import InstalledSystemFn
 
 
 class FakeFileLister:
@@ -45,12 +46,12 @@ class FakeSystemExtensions:
         return self.by_system.get(system_key(system_name) or "", frozenset())
 
 
-def _install(*, rom_id: int = 1, file_path: str, rom_dir: str | None, system: str = "psx") -> RomInstall:
+def _install(*, rom_id: int = 1, file_path: str, rom_dir: str | None, system: str | None = "psx") -> RomInstall:
     return RomInstall(
         rom_id=rom_id,
         file_path=file_path,
         rom_dir=rom_dir,
-        platform_slug=system,
+        platform_slug=system or "psx",
         system=system,
         installed_at="2026-01-01T00:00:00+00:00",
         origin=InstallOrigin.DOWNLOADED,
@@ -62,11 +63,21 @@ def logger() -> logging.Logger:
     return logging.getLogger("test_disc_launch_resolver")
 
 
-def _build(file_lister: FakeFileLister, system_extensions: FakeSystemExtensions, logger: logging.Logger):
+def _recorded_system(install: RomInstall, *, reading: object = None) -> SystemArgument | None:
+    return install.system
+
+
+def _build(
+    file_lister: FakeFileLister,
+    system_extensions: FakeSystemExtensions,
+    logger: logging.Logger,
+    installed_system: InstalledSystemFn = _recorded_system,
+):
     return DiscLaunchResolver(
         config=DiscLaunchResolverConfig(
             list_files=file_lister,
             system_extensions=system_extensions,
+            installed_system=installed_system,
             logger=logger,
         ),
     )
@@ -109,6 +120,22 @@ class TestEnumerateDiscs:
         install = _install(file_path="/roms/x/game/a.cue", rom_dir="/roms/x/game", system="unknown")
         discs = resolver.enumerate_discs(install)
         assert {d.filename for d in discs} == {"a.cue", "b.chd"}
+
+    def test_a_library_install_is_intersected_with_the_accept_list_of_its_platforms_system(self, logger):
+        """A library install records no system; the question is the platform's (#2223 D39)."""
+        files = {"/Tender/roms/x/game": ["/Tender/roms/x/game/d.iso", "/Tender/roms/x/game/d.cue"]}
+        system_extensions = FakeSystemExtensions({"xbox": frozenset({".iso"})})
+        resolver = _build(FakeFileLister(files), system_extensions, logger, lambda install, *, reading=None: "xbox")
+        install = _install(file_path="/Tender/roms/x/game/d.iso", rom_dir="/Tender/roms/x/game", system=None)
+        assert [d.filename for d in resolver.enumerate_discs(install)] == ["d.iso"]
+
+    def test_a_library_install_no_source_names_a_system_for_keeps_the_full_disc_set(self, logger):
+        files = {"/Tender/roms/x/game": ["/Tender/roms/x/game/a.cue", "/Tender/roms/x/game/b.chd"]}
+        system_extensions = FakeSystemExtensions({"xbox": frozenset({".chd"})})
+        resolver = _build(FakeFileLister(files), system_extensions, logger, lambda install, *, reading=None: None)
+        install = _install(file_path="/Tender/roms/x/game/a.cue", rom_dir="/Tender/roms/x/game", system=None)
+        assert {d.filename for d in resolver.enumerate_discs(install)} == {"a.cue", "b.chd"}
+        assert system_extensions.readings == []
 
 
 class TestResolveBakePath:

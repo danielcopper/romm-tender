@@ -34,7 +34,8 @@ from domain.emulator_sources import (
     ArrangedSource,
 )
 from domain.platform_listing import listed_text, platform_entry_of
-from domain.retrodeck_folders import FolderRefused, not_installed, switched_off, unanswered_refusal
+from domain.refusal import DomainRefused
+from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused, not_installed, switched_off, unanswered_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -115,6 +116,11 @@ PLATFORM_SYSTEM_UNASKED = "platform_system_unasked"
 # The catalogue refusals that stand for themselves; any other one, and a
 # question that raised, leaves the folders not established.
 CATALOGUE_REFUSALS_OF_THEIR_OWN = frozenset({CATALOGUE_INVALID, CATALOGUE_NOT_SET_UP, CATALOGUE_SEALED})
+
+# Why a game is not downloaded where no source was asked which system its platform is.
+NO_EMULATOR_SOURCE = "no_emulator_source"
+EMULATOR_SOURCES_SWITCHED_OFF = "emulator_sources_switched_off"
+PLATFORM_SYSTEM_UNANSWERED = "platform_system_unanswered"
 
 
 class PlatformRefusal(StrEnum):
@@ -462,6 +468,36 @@ class PlatformSystem:
                 unasked=self.unasked,
             )
         return unanswered_refusal()
+
+    def download_refusal(self) -> DomainRefused:
+        """Why a game of this platform is not downloaded into the library: no source in effect names a system for it.
+
+        The platform's own refusal (:meth:`refusal`) where a source answered, its
+        catalogue was refused or RomM's listing could not be read; where no
+        source was asked, one that names none, since the library needs no
+        source's folder.
+        """
+        if self.state != UNASKED or self.unasked_message is not None:
+            return self.refusal(GAME_DOWNLOAD)
+        if self.unasked in CATALOGUE_REFUSALS_OF_THEIR_OWN and self.source is not None:
+            return self.refusal(GAME_DOWNLOAD)
+        name = self.platform_name
+        if self.unasked == NO_SOURCE_DETECTED:
+            return DomainRefused(
+                NO_EMULATOR_SOURCE,
+                f"No emulator source is installed, so Tender knows no system for {name} "
+                "and cannot download its games yet.",
+            )
+        if self.unasked == ALL_SOURCES_SWITCHED_OFF:
+            return DomainRefused(
+                EMULATOR_SOURCES_SWITCHED_OFF,
+                "Every emulator source is switched off in Settings › Emulator sources, so Tender knows no system "
+                f"for {name} and cannot download its games yet.",
+            )
+        return DomainRefused(
+            PLATFORM_SYSTEM_UNANSWERED,
+            f"Tender could not ask the emulator sources which system {name} is, so it cannot download its games yet.",
+        )
 
     def unavailable_options(self) -> dict[str, Any]:
         """The emulator list's "unavailable" answer for a platform with no system to list emulators for."""

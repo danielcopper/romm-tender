@@ -2,8 +2,9 @@
 
 The library sync moves the shortcut onto the same dump (same group, a file on
 RomM, the same ``fs_name_no_ext``), installed or not, rather than onto another
-version of the game. The new version is then not installed while its file
-already sits at its path, so its game page offers Use Existing Files.
+version of the game. The new version is then not installed, and the old
+version's file stays where it is. A download of the new version lands in
+Tender's library, so that file is not in its way.
 
 Drives the real sync orchestrator, the real commit and the real game-page read
 over real SQLite and real file stores under ``tmp_path``; RomM's transport is
@@ -48,7 +49,7 @@ def _server_rom(rom_id: int, fs_name: str, *, is_main_sibling: bool = False) -> 
     }
 
 
-async def test_the_shortcut_follows_the_same_dump_and_its_page_offers_the_installed_file(harness):
+async def test_the_shortcut_follows_the_same_dump_and_the_installed_file_stays(harness):
     path = seed_group_member(
         harness,
         _GONE_ID,
@@ -85,5 +86,5 @@ async def test_the_shortcut_follows_the_same_dump_and_its_page_offers_the_instal
     page = await harness.endpoints.get_cached_game_detail(_APP_ID)
     assert page["rom_id"] == _SAME_DUMP_ID
     assert page["installed"] is False
-    assert page["target_path_occupied"] is True
+    assert page["target_path_occupied"] is False
     assert Path(path).read_bytes() == b"the dump"

@@ -30,10 +30,7 @@ if TYPE_CHECKING:
 
     from domain.emulator_sources import SourcesReading
     from domain.rom_install import RomInstall
-    from services.protocols import (
-        DirectoryFileListerFn,
-        SystemSupportedExtensionsFn,
-    )
+    from services.protocols import DirectoryFileListerFn, InstalledSystemFn, SystemSupportedExtensionsFn
 
 
 @dataclass(frozen=True)
@@ -43,12 +40,13 @@ class DiscLaunchResolverConfig:
     Carries the recursive directory file lister (to scan a folder-backed ROM's
     install directory for disc images), the live ES-DE per-system supported
     extensions reader (intersected with the disc-image set so a disc the
-    emulator cannot launch is never offered), and the logger used to warn on a
-    stale pin.
+    emulator cannot launch is never offered), the system an install is asked
+    about, and the logger used to warn on a stale pin.
     """
 
     list_files: DirectoryFileListerFn
     system_extensions: SystemSupportedExtensionsFn
+    installed_system: InstalledSystemFn
     logger: logging.Logger
 
 
@@ -58,6 +56,7 @@ class DiscLaunchResolver:
     def __init__(self, *, config: DiscLaunchResolverConfig) -> None:
         self._list_files = config.list_files
         self._system_extensions = config.system_extensions
+        self._installed_system = config.installed_system
         self._logger = config.logger
 
     def enumerate_discs(self, install: RomInstall, *, reading: SourcesReading | None = None) -> list[Disc]:
@@ -68,14 +67,15 @@ class DiscLaunchResolver:
         scanned recursively; the live ES-DE accept-list for its system is
         intersected with the disc-image set so a disc the emulator cannot launch
         is never listed (falling back to the full disc set when ES-DE is
-        unavailable). Pure file listing — no mutation. *reading* is a run's one
-        reading of the emulator sources; a call without one asks the accept-list
-        fresh.
+        unavailable, or no source names a system for the game now). Pure file
+        listing — no mutation. *reading* is a run's one reading of the emulator
+        sources; a call without one asks the accept-list fresh.
         """
         if install.rom_dir is None:
             return []
         files = self._list_files(install.rom_dir)
-        supported = self._system_extensions(install.system, reading=reading)
+        system = self._installed_system(install, reading=reading)
+        supported = frozenset() if system is None else self._system_extensions(system, reading=reading)
         # An empty accept-list means ES-DE could not answer; fall back to the
         # full disc set (pass None) rather than intersecting to nothing.
         return enumerate_discs(files, supported or None)

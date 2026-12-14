@@ -358,6 +358,47 @@ class TestPlatformSystem:
 
         assert refusal.reason == reason
 
+    @pytest.mark.parametrize(
+        ("unasked", "reason"),
+        [
+            (NO_SOURCE_DETECTED, "no_emulator_source"),
+            (ALL_SOURCES_SWITCHED_OFF, "emulator_sources_switched_off"),
+            (CATALOGUE_UNAVAILABLE, "platform_system_unanswered"),
+        ],
+    )
+    def test_with_no_source_asked_a_download_is_refused_without_a_folders_refusal(self, unasked, reason):
+        """A download lands in the library, so no source's folder is what is missing (#2737)."""
+        refusal = _platform(UNASKED, unasked=unasked, source=None).download_refusal()
+
+        assert not isinstance(refusal, FolderRefused)
+        assert refusal.reason == reason
+        assert "RetroDECK" not in refusal.message
+        assert "Commodore VIC-20" in refusal.message
+
+    @pytest.mark.parametrize(
+        "platform",
+        [
+            _platform(NO_SYSTEM),
+            _platform(SWITCHED_OFF, named=(_XBOX360,)),
+            _platform(UNASKED, unasked=CATALOGUE_SEALED),
+            PlatformSystem(
+                UNASKED,
+                PlatformKeys("vic-20"),
+                "VIC-20",
+                source=RETRODECK,
+                unasked="server_unreachable",
+                unasked_message="offline",
+            ),
+        ],
+    )
+    def test_where_a_source_answered_a_download_is_refused_with_the_platforms_refusal(self, platform):
+        refusal = platform.download_refusal()
+
+        assert (refusal.reason, refusal.details) == (
+            platform.refusal(GAME_DOWNLOAD).reason,
+            platform.refusal(GAME_DOWNLOAD).details,
+        )
+
     def test_a_rom_m_that_could_not_be_read_refuses_with_its_reason_and_message(self):
         platform = PlatformSystem(
             UNASKED,

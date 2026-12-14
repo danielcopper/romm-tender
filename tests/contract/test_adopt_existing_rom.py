@@ -25,7 +25,7 @@ from lib.errors import RommConnectionError
 
 from ._seed import seed_group_member, seed_rom
 
-# Every download, adoption and removal here lands in RetroDECK's folders.
+# Every adoption and removal here acts in RetroDECK's folders; a download lands in the library.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _ROM_ID = 41
@@ -37,10 +37,18 @@ def _md5(data: bytes) -> str:
 
 
 def _place_single_file(harness, *, data: bytes = b"user's own dump") -> Path:
-    """Put a file exactly where a download of ``rom-41`` would write."""
+    """Put a file exactly where an adoption of ``rom-41`` looks for it in RetroDECK's folder."""
     path = Path(harness.roms_root) / "gba" / "rom-41"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(data)
+    return path
+
+
+def _place_in_the_library(harness) -> Path:
+    """Put a file exactly where a download of ``rom-41`` would write: the platform's folder in Tender's library."""
+    path = Path(harness.app.services.tender_folder_service.do_prepare_for_write()) / "roms" / "gba" / "rom-41"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"user's own dump")
     return path
 
 
@@ -63,7 +71,7 @@ def _stage_detail(harness, **overrides) -> dict[str, Any]:
 async def test_start_download_refuses_an_occupied_target_with_the_comparison(harness):
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage_detail(harness)
-    path = _place_single_file(harness)
+    path = _place_in_the_library(harness)
 
     result = await harness.endpoints.start_download(_ROM_ID, False)
 
@@ -86,7 +94,7 @@ async def test_start_download_refuses_an_occupied_target_with_the_comparison(har
 async def test_a_refused_download_leaves_the_file_byte_identical(harness):
     seed_rom(harness, _ROM_ID, platform_slug="gba")
     _stage_detail(harness)
-    path = _place_single_file(harness)
+    path = _place_in_the_library(harness)
 
     await harness.endpoints.start_download(_ROM_ID, False)
 

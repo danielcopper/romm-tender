@@ -70,6 +70,10 @@ def _seed_server(harness, rom_id: int = 5) -> None:
     harness.romm.download_payloads[f"rom:{rom_id}:golden-sun.gba"] = b"GBAROM!!"
 
 
+def _library(harness) -> str:
+    return os.path.join(harness.app.services.tender_folder_service.do_prepare_for_write(), "roms", _FOLDER)
+
+
 async def _drain_background_tasks() -> None:
     for _ in range(6):
         pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
@@ -94,11 +98,11 @@ async def test_the_download_the_emulator_choice_and_the_bios_answer_ask_one_syst
     assert [entry["label"] for entry in game_core["emulators"]] == ["mGBA", "VBA Next"]
     assert bios["success"] is True
     assert started["success"] is True
-    assert os.path.isfile(os.path.join(harness.roms_root, "gba", "golden-sun.gba"))
+    assert os.path.isfile(os.path.join(_library(harness), "golden-sun.gba"))
     with harness.uow_factory() as uow:
         install = uow.rom_installs.get(5)
     assert install is not None
-    assert install.system == "gba"
+    assert install.system is None
 
 
 @pytest.mark.parametrize(
@@ -146,27 +150,22 @@ async def test_a_platform_with_no_switched_on_system_downloads_nothing_and_says_
         }
 
 
-async def test_a_platform_of_several_systems_downloads_nothing_and_names_them(harness):
-    """#2225 D8: a download lands in one system's folder, so several systems refuse it."""
+async def test_a_platform_of_several_systems_downloads_into_its_one_folder_in_the_library(harness):
+    """The library has a folder per platform, named by RomM's (#2223 D8), so several systems refuse nothing."""
     _seed_server(harness)
     seed_rom(harness, 5, platform_slug=_SLUG, platform_folder=_FOLDER)
     several = (SystemPair("esde", "gba"), SystemPair("esde", "gbah"))
     harness.platform_systems.answers[_SLUG] = (SEVERAL, several)
 
     started = await harness.endpoints.start_download(5)
+    await _drain_background_tasks()
 
-    assert started == {
-        "success": False,
-        "reason": "platform_systems_several",
-        "message": started["message"],
-        "source": "retrodeck",
-        "platform": "Game Boy Advance",
-        "systems": ["gba", "gbah"],
-        "slug": _SLUG,
-        "folder": "gba",
-    }
+    assert started["success"] is True
+    assert os.path.isfile(os.path.join(_library(harness), "golden-sun.gba"))
     with harness.uow_factory() as uow:
-        assert uow.rom_installs.get(5) is None
+        install = uow.rom_installs.get(5)
+    assert install is not None
+    assert install.system is None
 
 
 async def test_where_no_ids_are_kept_they_are_read_once_from_rom_m_and_kept(harness):
