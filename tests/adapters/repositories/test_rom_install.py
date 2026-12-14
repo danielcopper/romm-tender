@@ -106,6 +106,15 @@ class TestOriginAndFolder:
         assert loaded is not None
         assert loaded.folder is None
 
+    def test_the_folders_installs_lie_under_are_each_answered_once(self, uow: SqliteUnitOfWork):
+        for rom_id, folder in ((11, "/home/deck/Tender"), (12, "/home/deck/Tender"), (13, "/run/media/deck/SD/Tender")):
+            _seed_rom(uow, rom_id)
+            uow.rom_installs.save(replace(_install(rom_id), folder=folder))
+        _seed_rom(uow, 14)
+        uow.rom_installs.save(_install(14))
+
+        assert uow.rom_installs.get_folders() == frozenset({"/home/deck/Tender", "/run/media/deck/SD/Tender"})
+
 
 class TestMiss:
     def test_get_absent_returns_none(self, uow: SqliteUnitOfWork):

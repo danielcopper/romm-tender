@@ -29,17 +29,18 @@ from domain.firmware_rows import (
 )
 from domain.platform_system import PlatformKeys
 from lib.errors import Refused, RommApiError, romm_error_log_level
+from services.firmware.store import StoreFileHeldBack, held_back_sentence
 
 if TYPE_CHECKING:
     import asyncio
     import logging
-    from collections.abc import Iterator
+    from collections.abc import Iterator, Sequence
 
     from domain.firmware_wants import FirmwareCatalogue, FirmwarePlacement
     from domain.platform_system import PlatformSystem, SystemArgument
     from services.firmware.demand import FirmwareDemand
     from services.firmware.listing import FirmwareListing
-    from services.firmware.store import FirmwareStore, LinkOutcome
+    from services.firmware.store import FetchOutcome, FirmwareStore, LinkOutcome
     from services.protocols import (
         CoreInfoProvider,
         FirmwareFileStore,
@@ -185,30 +186,20 @@ class FirmwareDownloader:
     ) -> dict[str, Any]:
         """Fetch each of *rows* into the store, then bring the platform's links up to date once.
 
-        A file whose fetch this service refuses (logged where it is refused) or
-        that meets a RomM error (logged here, at the RomM error's level) is named
-        in ``failed`` and passed over; anything else ends the batch, Tender's
-        folder that cannot be reached included — no later file could land either.
+        A file whose fetch this service refuses, or that meets a RomM error
+        (logged here, at the RomM error's level), is named in ``failed`` and
+        passed over, and so is a store file held back for its Tender folder
+        (:class:`~services.firmware.store.StoreFileHeldBack`), whose reason the
+        message adds. Anything else ends the batch, the folder the settings
+        name that cannot be reached included — no later file could land either.
         """
         downloaded = 0
         failed: list[str] = []
+        held_back: list[tuple[str, StoreFileHeldBack]] = []
         backups: list[str] = []
         for fw in rows:
-            name = fw.get("file_name", str(fw.get("id")))
-            try:
-                fetched = await self._loop.run_in_executor(
-                    None, self._store.do_fetch, platform_slug, platform_folder, fw
-                )
-            except Refused as exc:
-                if exc.reason == "folder_unreachable":
-                    raise
-                failed.append(name)
-                continue
-            except RommApiError as exc:
-                self._logger.log(
-                    romm_error_log_level(exc), f"Failed to download firmware {name}: {type(exc).__name__}: {exc}"
-                )
-                failed.append(name)
+            fetched = await self._fetch_one(platform_slug, platform_folder, fw, failed, held_back)
+            if fetched is None:
                 continue
             downloaded += 1 if fetched.downloaded else 0
             if fetched.backup:
@@ -217,6 +208,8 @@ class FirmwareDownloader:
         message = f"Downloaded {downloaded} {what}"
         if failed:
             message += f" ({len(failed)} failed: {', '.join(failed)})"
+        if (left := held_back_sentence(held_back)) is not None:
+            message += f". {left}"
         return {
             "success": True,
             "message": message,
@@ -225,6 +218,33 @@ class FirmwareDownloader:
             "backups": backups,
             **links.payload(),
         }
+
+    async def _fetch_one(
+        self,
+        platform_slug: str,
+        platform_folder: str,
+        fw: dict[str, Any],
+        failed: list[str],
+        held_back: list[tuple[str, StoreFileHeldBack]],
+    ) -> FetchOutcome | None:
+        """Fetch *fw* into the store, or name it in *failed* and answer ``None`` as :meth:`_fetch_and_link` says.
+
+        A store file held back for its Tender folder is also added to *held_back*.
+        """
+        name = fw.get("file_name", str(fw.get("id")))
+        try:
+            return await self._loop.run_in_executor(None, self._store.do_fetch, platform_slug, platform_folder, fw)
+        except StoreFileHeldBack as exc:
+            held_back.append((name, exc))
+        except Refused as exc:
+            if exc.reason == "folder_unreachable":
+                raise
+        except RommApiError as exc:
+            self._logger.log(
+                romm_error_log_level(exc), f"Failed to download firmware {name}: {type(exc).__name__}: {exc}"
+            )
+        failed.append(name)
+        return None
 
     async def _update(self, platform_folder: str, system: SystemArgument | None) -> LinkOutcome:
         outcome = await self._loop.run_in_executor(None, self._store.do_update_links, platform_folder, system)
@@ -249,7 +269,7 @@ class FirmwareDownloader:
         groups = catalogue.groups_for(identity)
         library = [library_file(fw) for fw in platform_firmware]
         by_file = dict(zip(library, platform_firmware, strict=True))
-        copies = self._store.do_copies(self._store.do_read_records(), platform_folder)
+        copies = self._store.do_view(self._store.do_read_records()).copies_of(platform_folder)
         wanted: dict[int | None, dict[str, Any]] = {}
         for placement in placements.values():
             if not fetched_as_required(placement, identity, groups):
@@ -260,7 +280,7 @@ class FirmwareDownloader:
         return list(wanted.values())
 
     def _required_file(
-        self, placement: FirmwarePlacement, library: list[LibraryFirmware], copies: list[StoreCopy]
+        self, placement: FirmwarePlacement, library: list[LibraryFirmware], copies: Sequence[StoreCopy]
     ) -> LibraryFirmware | None:
         if placement.declares_directory:
             if placement.satisfied is True:

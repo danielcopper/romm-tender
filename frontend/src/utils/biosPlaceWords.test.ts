@@ -132,6 +132,33 @@ describe("biosPlaceLines", () => {
     ]);
   });
 
+  it("names the Tender folder a held-back copy is recorded under instead of saying it waits to be linked", () => {
+    const refusal = {
+      reason: "folder_not_current" as const,
+      folder: "/run/media/deck/SD/Tender",
+      source: "retrodeck",
+    };
+
+    expect(biosPlaceLines(row({ place_refusal: refusal, link: "not_linked" }), "Kronos")).toEqual([
+      "Tender's copy is recorded under /run/media/deck/SD/Tender, which the settings do not name as Tender's " +
+        "folder, so Tender links nothing here.",
+    ]);
+  });
+
+  it("still says what lies at the place of a held-back copy", () => {
+    const refusal = {
+      reason: "folder_not_current" as const,
+      folder: "/run/media/deck/SD/Tender",
+      source: "retrodeck",
+    };
+
+    expect(biosPlaceLines(row({ place_refusal: refusal, link: "occupied", satisfied: false }), null)).toEqual([
+      "Tender's copy is recorded under /run/media/deck/SD/Tender, which the settings do not name as Tender's " +
+        "folder, so Tender links nothing here.",
+      "Another file lies here, and the emulator does not accept it",
+    ]);
+  });
+
   it("says what the latest attempt on this page did", () => {
     const lines = biosPlaceLines(row(), null, {
       linkFailure: "Permission denied",

@@ -192,6 +192,10 @@ class RomInstallRepository(Protocol):
         """Iterate every install record. (migration/, saves/sync_engine/engine.py, data_inventory.py)"""
         ...
 
+    def get_folders(self) -> frozenset[str]:
+        """Every Tender folder an install is recorded under. (install_records.py)"""
+        ...
+
 
 class RomMetadataRepository(Protocol):
     """Persistence seam for the ``RomMetadata`` aggregate (cached RomM metadata).

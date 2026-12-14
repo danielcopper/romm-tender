@@ -106,6 +106,17 @@ describe("biosRowAction", () => {
     expect(biosRowAction(row({ downloaded: true, deletable_count: 0 }), false, false)).toBeNull();
     expect(biosRowAction(row({ downloaded: true, deletable_count: 1, delete_name: null }), false, false)).toBeNull();
   });
+
+  it("offers no delete for a store copy held back for its Tender folder, which the backend names no delete for", () => {
+    const file = row({
+      store_file: "scph5501.bin",
+      place_refusal: { reason: "folder_not_current", folder: "/run/media/deck/SD/Tender", source: "retrodeck" },
+      delete_name: null,
+      deletable_count: 0,
+    });
+
+    expect(biosRowAction(file, false, false)).toBeNull();
+  });
 });
 
 describe("biosDownloadButtonState", () => {

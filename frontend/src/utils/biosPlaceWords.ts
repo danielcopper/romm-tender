@@ -19,6 +19,7 @@ import type {
   BiosStatus,
   BiosKeptLink,
   PlatformSystemAnswer,
+  PlaceRefusal,
   PlatformSystemReason,
   StoreOnly,
 } from "../types";
@@ -80,12 +81,18 @@ export function biosPlaceLines(row: PlaceRow, emulator: string | null, attempt: 
     const source = sourceName(refusal.source);
     lines.push(`${source}'s settings could not be read, so Tender places nothing in ${refusal.folder}.`);
   }
+  if (refusal?.reason === "folder_not_current") {
+    lines.push(
+      `Tender's copy is recorded under ${refusal.folder}, which the settings do not name as Tender's folder, ` +
+        "so Tender links nothing here.",
+    );
+  }
   if (refusal?.reason === "not_installed") {
     // The only line about the place: Tender places nothing there for an emulator that is not installed, so what lies
     // there — a file, or another platform's link — is not worded.
     lines.push(`${emulator ?? "The emulator"} is not installed here, so Tender links nothing for it.`);
   } else {
-    lines.push(...linkLines(row));
+    lines.push(...linkLines(row, refusal));
   }
   if (attempt.linkFailure) lines.push(`Could not place a link at ${row.local_path}: ${attempt.linkFailure}`);
   if (attempt.damaged) lines.push(DOWNLOAD_DAMAGED);
@@ -93,10 +100,11 @@ export function biosPlaceLines(row: PlaceRow, emulator: string | null, attempt: 
   return lines;
 }
 
-function linkLines(row: PlaceRow): string[] {
+function linkLines(row: PlaceRow, refusal: PlaceRefusal | null): string[] {
   switch (row.link) {
     case "not_linked":
-      return ["In Tender's firmware store, not linked here yet"];
+      // "yet" would be false: a held-back copy is never linked here.
+      return refusal?.reason === "folder_not_current" ? [] : ["In Tender's firmware store, not linked here yet"];
     case "linked_elsewhere":
       return [`Linked to Tender's copy for ${row.linked_for_name ?? ""}`];
     case "occupied":

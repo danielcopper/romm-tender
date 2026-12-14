@@ -9,6 +9,7 @@ touched, never as a run that may have moved something.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -16,6 +17,7 @@ from domain.platform_sync_state import PlatformSyncState
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.rom_save_sync_state import FileSyncState, RomSaveSyncState
+from domain.version_metadata import VersionMetadata
 from lib.errors import RommNotFoundError
 
 _ROM_ID = 41
@@ -81,7 +83,7 @@ def _seed_install_with_a_save(harness) -> tuple[Path, Path]:
     return rom_path, save_path
 
 
-async def _run_cleanup(harness, *, installed: bool) -> dict[str, Any]:
+async def _run_cleanup(harness, *, installed: bool, rom_ids: tuple[int, ...] = (_ROM_ID,)) -> dict[str, Any]:
     """Preview, select the installed content where there is some, run, and answer the run's completion frame."""
     preview = await harness.endpoints.get_prune_preview(
         {"scope": "bulk", "rom_id": None, "preview_id": None, "offset": 0, "limit": 50}
@@ -96,7 +98,7 @@ async def _run_cleanup(harness, *, installed: bool) -> dict[str, Any]:
     }
     if installed:
         staged = await harness.endpoints.stage_prune_installed_selection(
-            {"preview_id": preview["preview_id"], "selection_id": None, "rom_ids": [_ROM_ID], "final": True}
+            {"preview_id": preview["preview_id"], "selection_id": None, "rom_ids": list(rom_ids), "final": True}
         )
         request["installed_selection_id"] = staged["selection_id"]
     else:
@@ -161,3 +163,68 @@ async def test_without_retrodeck_a_game_whose_download_record_outlived_its_files
     assert result["rom_ids"] == [_ROM_ID]
     assert result["message"] == "Uninstalling needs RetroDECK, which is not installed."
     assert "ambiguous_mutations" not in result
+
+
+async def test_a_game_in_the_library_beside_a_version_in_retrodecks_folder_is_bundled_before_it_is_removed(harness):
+    library = Path(harness.tmp_path) / "home" / "Tender"
+    library_file = library / "roms" / "gba" / "Removed Game.gba"
+    library_file.parent.mkdir(parents=True)
+    library_file.write_bytes(b"library rom")
+    retrodeck_file = Path(harness.roms_root) / "gba" / "Removed Game (Europe).gba"
+    retrodeck_file.parent.mkdir(parents=True)
+    retrodeck_file.write_bytes(b"retrodeck rom")
+    control = Rom.synced(
+        rom_id=_CONTROL_ROM_ID,
+        platform_slug="snes",
+        platform_fs_slug="snes",
+        name="Kept Game",
+        fs_name="Kept Game.sfc",
+        shortcut_app_id=None,
+        synced_at="2026-01-01T00:00:00",
+    )
+    control.record_fetch_generation("snes-fetch")
+    with harness.uow_factory() as uow:
+        uow.roms.save(control)
+        for rom_id, path, folder in ((_ROM_ID, library_file, library), (_ROM_ID + 1, retrodeck_file, None)):
+            removed = Rom.synced(
+                rom_id=rom_id,
+                platform_slug="gba",
+                platform_fs_slug="gba",
+                name="Removed Game",
+                fs_name=path.name,
+                shortcut_app_id=None,
+                synced_at="2026-01-01T00:00:00",
+                version=VersionMetadata(sibling_group_key="group-41", regions=("USA",)),
+            )
+            removed.record_fetch_generation("older-fetch")
+            uow.roms.save(removed)
+            uow.rom_installs.save(
+                RomInstall.mark_installed(
+                    rom_id=rom_id,
+                    file_path=str(path),
+                    rom_dir=None,
+                    platform_slug="gba",
+                    system="gba",
+                    installed_at="2026-01-01T00:00:00",
+                    origin=InstallOrigin.DOWNLOADED,
+                    folder=None if folder is None else str(folder),
+                )
+            )
+            harness.romm.get_rom_once_side_effect_by_id[rom_id] = RommNotFoundError("gone")
+        for slug, fetch_id in (("gba", "completed-fetch"), ("snes", "snes-fetch")):
+            uow.platform_sync_state.save(
+                PlatformSyncState.stamp(platform_folder=slug, at="2026-01-02T00:00:00", rom_count=1, fetch_id=fetch_id)
+            )
+
+    complete = await _run_cleanup(harness, installed=True, rom_ids=(_ROM_ID, _ROM_ID + 1))
+
+    result = complete["results"][0]
+    assert result["status"] == "partial"
+    assert result["message"] == "Uninstalling needs RetroDECK, which is not installed."
+    bundle = Path(result["bundle_path"])
+    manifest = json.loads((bundle / "manifest.json").read_text())
+    bundled = [item for item in manifest["artifacts"] if item["kind"] == "installed_rom"]
+    assert [(item["rom_id"], item["source_path"]) for item in bundled] == [(_ROM_ID, str(library_file))]
+    assert (bundle / bundled[0]["destination"]).read_bytes() == b"library rom"
+    assert not library_file.exists()
+    assert retrodeck_file.read_bytes() == b"retrodeck rom"
