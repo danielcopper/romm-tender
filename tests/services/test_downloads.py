@@ -1846,6 +1846,50 @@ class TestDoDownloadSingleFile:
         assert rom.shortcut_applied is False
 
 
+class TestASystemFolderLinkedToAnotherDrive:
+    """A system folder linked out of RetroDECK's ROM folder is the bound its games are removed from."""
+
+    @staticmethod
+    def _link(make_downloads, tmp_path, system: str) -> tuple[DownloadsHarness, Path]:
+        roms = tmp_path / "retrodeck" / "roms"
+        drive = tmp_path / "sdcard" / system
+        drive.mkdir(parents=True)
+        roms.mkdir(parents=True)
+        (roms / system).symlink_to(drive)
+        # The resolver answers the system's folder resolved, as the adapter does.
+        folders = FakeRetroDeckFolders(roms=str(roms), system_dirs={system: os.path.realpath(drive)})
+        downloads = make_downloads(removal_folders=folders)
+        return downloads, Path(os.path.realpath(drive))
+
+    @pytest.mark.asyncio
+    async def test_a_single_file_install_is_removed_there(self, make_downloads, tmp_path):
+        downloads, drive = self._link(make_downloads, tmp_path, "n64")
+        game = drive / "zelda.z64"
+        game.write_bytes(b"\x00" * 512)
+        _seed_install(downloads.uow, 42, file_path=str(game))
+
+        result = await downloads.removal.remove_rom(42)
+
+        assert result["success"] is True
+        assert not game.exists()
+        assert drive.is_dir()
+
+    @pytest.mark.asyncio
+    async def test_a_folder_install_is_removed_there(self, make_downloads, tmp_path):
+        downloads, drive = self._link(make_downloads, tmp_path, "psx")
+        folder = drive / "FF7.m3u"
+        folder.mkdir()
+        (folder / "FF7.m3u").write_text("disc1.cue\n")
+        (folder / "disc1.cue").write_text("FILE")
+        _seed_install(downloads.uow, 55, file_path=str(folder / "FF7.m3u"), rom_dir=str(folder), system="psx")
+
+        result = await downloads.removal.remove_rom(55)
+
+        assert result["success"] is True
+        assert not folder.exists()
+        assert drive.is_dir()
+
+
 class TestDoDownloadMultiFile:
     """Tests for DownloadTransfer.run happy path — multi-file (ZIP)."""
 
