@@ -25,9 +25,6 @@ export type RommErrorReason =
 export type WireReasonSubset<R extends WireReason> = R;
 
 export type WireReason =
-  | "emulator_sources_switched_off"
-  | "no_emulator_source"
-  | "platform_system_unanswered"
   | RommErrorReason
   | "action_mismatch"
   | "action_not_claimed"
@@ -119,6 +116,7 @@ export type WireReason =
   | "no_rom_root"
   | "no_server_save"
   | "no_sgdb_game"
+  | "no_source"
   | "no_stored_header_value"
   | "not_in_group"
   | "not_in_library"
@@ -184,12 +182,14 @@ export type WireReason =
   | "superseded"
   | "switch_incomplete"
   | "switch_stopped"
+  | "switched_off"
   | "sync_active"
   | "sync_busy"
   | "sync_disabled"
   | "sync_in_progress"
   | "target_occupied"
   | "target_taken"
+  | "unavailable"
   | "unencodable_header_value"
   | "unexpected_content_kind"
   | "unexpected_header_value"

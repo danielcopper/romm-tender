@@ -173,10 +173,11 @@ class FirmwareIdentityProvider(Protocol):
 class RetroDeckFolders(Protocol):
     """RetroDECK's folders, each the resolver's answer — or the refusal that stands in for one.
 
-    A download asks :meth:`download_folder`, which refuses unless RetroDECK is detected and switched on, the resolver
-    did more than assume the root the folder lies in, the home RetroDECK's
-    settings name is not missing, and the folder can be created below a root
-    that exists. A removal of a game's installed content is bounded by its
+    The search for a game's copy already on the device, and its use or removal,
+    ask :meth:`copy_folder`, which refuses unless RetroDECK is detected and
+    switched on, the resolver did more than assume the root the folder lies in,
+    the home RetroDECK's settings name is not missing, and the folder lies below
+    a root that exists. A removal of a game's installed content is bounded by its
     system's own folder, which :meth:`rom_folders` answers for several systems
     at once; it refuses where :meth:`rom_root` cannot be named, in the words an
     uninstall says, and refuses one system alone where RetroDECK names no
@@ -185,7 +186,7 @@ class RetroDeckFolders(Protocol):
     RetroDECK names no BIOS folder; :meth:`saves_root` answers ``None`` for
     both. Every removal question refuses where the resolver only assumed its
     root, and none minds the switch. Where detecting the sources, or asking
-    about RetroDECK's roots, raised, every question refuses — a download only
+    about RetroDECK's roots, raised, every question refuses — the copy's folder only
     once RetroDECK is not switched off, which it says first; a raise on a
     system's own folder refuses only that system's folder. A refusal comes
     back as a value; the caller that needed the folder raises it.
@@ -193,7 +194,7 @@ class RetroDeckFolders(Protocol):
     detected. Every path is symlink-resolved.
     """
 
-    def download_folder(self, system: SystemArgument, /) -> str | FolderRefused: ...
+    def copy_folder(self, system: SystemArgument, /) -> str | FolderRefused: ...
 
     def rom_root(self) -> str | FolderRefused: ...
 

@@ -299,7 +299,7 @@ IO_SEAM_METHODS: frozenset[str] = frozenset(
         # fresh reading of the emulator sources, asks the resolver, which reads
         # RetroDECK's settings file and ES-DE's, and resolves the answer with
         # realpath.
-        "download_folder",
+        "copy_folder",
         "rom_root",
         "bios_folder",
         "saves_root",

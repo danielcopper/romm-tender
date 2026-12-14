@@ -615,7 +615,7 @@ class TestAdopt:
         install = h.uow.rom_installs.get(_ROM_ID)
         assert install is not None
         assert install.system == "snes"
-        assert snes in h.paths.download_asked
+        assert snes in h.paths.copy_asked
 
     async def test_a_platform_of_several_systems_adopts_nothing(self, h):
         """#2225 D8: a download's folder is one system's, so several systems refuse the adoption."""
@@ -630,7 +630,7 @@ class TestAdopt:
 
         assert refused.value.reason == "platform_systems_several"
         assert h.uow.rom_installs.get(_ROM_ID) is None
-        assert h.paths.download_asked == []
+        assert h.paths.copy_asked == []
 
     async def test_the_rom_is_read_from_rom_m_s_detail_answer(self, h):
         h.seed_rom()

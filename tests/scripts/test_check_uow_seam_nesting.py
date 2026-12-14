@@ -300,7 +300,7 @@ class TestIoSeamsViolations:
     @pytest.mark.parametrize(
         "getter",
         [
-            "download_folder",
+            "copy_folder",
             "rom_root",
             "bios_folder",
             "saves_root",

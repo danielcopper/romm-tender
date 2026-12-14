@@ -297,12 +297,12 @@ an EmuDeck folder asks the same one ([#2294](https://github.com/danielcopper/rom
 
 Which root a folder answers by:
 
-| Asked for                                        | Needs RetroDECK               | Refused where this root is not usable                                               |
-| ------------------------------------------------ | ----------------------------- | ----------------------------------------------------------------------------------- |
-| a copy already on the device (`download_folder`) | detected **and** switched on  | the ROM root; also on `root-missing` for a home that was read                       |
-| a removal's bound (`rom_folders`, `rom_root`)    | detected, whatever its switch | the ROM root                                                                        |
-| a removal's bound (`bios_folder`, `saves_root`)  | detected, whatever its switch | the BIOS folder, the saves root                                                     |
-| the move code (`move_roots`)                     | detected, whatever its switch | any of the home, BIOS folder and saves root, as no move and a refused migrate press |
+| Asked for                                       | Needs RetroDECK               | Refused where this root is not usable                                               |
+| ----------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------- |
+| a copy already on the device (`copy_folder`)    | detected **and** switched on  | the ROM root; also on `root-missing` for a home that was read                       |
+| a removal's bound (`rom_folders`, `rom_root`)   | detected, whatever its switch | the ROM root                                                                        |
+| a removal's bound (`bios_folder`, `saves_root`) | detected, whatever its switch | the BIOS folder, the saves root                                                     |
+| the move code (`move_roots`)                    | detected, whatever its switch | any of the home, BIOS folder and saves root, as no move and a refused migrate press |
 
 The refusal carries a finding, and the panel words it with the sentence that finding's notice shows
 (`withFindingSentence` in `frontend/src/utils/emulatorSourceWording.ts`, applied to every endpoint answer in
@@ -327,7 +327,7 @@ roots question does, nothing established where the folders are, so every folder 
 well as the search for a copy already on the device, which then finds none — the start-up removal of `.tmp` files
 removes nothing, the move code sees no move, and the migrate press is refused before anything moves, the pending move
 left recorded. A game download asks none of these questions: it lands in Tender's library. The one exception is a
-`download_folder` question while RetroDECK is switched off, which says so as it would anyway: the switch is the user's
+`copy_folder` question while RetroDECK is switched off, which says so as it would anyway: the switch is the user's
 setting, and holds whatever the resolver answered. The refusal is its own (`retrodeck_unanswered`) and says
 **RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.**; it never
 reads as RetroDECK not installed — a detection that raised is not one that found nothing, and the reading says which

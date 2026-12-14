@@ -298,7 +298,7 @@ async def test_the_page_stays_usable_when_the_roms_folder_cannot_be_read(harness
 class _UnreadableRomsPaths:
     """RetroDECK's folders, whose ROM folder question raises, as an ejected SD card's read does."""
 
-    def download_folder(self, system: str) -> str:
+    def copy_folder(self, system: str) -> str:
         raise OSError("Input/output error")
 
 

@@ -2,9 +2,7 @@
 
 The single place Tender asks where RetroDECK keeps a system's ROMs, its ROM
 root, its BIOS folder and its saves root. Each question takes one reading of
-:mod:`adapters.emulator_sources` and asks RetroDECK's handle in it, because
-until Tender keeps downloads in a library of its own, RetroDECK is the one
-source Tender downloads into and removes from: a system's
+:mod:`adapters.emulator_sources` and asks RetroDECK's handle in it: a system's
 folder is the handle's ``rom_location(system).dir``, and the ROM root (ES-DE's
 ``ROMDirectory``), the home, the BIOS folder and the saves root are the
 handle's ``roots()``. Tender reads no RetroDECK file of its own and builds no
@@ -18,11 +16,10 @@ folder left as the resolver spells it makes one directory look like two on any
 system where ``/home`` is a link to ``/var/home``, and a ROM recorded inside it
 is refused as outside it.
 
-**A download creates a folder only below a root that exists.** A system's ROM
-folder that is not there yet is created by the download, as ES-DE would create
-it; a root that is not there — a drive or an SD card that is out — is never
-created, because the folder would land on internal storage and the drive would
-hide it once it is back.
+**A system's ROM folder is answered only below a root that exists.** One that
+is not there yet is answered all the same, holding nothing; a root that is not
+there — a drive or an SD card that is out — is refused, because what lies on
+it is not there to look at.
 
 **A root the resolver only assumed is used for nothing.** Which root may be
 used is :mod:`domain.source_roots`'s rule; each question here asks it about the
@@ -33,8 +30,8 @@ the roots answer — home, ROM root, BIOS folder and saves root, and the finding
 beside them — in one go, so a raise there, or from the detection of the
 sources, establishes none of them: every question then answers that
 RetroDECK's folders could not be established, the removal's bounds as well as a
-download's, the move code sees no move, and its migrate press is refused. Only a
-download refused for the switch keeps saying so. A system's own ROM folder is not
+copy's folder, the move code sees no move, and its migrate press is refused. Only a
+copy's folder refused for the switch keeps saying so. A system's own ROM folder is not
 a root and is asked only by the questions that need it, so its raise refuses
 that system's answer alone.
 """
@@ -52,7 +49,7 @@ from adapters.emulator_sources import source_roots
 from domain.emulator_sources import RETRODECK
 from domain.platform_system import system_keys
 from domain.retrodeck_folders import (
-    GAME_DOWNLOAD,
+    ROM_FOLDER_COPY,
     FolderRefused,
     MoveRoots,
     finding_refusal,
@@ -117,12 +114,12 @@ class RetroDeckFoldersAdapter:
         self._sources = sources
         self._log_debug = log_debug
 
-    def download_folder(self, system: SystemArgument) -> str | FolderRefused:
-        """Where a download of a *system* game lands — or why it may not.
+    def copy_folder(self, system: SystemArgument) -> str | FolderRefused:
+        """Where a copy of a *system* game already in RetroDECK's ROM folder lies — or why it may not be used.
 
         A system that resolves to no one system RetroDECK holds has no folder.
         """
-        retrodeck = self._for_download(GAME_DOWNLOAD)
+        retrodeck = self._for_copy(ROM_FOLDER_COPY)
         if isinstance(retrodeck, FolderRefused):
             return retrodeck
         root = _root(retrodeck.roots, ROOT_ROMS)
@@ -225,8 +222,8 @@ class RetroDeckFoldersAdapter:
         path = _root(retrodeck.roots, name)
         return path if path is None or isinstance(path, FolderRefused) else os.path.realpath(path)
 
-    def _for_download(self, purpose: str) -> _Usable | FolderRefused:
-        """RetroDECK as a download uses it: detected, switched on, its roots established, its home not missing."""
+    def _for_copy(self, purpose: str) -> _Usable | FolderRefused:
+        """RetroDECK as a copy in it is used: detected, switched on, its roots established, its home not missing."""
         retrodeck = self._retrodeck()
         if retrodeck is None:
             return not_installed(purpose)
@@ -235,8 +232,8 @@ class RetroDeckFoldersAdapter:
         if retrodeck.roots is None:
             return unanswered_refusal()
         roots = retrodeck.roots
-        # A download also stops while the home RetroDECK's settings name is
-        # missing: everything it would land in lies below a folder that is not there.
+        # A copy is also not used while the home RetroDECK's settings name is
+        # missing: everything it would lie in lies below a folder that is not there.
         missing = next(
             (f for f in counted_findings(roots, roots.findings) if f.code == HEALTH_ISSUE_ROOT_MISSING), None
         )

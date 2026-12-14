@@ -474,7 +474,7 @@ class TestStartDownload:
                 DownloadLanding(tender_folder=str(tmp_path / "Tender"), platform_folder=library, system=snes),
             )
         ]
-        assert folders.download_asked == []
+        assert folders.copy_asked == []
 
     @pytest.mark.asyncio
     async def test_starts_download_task(self, make_downloads, tmp_path):
@@ -2982,8 +2982,9 @@ class TestPathTraversalFsName:
 class TestPathTraversalPlatformSlug:
     """#967: a server platform folder must not escape the library."""
 
+    @pytest.mark.parametrize("platform_folder", ["../../etc", "n6\x004"])
     @pytest.mark.asyncio
-    async def test_traversal_slug_rejected_before_make_dirs(self, make_downloads, tmp_path):
+    async def test_traversal_slug_rejected_before_make_dirs(self, make_downloads, tmp_path, platform_folder):
         downloads = make_downloads(tender_folder=str(tmp_path / "Tender"))
 
         rom_detail = {
@@ -2992,7 +2993,7 @@ class TestPathTraversalPlatformSlug:
             "fs_name": "game.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
-            "platform_fs_slug": "../../etc",
+            "platform_fs_slug": platform_folder,
             "platform_name": "Nintendo 64",
         }
 
@@ -3099,14 +3100,14 @@ class TestAPlatformWithNoSystemDownloadsNothing:
     @pytest.mark.parametrize(
         ("unasked", "reason"),
         [
-            (NO_SOURCE_DETECTED, "no_emulator_source"),
-            (ALL_SOURCES_SWITCHED_OFF, "emulator_sources_switched_off"),
-            (CATALOGUE_UNAVAILABLE, "platform_system_unanswered"),
+            (NO_SOURCE_DETECTED, "no_source"),
+            (ALL_SOURCES_SWITCHED_OFF, "switched_off"),
+            (CATALOGUE_UNAVAILABLE, "unavailable"),
         ],
     )
     @pytest.mark.asyncio
     async def test_with_no_source_asked_it_is_refused_naming_no_retrodeck_folder(self, make_downloads, unasked, reason):
-        """RetroDECK off, missing or without a ROM folder refuses no download for its own sake (#2737)."""
+        """RetroDECK off, missing or without a ROM folder refuses no download for its own sake."""
         platform = platform_answer(UNASKED, "xbox-360", name="Xbox 360", source=None, unasked=unasked)
         downloads = make_downloads(platform_systems=FakePlatformSystems(answers={"xbox-360": platform}))
         rom_detail = {

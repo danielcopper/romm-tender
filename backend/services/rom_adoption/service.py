@@ -30,7 +30,7 @@ from domain.emulator_sources import RETRODECK
 from domain.game_files import download_size_bytes
 from domain.platform_system import PlatformKeys
 from domain.refusal import DomainRefused
-from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused, folder_of
+from domain.retrodeck_folders import ROM_FOLDER_COPY, FolderRefused, folder_of
 from domain.rom_adoption import (
     DigestRequest,
     FileDifference,
@@ -472,7 +472,7 @@ class RomAdoptionService:
         if not candidate_path:
             return None
         target = self._resolve_target(rom_detail, candidate_path)
-        if isinstance(target, FolderRefused):
+        if isinstance(target, DomainRefused):
             raise target
         source_path = self._resolve_source(target, candidate_path)
         if source_path is None:
@@ -564,7 +564,7 @@ class RomAdoptionService:
         """
         rom_id = int(rom_id)
         rom_detail, target = await self._loop.run_in_executor(None, self._detail_and_target_io, rom_id, candidate_path)
-        if isinstance(target, FolderRefused):
+        if isinstance(target, DomainRefused):
             raise target
         source_path = self._resolve_source(target, candidate_path)
         if source_path is None:
@@ -694,9 +694,8 @@ class RomAdoptionService:
         """Pick the launch file inside an adopted directory by the download's own rule.
 
         No ``.m3u`` is generated and nothing is renamed: the directory is
-        recorded as it stands, so the ES-DE collapse a downloaded ROM gets does
-        not apply here. Falls back to the directory itself when it holds no
-        files.
+        recorded as it stands. Falls back to the directory itself when it holds
+        no files.
         """
         files = self._download_file_store.scan_files_with_sizes(target.path)
         detected = detect_launch_file(files, self._m3u_support(target.system))
@@ -736,7 +735,7 @@ class RomAdoptionService:
             )
             reason, message = classify_error(e)
             return {"status": "error", "reason": reason, "message": message, "differences": []}
-        if isinstance(target, FolderRefused):
+        if isinstance(target, DomainRefused):
             return {
                 "status": "error",
                 "reason": target.reason,
@@ -955,36 +954,33 @@ class RomAdoptionService:
 
     # ── Target resolution ───────────────────────────────────────────
 
-    def _detail_and_target_io(self, rom_id: int, candidate_path=None) -> tuple[dict[str, Any], _Target | FolderRefused]:
+    def _detail_and_target_io(self, rom_id: int, candidate_path=None) -> tuple[dict[str, Any], _Target | DomainRefused]:
         """The ROM's server detail and the path its content occupies. Blocking: both may read RomM."""
         rom_detail = self._romm_api.get_rom(rom_id)
         return rom_detail, self._resolve_target(rom_detail, candidate_path)
 
-    def _download_system(self, rom_detail: dict[str, Any]) -> tuple[str | SystemPair, str] | FolderRefused:
-        """The system a download of this ROM lands under in RetroDECK, as its platform's answer names it and as the
-        install record keeps it — or the download's refusal where it has not one."""
+    def _copy_system(self, rom_detail: dict[str, Any]) -> tuple[str | SystemPair, str] | DomainRefused:
         keys = PlatformKeys.of_detail(rom_detail)
-        return self._platform_systems.platform_system(keys, source=RETRODECK).download_system(GAME_DOWNLOAD)
+        return self._platform_systems.platform_system(keys, source=RETRODECK).folder_system(ROM_FOLDER_COPY)
 
-    def _resolve_target(self, rom_detail: dict[str, Any], candidate_path=None) -> _Target | FolderRefused:
-        """Resolve the path this ROM's content occupies, or why RetroDECK names no folder for it.
+    def _resolve_target(self, rom_detail: dict[str, Any], candidate_path=None) -> _Target | DomainRefused:
+        """Resolve the path this ROM's copy in RetroDECK's ROM folder takes, or why RetroDECK names no folder for it.
 
-        Mirrors the download's own derivation: the platform folder is the one a
-        download lands in, the server-supplied name is coerced to a single safe
-        component, and a ROM served as a folder is named by its ROM identity
-        rather than by ``files[0]``. A folder's path is its directory; a file's
-        is the file itself.
+        The server-supplied name is coerced to a single safe component, and a
+        ROM served as a folder is named by its ROM identity rather than by
+        ``files[0]``. A folder's path is its directory; a file's is the file
+        itself.
 
         A single zip that may be unpacked is served as both (``served_shapes``),
         and the content decides which one this is: *candidate_path* when the
         user picked an entry, else whatever sits at the zip's own path, else at
         the folder's. Nothing at either is the file.
         """
-        answer = self._download_system(rom_detail)
-        if isinstance(answer, FolderRefused):
+        answer = self._copy_system(rom_detail)
+        if isinstance(answer, DomainRefused):
             return answer
         named, system = answer
-        folder = self._retrodeck_folders.download_folder(named)
+        folder = self._retrodeck_folders.copy_folder(named)
         if isinstance(folder, FolderRefused):
             return folder
         roms_dir = folder

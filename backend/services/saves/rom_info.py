@@ -205,7 +205,7 @@ class RomInfoService:
         if system is None:
             # No system to download it as, so no path to ask about.
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
-        folder = self._retrodeck_folders.download_folder(system)
+        folder = self._retrodeck_folders.copy_folder(system)
         if isinstance(folder, FolderRefused):
             # No folder a download could land in, so no path to ask about.
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)

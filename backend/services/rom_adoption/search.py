@@ -140,7 +140,7 @@ class CandidateSearch:
            server serves, and a kind an install row may point at.
         2. ``unusable_namesake`` — this game's name on something that cannot
            become the install: the other shape, or a symlink. Worth saying,
-           because a download lands beside it and leaves the user two.
+           because a download leaves the user two.
         3. ``candidate_vanished`` — the backstop: the page found a copy, and
            neither of the above applies.
         """
@@ -255,7 +255,7 @@ class CandidateSearch:
         """*system*'s folder in RetroDECK, where a copy of a game the user keeps there is looked for.
 
         Both halves of the search ask it through this one question
-        (``RetroDeckFolders.download_folder``), resolved the same way: with the
+        (``RetroDeckFolders.copy_folder``), resolved the same way: with the
         ROMs root behind a link — RetroDECK's folder on removable storage — one
         side would describe a file under a path the other never produces, and
         the install rows the search subtracts are recorded under that spelling.
@@ -267,7 +267,7 @@ class CandidateSearch:
         """
         if not system:
             return None
-        folder = self._retrodeck_folders.download_folder(system)
+        folder = self._retrodeck_folders.copy_folder(system)
         return None if isinstance(folder, FolderRefused) else folder
 
     # ── Shared ──────────────────────────────────────────────────────

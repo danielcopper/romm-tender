@@ -7,8 +7,9 @@ from typing import TYPE_CHECKING
 
 from domain.retrodeck_folders import FolderRefused, folder_of, no_rom_root
 from domain.rom_install import RemovalBounds
-from lib.errors import NamedRefused, Refused
-from lib.library_folder import library_platform_folder
+from lib.errors import Refused
+from lib.library_folder import PlatformFolderUnknown, library_platform_folder
+from lib.path_safety import PathTraversalError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -16,12 +17,6 @@ if TYPE_CHECKING:
     from domain.refusal import DomainRefused
     from domain.rom_install import RomInstall
     from services.protocols import RetroDeckFolders, TenderFolderRecordsRefusalFn, UnitOfWorkFactory
-
-
-class PlatformFolderUnknown(NamedRefused):
-    """A library install whose game holds no platform folder in RomM yet, so its bound is not known."""
-
-    reason = "platform_folder_unknown"
 
 
 _PLATFORM_FOLDER_UNKNOWN_MESSAGE = (
@@ -80,5 +75,5 @@ def _library_bound(folder: str, platform_folder: str | None) -> str | Refused:
         return PlatformFolderUnknown(_PLATFORM_FOLDER_UNKNOWN_MESSAGE)
     try:
         return library_platform_folder(folder, platform_folder)
-    except ValueError as exc:
+    except PathTraversalError as exc:
         return Refused("path_traversal", f"The game's platform folder in RomM is no folder inside the library: {exc}")

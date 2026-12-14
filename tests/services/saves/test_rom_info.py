@@ -10,7 +10,7 @@ from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_save_location_reader import FakeSaveLocationReader
 
 from domain.platform_system import NO_SYSTEM, SEVERAL, SWITCHED_OFF, SystemPair
-from domain.retrodeck_folders import GAME_DOWNLOAD, switched_off
+from domain.retrodeck_folders import ROM_FOLDER_COPY, switched_off
 from domain.save_answer import SaveAnswer
 from tests.services.saves._helpers import (
     _create_save,
@@ -198,7 +198,7 @@ class TestFindSaveFiles:
         _seed_amiga_inside_content(svc)
         _seed_rom(svc, 80, platform_slug="commodore-amiga", fs_name="Turrican.adf")
         svc._rom_info._retrodeck_folders = FakeRetroDeckFolders(
-            roms=str(tmp_path / "retrodeck" / "roms"), download_refusal=switched_off(GAME_DOWNLOAD)
+            roms=str(tmp_path / "retrodeck" / "roms"), copy_refusal=switched_off(ROM_FOLDER_COPY)
         )
 
         answer = svc._rom_info.save_answer(80)
@@ -224,8 +224,8 @@ class TestFindSaveFiles:
         svc._rom_info._platform_systems = FakePlatformSystems(answers={"commodore-amiga": platform})
         folders = svc._rom_info._retrodeck_folders
         asked_folders: list[object] = []
-        original = folders.download_folder
-        folders.download_folder = lambda system: asked_folders.append(system) or original(system)
+        original = folders.copy_folder
+        folders.copy_folder = lambda system: asked_folders.append(system) or original(system)
 
         answer = svc._rom_info.save_answer(80)
 

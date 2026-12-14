@@ -100,7 +100,7 @@ reads and binds, and the other areas: [the register's index](index.md).
   sources afresh and reads the answering one's health), the two path resolvers — `MigrationFileStore.realpath` (one walk
   per stored RetroDECK-home marker, a directory that may sit on the SD card the marker is pending a migration away from)
   and `ResolvedPathFn` (the same walk, but on **both** sides of a comparison, so a call site costs what the rows it
-  checks cost, not what it checks them against) — and every `RetroDeckFolders` question: `download_folder`, `rom_root`,
+  checks cost, not what it checks them against) — and every `RetroDeckFolders` question: `copy_folder`, `rom_root`,
   `rom_folders`, `bios_folder`, `saves_root` and `move_roots`, each a fresh reading of the emulator sources and a
   question to the resolver, which reads RetroDECK's settings file and ES-DE's, and a `realpath` of the answer — together
   with the services' own wrappers around them (`_rom_folder`, `_resolve_target`, `_platform_dir`, `_saves_root`), which

@@ -23,7 +23,7 @@ from domain.served_shape import listed_unpacked_bytes, served_shapes
 from domain.sibling_supersede import supersede_siblings
 from lib.background_tasks import BackgroundTasks
 from lib.errors import NotInstalled, Refused
-from lib.library_folder import library_platform_folder
+from lib.library_folder import PlatformFolderUnknown, library_platform_folder
 from lib.path_safety import PathTraversalError
 from services.downloads._fetch import plan_fetch
 from services.downloads._landing import DownloadLanding
@@ -259,7 +259,7 @@ class DownloadService:
 
         Blocking: it may read RomM's listing, and makes Tender's folder ready.
         Refuses the platform's own refusal where no source in effect names a
-        system for it (:meth:`PlatformSystem.download_refusal`),
+        system for it (:meth:`PlatformSystem.refusal`),
         ``platform_folder_unknown`` where RomM names no folder for the platform,
         ``folder_unreachable`` while Tender's folder cannot be reached, and
         ``path_traversal`` for a platform folder that would leave the library.
@@ -267,10 +267,10 @@ class DownloadService:
         platform = self._platform_systems.platform_system(PlatformKeys.of_detail(rom_detail))
         system = platform.taken
         if system is None:
-            raise platform.download_refusal()
+            raise platform.refusal()
         platform_folder = rom_detail.get("platform_fs_slug")
         if not platform_folder:
-            raise Refused("platform_folder_unknown", _NO_PLATFORM_FOLDER_MESSAGE)
+            raise PlatformFolderUnknown(_NO_PLATFORM_FOLDER_MESSAGE)
         tender_folder = self._prepare_folder()
         try:
             folder = library_platform_folder(tender_folder, platform_folder)

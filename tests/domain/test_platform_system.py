@@ -45,7 +45,7 @@ from domain.platform_system import (
     matched_state,
     system_key,
 )
-from domain.retrodeck_folders import GAME_DOWNLOAD, EveryFolderRefused, FolderRefused
+from domain.retrodeck_folders import ROM_FOLDER_COPY, EveryFolderRefused, FolderRefused
 
 RETRODECK = ArrangedSource(kind="retrodeck", enabled=True, starts_games=True)
 _RETRODECK_KIND = {"kind": "retrodeck", "starts_games": True}
@@ -275,13 +275,13 @@ class TestPlatformSystem:
 
     def test_a_download_lands_under_the_one_system_found_as_named_and_as_recorded(self):
         """The one rule downloads and adoption share."""
-        assert _platform(FOUND, named=(_SNES,)).download_system(GAME_DOWNLOAD) == (_SNES, "snes")
-        assert _platform(FOUND, recorded="c64").download_system(GAME_DOWNLOAD) == ("c64", "c64")
+        assert _platform(FOUND, named=(_SNES,)).folder_system(ROM_FOLDER_COPY) == (_SNES, "snes")
+        assert _platform(FOUND, recorded="c64").folder_system(ROM_FOLDER_COPY) == ("c64", "c64")
 
     def test_a_download_of_several_systems_is_the_platforms_refusal(self):
         several = _platform(SEVERAL, named=(_MARK3, _MASTERSYSTEM), asked=_SMS_PAIRS)
 
-        refusal = several.download_system(GAME_DOWNLOAD)
+        refusal = several.folder_system(ROM_FOLDER_COPY)
 
         assert isinstance(refusal, FolderRefused)
         assert refusal.reason == "platform_systems_several"
@@ -298,7 +298,7 @@ class TestPlatformSystem:
         assert _platform(NO_SYSTEM).wanting_systems() == ()
 
     def test_no_system_refuses_with_the_facts_the_sentence_is_worded_from(self):
-        refusal = _platform(NO_SYSTEM).refusal(GAME_DOWNLOAD)
+        refusal = _platform(NO_SYSTEM).refusal(ROM_FOLDER_COPY)
 
         assert isinstance(refusal, FolderRefused)
         assert refusal.reason == "no_platform_system"
@@ -311,7 +311,7 @@ class TestPlatformSystem:
         }
 
     def test_a_switched_off_system_refuses_naming_it(self):
-        refusal = _platform(SWITCHED_OFF, named=(_XBOX360,)).refusal(GAME_DOWNLOAD)
+        refusal = _platform(SWITCHED_OFF, named=(_XBOX360,)).refusal(ROM_FOLDER_COPY)
 
         assert refusal.reason == "platform_system_off"
         assert refusal.details == {
@@ -334,7 +334,7 @@ class TestPlatformSystem:
     )
     def test_each_case_with_no_system_to_use_refuses_with_its_own_reason(self, state, named, reason, systems):
         """#2751 D2: each case of a platform with no system says which it is."""
-        refusal = _platform(state, named=named).refusal(GAME_DOWNLOAD)
+        refusal = _platform(state, named=named).refusal(ROM_FOLDER_COPY)
 
         assert refusal.reason == reason
         assert refusal.details == {
@@ -354,21 +354,27 @@ class TestPlatformSystem:
         ],
     )
     def test_with_no_source_asked_the_folders_refusal_stands(self, unasked, reason):
-        refusal = _platform(UNASKED, unasked=unasked, source=None).refusal(GAME_DOWNLOAD)
+        refusal = _platform(UNASKED, unasked=unasked, source=None).refusal(ROM_FOLDER_COPY)
 
         assert refusal.reason == reason
+
+    @pytest.mark.parametrize("unasked", [NO_SOURCE_DETECTED, ALL_SOURCES_SWITCHED_OFF])
+    def test_retrodecks_refusal_names_the_copy_in_its_folder(self, unasked):
+        refusal = _platform(UNASKED, unasked=unasked, source=None).refusal(ROM_FOLDER_COPY)
+
+        assert refusal.message.startswith(f"{ROM_FOLDER_COPY} needs RetroDECK")
 
     @pytest.mark.parametrize(
         ("unasked", "reason"),
         [
-            (NO_SOURCE_DETECTED, "no_emulator_source"),
-            (ALL_SOURCES_SWITCHED_OFF, "emulator_sources_switched_off"),
-            (CATALOGUE_UNAVAILABLE, "platform_system_unanswered"),
+            (NO_SOURCE_DETECTED, "no_source"),
+            (ALL_SOURCES_SWITCHED_OFF, "switched_off"),
+            (CATALOGUE_UNAVAILABLE, "unavailable"),
         ],
     )
     def test_with_no_source_asked_a_download_is_refused_without_a_folders_refusal(self, unasked, reason):
-        """A download lands in the library, so no source's folder is what is missing (#2737)."""
-        refusal = _platform(UNASKED, unasked=unasked, source=None).download_refusal()
+        """A download lands in the library, so no source's folder is what is missing."""
+        refusal = _platform(UNASKED, unasked=unasked, source=None).refusal()
 
         assert not isinstance(refusal, FolderRefused)
         assert refusal.reason == reason
@@ -392,11 +398,11 @@ class TestPlatformSystem:
         ],
     )
     def test_where_a_source_answered_a_download_is_refused_with_the_platforms_refusal(self, platform):
-        refusal = platform.download_refusal()
+        refusal = platform.refusal()
 
         assert (refusal.reason, refusal.details) == (
-            platform.refusal(GAME_DOWNLOAD).reason,
-            platform.refusal(GAME_DOWNLOAD).details,
+            platform.refusal(ROM_FOLDER_COPY).reason,
+            platform.refusal(ROM_FOLDER_COPY).details,
         )
 
     def test_a_rom_m_that_could_not_be_read_refuses_with_its_reason_and_message(self):
@@ -409,7 +415,7 @@ class TestPlatformSystem:
             unasked_message="offline",
         )
 
-        refusal = platform.refusal(GAME_DOWNLOAD)
+        refusal = platform.refusal(ROM_FOLDER_COPY)
 
         assert (refusal.reason, refusal.message) == ("server_unreachable", "offline")
         assert platform.unavailable_options() == {
@@ -422,7 +428,7 @@ class TestPlatformSystem:
 
     @pytest.mark.parametrize("catalogue", [CATALOGUE_INVALID, CATALOGUE_NOT_SET_UP, CATALOGUE_SEALED])
     def test_a_refused_catalogue_refuses_for_itself_never_for_the_folders(self, catalogue):
-        refusal = _platform(UNASKED, unasked=catalogue).refusal(GAME_DOWNLOAD)
+        refusal = _platform(UNASKED, unasked=catalogue).refusal(ROM_FOLDER_COPY)
 
         assert not isinstance(refusal, EveryFolderRefused)
         assert (refusal.reason, refusal.details) == (
@@ -431,14 +437,14 @@ class TestPlatformSystem:
         )
 
     def test_a_question_that_raised_refuses_every_folder(self):
-        refusal = _platform(UNASKED, unasked=CATALOGUE_UNAVAILABLE).refusal(GAME_DOWNLOAD)
+        refusal = _platform(UNASKED, unasked=CATALOGUE_UNAVAILABLE).refusal(ROM_FOLDER_COPY)
 
         assert isinstance(refusal, EveryFolderRefused)
 
     def test_a_found_system_is_not_refused(self):
         found = _platform(FOUND, recorded="c64")
         with pytest.raises(ValueError, match="not refused"):
-            found.refusal(GAME_DOWNLOAD)
+            found.refusal(ROM_FOLDER_COPY)
 
     @pytest.mark.parametrize(
         ("platform", "reason", "source"),
@@ -472,7 +478,7 @@ class TestPlatformSystem:
         """#2751 D2 (changed): the sentence names both, so the user can rename the folder."""
         contradicted = PlatformSystem(CONTRADICTED, PlatformKeys("snes", "xbox360"), "SNES", source=RETRODECK)
 
-        assert contradicted.refusal(GAME_DOWNLOAD).details["folder"] == "xbox360"
+        assert contradicted.refusal(ROM_FOLDER_COPY).details["folder"] == "xbox360"
         assert (contradicted.payload() or {})["slug"] == "snes"
         assert (contradicted.payload() or {})["folder"] == "xbox360"
         assert contradicted.unavailable_options()["reason"] == "platform_pairs_contradict"

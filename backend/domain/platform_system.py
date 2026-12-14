@@ -30,12 +30,13 @@ from domain.emulator_sources import (
     CATALOGUE_INVALID,
     CATALOGUE_NOT_SET_UP,
     CATALOGUE_SEALED,
+    CATALOGUE_UNAVAILABLE,
     NO_SOURCE_DETECTED,
     ArrangedSource,
 )
 from domain.platform_listing import listed_text, platform_entry_of
 from domain.refusal import DomainRefused
-from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused, not_installed, switched_off, unanswered_refusal
+from domain.retrodeck_folders import FolderRefused, not_installed, switched_off, unanswered_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -116,11 +117,6 @@ PLATFORM_SYSTEM_UNASKED = "platform_system_unasked"
 # The catalogue refusals that stand for themselves; any other one, and a
 # question that raised, leaves the folders not established.
 CATALOGUE_REFUSALS_OF_THEIR_OWN = frozenset({CATALOGUE_INVALID, CATALOGUE_NOT_SET_UP, CATALOGUE_SEALED})
-
-# Why a game is not downloaded where no source was asked which system its platform is.
-NO_EMULATOR_SOURCE = "no_emulator_source"
-EMULATOR_SOURCES_SWITCHED_OFF = "emulator_sources_switched_off"
-PLATFORM_SYSTEM_UNANSWERED = "platform_system_unanswered"
 
 
 class PlatformRefusal(StrEnum):
@@ -378,7 +374,7 @@ class PlatformSystem:
 
     @property
     def one_system(self) -> str | SystemPair | None:
-        """The one system a download lands in and a frontend link goes to; ``None`` where there is not one."""
+        """The one system a game in a source's folder lies under and a link goes to; ``None`` where there is not one."""
         if self.state != FOUND:
             return None
         if self.recorded is not None:
@@ -401,8 +397,8 @@ class PlatformSystem:
     def no_system_reason(self) -> PlatformRefusal | None:
         """Why the platform has no one system to use in the source asked; ``None`` where it has one, or none was asked.
 
-        Several systems are such a reason too: what lands in one system's folder
-        lands in none of them.
+        Several systems are such a reason too: what lies in one system's folder
+        lies in none of them.
         """
         case = _CASE_OF_STATE.get(self.state)
         return None if case is None else case.platform_refusal
@@ -418,11 +414,11 @@ class PlatformSystem:
             return self.named
         return () if self.recorded is None else (self.recorded,)
 
-    def download_system(self, purpose: str) -> tuple[str | SystemPair, str] | FolderRefused:
-        """The system a *purpose* download lands under — as its folder is asked for, and as its install records it.
+    def folder_system(self, purpose: str) -> tuple[str | SystemPair, str] | DomainRefused:
+        """The system a game in a source's folder lies under, as its folder is asked for and as its install records it.
 
-        A download lands in one system's folder, so anything but one system
-        found is the platform's refusal.
+        Such a game lies in one system's folder, so anything but one system
+        found is the platform's refusal of *purpose*.
         """
         system = self.one_system
         if system is None:
@@ -433,11 +429,14 @@ class PlatformSystem:
         """The keys the sentences name the platform's systems by."""
         return tuple(system.key if isinstance(system, SystemPair) else system for system in self.wanting_systems())
 
-    def refusal(self, purpose: str) -> FolderRefused:
-        """Why a *purpose* download, or anything refused like one, may not go ahead for this platform.
+    def refusal(self, purpose: str | None = None) -> DomainRefused:
+        """Why an action on this platform's games may not go ahead: it has no system to use.
 
-        The panel words the refusals of its own from their details; their
-        messages stand where it does not.
+        *purpose* names an action in a source's own folder, which RetroDECK's
+        absence or switch refuses as such where no source was asked; without
+        one the action is a download into the library, which needs no source's
+        folder. The panel words the refusals of its own from their details;
+        their messages stand where it does not.
         """
         case = _CASE_OF_STATE.get(self.state)
         if case is not None:
@@ -455,10 +454,6 @@ class PlatformSystem:
             raise ValueError(f"a platform with system {self.one_system!r} is not refused")
         if self.unasked is not None and self.unasked_message is not None:
             return FolderRefused(self.unasked, self.unasked_message)
-        if self.unasked == NO_SOURCE_DETECTED:
-            return not_installed(purpose)
-        if self.unasked == ALL_SOURCES_SWITCHED_OFF:
-            return switched_off(purpose)
         if self.unasked in CATALOGUE_REFUSALS_OF_THEIR_OWN and self.source is not None:
             return FolderRefused(
                 PLATFORM_SYSTEM_UNASKED,
@@ -467,35 +462,30 @@ class PlatformSystem:
                 source=self.source.kind,
                 unasked=self.unasked,
             )
+        if purpose is None:
+            return self._no_source_asked()
+        if self.unasked == NO_SOURCE_DETECTED:
+            return not_installed(purpose)
+        if self.unasked == ALL_SOURCES_SWITCHED_OFF:
+            return switched_off(purpose)
         return unanswered_refusal()
 
-    def download_refusal(self) -> DomainRefused:
-        """Why a game of this platform is not downloaded into the library: no source in effect names a system for it.
-
-        The platform's own refusal (:meth:`refusal`) where a source answered, its
-        catalogue was refused or RomM's listing could not be read; where no
-        source was asked, one that names none, since the library needs no
-        source's folder.
-        """
-        if self.state != UNASKED or self.unasked_message is not None:
-            return self.refusal(GAME_DOWNLOAD)
-        if self.unasked in CATALOGUE_REFUSALS_OF_THEIR_OWN and self.source is not None:
-            return self.refusal(GAME_DOWNLOAD)
+    def _no_source_asked(self) -> DomainRefused:
         name = self.platform_name
         if self.unasked == NO_SOURCE_DETECTED:
             return DomainRefused(
-                NO_EMULATOR_SOURCE,
+                NO_SOURCE_DETECTED,
                 f"No emulator source is installed, so Tender knows no system for {name} "
                 "and cannot download its games yet.",
             )
         if self.unasked == ALL_SOURCES_SWITCHED_OFF:
             return DomainRefused(
-                EMULATOR_SOURCES_SWITCHED_OFF,
+                ALL_SOURCES_SWITCHED_OFF,
                 "Every emulator source is switched off in Settings › Emulator sources, so Tender knows no system "
                 f"for {name} and cannot download its games yet.",
             )
         return DomainRefused(
-            PLATFORM_SYSTEM_UNANSWERED,
+            CATALOGUE_UNAVAILABLE,
             f"Tender could not ask the emulator sources which system {name} is, so it cannot download its games yet.",
         )
 

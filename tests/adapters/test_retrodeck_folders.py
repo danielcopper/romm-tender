@@ -140,7 +140,7 @@ class TestEveryFolderIsTheResolversAnswer:
         adapter = tree.adapter()
 
         folders = [
-            adapter.download_folder("gba"),
+            adapter.copy_folder("gba"),
             adapter.rom_root(),
             adapter.bios_folder(),
             adapter.saves_root(),
@@ -166,15 +166,15 @@ class TestEveryFolderIsTheResolversAnswer:
         tree.rom_directory(other)
         adapter = tree.adapter()
 
-        assert adapter.download_folder("gba") == _real(other / "gba")
+        assert adapter.copy_folder("gba") == _real(other / "gba")
         assert adapter.rom_root() == _real(other)
 
-    def test_a_system_folder_not_created_yet_is_answered_for_the_download_to_create(self, tree, tmp_path):
+    def test_a_system_folder_not_created_yet_is_answered(self, tree, tmp_path):
         # As ES-DE would create it: the root it lies below exists.
         rd_home = tree.set_up(tmp_path / "retrodeck")
 
         assert not (rd_home / "roms" / "gba").exists()
-        assert tree.adapter().download_folder("gba") == _real(rd_home / "roms" / "gba")
+        assert tree.adapter().copy_folder("gba") == _real(rd_home / "roms" / "gba")
 
     def test_every_folder_is_symlink_resolved(self, tree, tmp_path):
         # A root left as the resolver spells it would make one directory look
@@ -188,7 +188,7 @@ class TestEveryFolderIsTheResolversAnswer:
         adapter = tree.adapter()
 
         assert adapter.rom_root() == _real(real / "roms")
-        assert adapter.download_folder("gba") == _real(real / "roms" / "gba")
+        assert adapter.copy_folder("gba") == _real(real / "roms" / "gba")
 
     def test_a_system_folder_linked_to_another_drive_is_where_its_games_land_and_are_removed(self, tree, tmp_path):
         # The removal is bounded by the system's own folder, resolved, so a game
@@ -199,27 +199,33 @@ class TestEveryFolderIsTheResolversAnswer:
         (rd_home / "roms" / "gba").symlink_to(drive)
         adapter = tree.adapter()
 
-        assert adapter.download_folder("gba") == _real(drive)
+        assert adapter.copy_folder("gba") == _real(drive)
         assert adapter.rom_folders(["gba"]) == {"gba": _real(drive)}
 
 
-class TestADownloadNeedsRetroDeck:
-    def test_without_retrodeck_a_download_is_refused_with_its_sentence(self, tree):
+class TestACopyNeedsRetroDeck:
+    def test_without_retrodeck_a_copy_is_refused_with_its_sentence(self, tree):
         adapter = tree.adapter()
 
-        game = adapter.download_folder("gba")
+        game = adapter.copy_folder("gba")
 
         assert isinstance(game, FolderRefused)
-        assert game.message == "Downloads need RetroDECK, which is not installed."
+        assert (
+            game.message
+            == "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, which is not installed."
+        )
 
-    def test_switched_off_a_download_is_refused_and_a_removal_still_has_its_bound(self, tree, tmp_path):
+    def test_switched_off_a_copy_is_refused_and_a_removal_still_has_its_bound(self, tree, tmp_path):
         rd_home = tree.set_up(tmp_path / "retrodeck")
         adapter = tree.adapter(switched_off=True)
 
-        game = adapter.download_folder("gba")
+        game = adapter.copy_folder("gba")
 
         assert isinstance(game, FolderRefused)
-        assert game.message == "Downloads need RetroDECK, which is switched off in Settings › Emulator sources."
+        assert game.message == (
+            "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, which is switched off in "
+            "Settings › Emulator sources."
+        )
         assert adapter.rom_root() == _real(rd_home / "roms")
         assert adapter.bios_folder() == _real(rd_home / "bios")
         assert adapter.saves_root() == _real(rd_home / "saves")
@@ -227,20 +233,22 @@ class TestADownloadNeedsRetroDeck:
     def test_a_system_es_de_does_not_declare_has_no_folder(self, tree, tmp_path):
         tree.set_up(tmp_path / "retrodeck")
 
-        refused = tree.adapter().download_folder("../../etc")
+        refused = tree.adapter().copy_folder("../../etc")
 
         assert isinstance(refused, FolderRefused)
         assert refused.reason == "no_rom_folder"
-        assert refused.message == "RetroDECK names no ROM folder for ../../etc, so Tender cannot download this game."
+        assert refused.message == (
+            "RetroDECK names no ROM folder for ../../etc, so Tender cannot use or remove a copy of this game there."
+        )
 
-    def test_while_retrodeck_s_own_folder_is_missing_a_download_is_refused_for_that_finding(self, tree, tmp_path):
+    def test_while_retrodeck_s_own_folder_is_missing_a_copy_is_refused_for_that_finding(self, tree, tmp_path):
         # An SD card that is out: nothing is created where it belongs.
         tree.deploy()
         tree.marker({"rd_home_path": str(tmp_path / "card" / "retrodeck")})
         tree.rom_directory(tmp_path / "card" / "retrodeck" / "roms")
         adapter = tree.adapter()
 
-        refused = adapter.download_folder("gba")
+        refused = adapter.copy_folder("gba")
         assert isinstance(refused, FindingRefused)
         assert refused.details["finding"]["code"] == "root-missing"
 
@@ -249,7 +257,7 @@ class TestADownloadNeedsRetroDeck:
         tree.set_up(tmp_path / "retrodeck")
         tree.rom_directory(tmp_path / "other-drive" / "roms")
 
-        refused = tree.adapter().download_folder("gba")
+        refused = tree.adapter().copy_folder("gba")
 
         assert isinstance(refused, FolderRefused)
         assert refused.reason == "rom_root_missing"
@@ -359,7 +367,7 @@ class TestUnderAFindingAboutRetroDecksSettings:
         tree.deploy()
         adapter = make(tree)
 
-        rom_answers = [adapter.download_folder("gba"), adapter.rom_root(), adapter.rom_folders(["gba"])]
+        rom_answers = [adapter.copy_folder("gba"), adapter.rom_root(), adapter.rom_folders(["gba"])]
         answers = [
             adapter.bios_folder(),
             adapter.saves_root(),
@@ -408,7 +416,7 @@ class TestEachRootIsJudgedByItsProvenance:
         _set_up_with(tree, rd_home, {"version": "0.10.0b"})
         adapter = tree.adapter()
 
-        assert adapter.download_folder("gba") == _real(rd_home / "roms" / "gba")
+        assert adapter.copy_folder("gba") == _real(rd_home / "roms" / "gba")
         assert adapter.rom_root() == _real(rd_home / "roms")
         assert adapter.rom_folders(["gba"]) == {"gba": _real(rd_home / "roms" / "gba")}
         for answer in (adapter.bios_folder(), adapter.saves_root()):
@@ -425,7 +433,7 @@ class TestEachRootIsJudgedByItsProvenance:
         _assumed(adapter.bios_folder(), "bios")
         _assumed(adapter.move_roots(), "bios")
         assert adapter.saves_root() == _real(rd_home / "saves")
-        assert adapter.download_folder("gba") == _real(rd_home / "roms" / "gba")
+        assert adapter.copy_folder("gba") == _real(rd_home / "roms" / "gba")
 
     def test_a_retrodeck_that_names_no_bios_folder_and_says_nothing_of_why_answers_so(
         self, tree, tmp_path, monkeypatch
@@ -447,7 +455,7 @@ class TestEachRootIsJudgedByItsProvenance:
         _set_up_with(tree, rd_home, {"version": 10, "paths": _every_path(rd_home)})
         adapter = tree.adapter()
 
-        assert adapter.download_folder("gba") == _real(rd_home / "roms" / "gba")
+        assert adapter.copy_folder("gba") == _real(rd_home / "roms" / "gba")
         assert adapter.rom_root() == _real(rd_home / "roms")
         assert adapter.bios_folder() == _real(rd_home / "bios")
         assert adapter.saves_root() == _real(rd_home / "saves")
@@ -465,9 +473,9 @@ class TestEachRootIsJudgedByItsProvenance:
         adapter = tree.adapter()
 
         assert adapter.rom_root() == _real(default)
-        assert adapter.download_folder("gba") == _real(default / "gba")
+        assert adapter.copy_folder("gba") == _real(default / "gba")
 
-    def test_a_missing_home_the_resolver_only_assumed_does_not_stop_a_game_download(self, tree, tmp_path):
+    def test_a_missing_home_the_resolver_only_assumed_does_not_stop_a_copy(self, tree, tmp_path):
         # root-missing counts only for a root that was read.
         rd_home = tmp_path / "retrodeck"
         paths = _every_path(rd_home)
@@ -476,7 +484,7 @@ class TestEachRootIsJudgedByItsProvenance:
         assert not (tree.home / "retrodeck").exists()
         adapter = tree.adapter()
 
-        assert adapter.download_folder("gba") == _real(rd_home / "roms" / "gba")
+        assert adapter.copy_folder("gba") == _real(rd_home / "roms" / "gba")
 
     def test_the_gate_asks_the_roots_alone(self, tree, tmp_path, monkeypatch):
         # roots() carries every finding the gate reads, so health() and the
@@ -487,7 +495,7 @@ class TestEachRootIsJudgedByItsProvenance:
         for question in ("health", "root", "roms_dir", "bios_dir", "saves_root"):
             monkeypatch.setattr(RetroDeck, question, _raises)
 
-        assert adapter.download_folder("gba") == _real(rd_home / "roms" / "gba")
+        assert adapter.copy_folder("gba") == _real(rd_home / "roms" / "gba")
         assert adapter.move_roots() == MoveRoots(
             home=_real(rd_home), bios=_real(rd_home / "bios"), saves=_real(rd_home / "saves")
         )
@@ -495,7 +503,7 @@ class TestEachRootIsJudgedByItsProvenance:
 
 _UNANSWERED = "RetroDECK's folders could not be established, so Tender downloads into and removes from none of them."
 _FOLDER_QUESTIONS = (
-    "download_folder",
+    "copy_folder",
     "rom_root",
     "bios_folder",
     "saves_root",
@@ -509,8 +517,8 @@ def _raises(*_args: object) -> None:
 
 
 def _answer(adapter: RetroDeckFoldersAdapter, question: str) -> object:
-    if question == "download_folder":
-        return adapter.download_folder("gba")
+    if question == "copy_folder":
+        return adapter.copy_folder("gba")
     if question == "rom_folders":
         return adapter.rom_folders(["gba"])
     return getattr(adapter, question)()
@@ -522,7 +530,7 @@ class TestWhereAQuestionToTheResolverRaises:
     @pytest.mark.parametrize("raising", ["roots"])
     def test_a_raise_on_any_root_refuses_every_folder_the_move_code_s_too(self, tree, tmp_path, monkeypatch, raising):
         # The roots are asked together up front, so a raise leaves none of
-        # them established — a removal's bound no more than a download's.
+        # them established — a removal's bound no more than a copy's folder.
         tree.set_up(tmp_path / "retrodeck")
         adapter = tree.adapter()
         monkeypatch.setattr(RetroDeck, raising, _raises)
@@ -540,7 +548,7 @@ class TestWhereAQuestionToTheResolverRaises:
 
         for question in _FOLDER_QUESTIONS:
             answer = _answer(adapter, question)
-            if question == "download_folder":
+            if question == "copy_folder":
                 assert isinstance(answer, EveryFolderRefused)
                 assert answer.message == _UNANSWERED
             elif question == "rom_folders":
@@ -558,15 +566,18 @@ class TestWhereAQuestionToTheResolverRaises:
                 assert isinstance(answer, str), question
 
     @pytest.mark.parametrize("raising", ["roots"])
-    def test_switched_off_a_download_still_says_so(self, tree, tmp_path, monkeypatch, raising):
+    def test_switched_off_a_copy_still_says_so(self, tree, tmp_path, monkeypatch, raising):
         tree.set_up(tmp_path / "retrodeck")
         adapter = tree.adapter(switched_off=True)
         monkeypatch.setattr(RetroDeck, raising, _raises)
 
-        game = adapter.download_folder("gba")
+        game = adapter.copy_folder("gba")
 
         assert isinstance(game, FolderRefused)
-        assert game.message == "Downloads need RetroDECK, which is switched off in Settings › Emulator sources."
+        assert game.message == (
+            "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, which is switched off in "
+            "Settings › Emulator sources."
+        )
         for question in ("rom_root", "bios_folder", "saves_root"):
             answer = _answer(adapter, question)
             assert isinstance(answer, EveryFolderRefused), question
@@ -593,11 +604,11 @@ class TestASystemThatResolvedToNoOneSystem:
 
         monkeypatch.setattr(RetroDeck, "rom_location", rom_location)
 
-    def test_a_download_is_refused_for_no_rom_folder(self, tree, tmp_path, monkeypatch):
+    def test_a_copy_is_refused_for_no_rom_folder(self, tree, tmp_path, monkeypatch):
         rd_home = tree.set_up(tmp_path / "retrodeck")
         self._resolving_to_none(monkeypatch, rd_home / "roms" / "mastersystem")
 
-        refused = tree.adapter().download_folder((SystemPair("romm", "sms"), SystemPair("folder", "sms")))
+        refused = tree.adapter().copy_folder((SystemPair("romm", "sms"), SystemPair("folder", "sms")))
 
         assert isinstance(refused, FolderRefused)
         assert refused.reason == "no_rom_folder"
@@ -639,15 +650,18 @@ class TestWhereDetectingTheSourcesRaises:
             assert isinstance(answer, EveryFolderRefused), question
             assert answer.message == _UNANSWERED, question
 
-    def test_switched_off_a_download_still_says_so(self, tree, tmp_path):
+    def test_switched_off_a_copy_still_says_so(self, tree, tmp_path):
         tree.set_up(tmp_path / "retrodeck")
         adapter = _detection_raises(tree, switched_off=True)
 
-        game = adapter.download_folder("gba")
+        game = adapter.copy_folder("gba")
         removal = adapter.rom_root()
 
         assert isinstance(game, FolderRefused)
-        assert game.message == "Downloads need RetroDECK, which is switched off in Settings › Emulator sources."
+        assert game.message == (
+            "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, which is switched off in "
+            "Settings › Emulator sources."
+        )
         assert isinstance(removal, EveryFolderRefused)
         assert removal.message == _UNANSWERED
 
