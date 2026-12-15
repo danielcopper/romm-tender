@@ -555,7 +555,6 @@ class TestTheGamesPlaceInTheLibrary:
         assert result["adoption_candidate_present"] is True
 
     @pytest.mark.asyncio
-    @pytest.mark.asyncio
     async def test_a_candidate_in_the_folder_is_reported(self, game_detail):
         # The page says so without the user pressing Download to find out (#260).
         _seed_rom(game_detail, 10, app_id=50000, platform_slug="snes", fs_name="game_10.sfc")
