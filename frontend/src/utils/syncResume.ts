@@ -23,6 +23,19 @@ export interface SyncResumeState {
   scopeText: string | null;
 }
 
+/**
+ * The Sync page's button as the rest of the page is told it, never re-derived.
+ * Both halves travel together because they are one fact: holding only the label
+ * would force callers to parse the resume state back out, and holding only the
+ * flag would duplicate the label spelling.
+ */
+export interface SyncButton {
+  /** Exactly the text on the page's sync button — quote it, never reconstruct it. */
+  label: string;
+  /** Whether pressing it continues an incomplete run or starts a full one. */
+  resumes: boolean;
+}
+
 /** What a press that only works out a preview says. It deliberately matches the
  *  words Main's conditional slot shows while that run is going ("Checking for
  *  changes"), so the button and the state it produces read as one thing. */

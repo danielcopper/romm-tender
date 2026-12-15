@@ -3,9 +3,9 @@
  * ways to end it, the run in flight, the persisted Skip-preview intent, Force
  * Full Sync, and the recorded run history.
  *
- * It lives above the components for the reason `usePlatformsPage` does — the
- * page's three left-column bodies are three renderings of one state, and a
- * component owning its own reads would re-issue them whenever the body changed.
+ * It lives above the view components because the Sync page swaps between idle,
+ * preview, and running bodies over one state, and a component owning its own
+ * reads would re-issue them whenever the body swapped.
  *
  * **The run is read, never owned.** `useSyncRunView` fires its end-of-run
  * callbacks for the page that owns them, which is Main; this page passes none
@@ -33,34 +33,30 @@ import {
   syncCancelPreview,
   syncPreview,
   startSync,
-} from "../../api/backend";
-import type { SessionBudgetStatus, SyncPreview, SyncRunRecord, SyncStats } from "../../types";
-import { detach } from "../../utils/detach";
+} from "../api/backend";
+import type { SessionBudgetStatus, SyncPreview, SyncRunRecord, SyncStats } from "../types";
+import { detach } from "./detach";
 import {
   adoptPreview,
   clearPendingPreview,
   getPendingPreviewSnapshot,
   refreshPendingPreview,
   usePendingPreview,
-} from "../../utils/pendingPreviewStore";
-import { PREVIEW_COUNTDOWN_TICK_MS, previewHasChanges, previewSecondsLeft } from "../../utils/previewState";
-import { clearRunUnits, useRunUnits, type RunUnit } from "../../utils/runUnitsStore";
-import { previewApplySeconds } from "../../utils/syncEstimate";
+} from "./pendingPreviewStore";
+import { PREVIEW_COUNTDOWN_TICK_MS, previewHasChanges, previewSecondsLeft } from "./previewState";
+import { clearRunUnits, useRunUnits, type RunUnit } from "./runUnitsStore";
+import { previewApplySeconds } from "./syncEstimate";
 import {
   getSyncProgress,
   isTerminalStage,
   onSyncProgressChange,
   setSyncProgress as setStoredSyncProgress,
-} from "../../utils/syncProgress";
-import {
-  isCancelRequested,
-  reconcileStaleShortcuts,
-  requestSyncCancel,
-  resetSyncCancel,
-} from "../../utils/syncManager";
-import { syncFailedMessage } from "../../utils/syncFailed";
-import { startButtonLabel, syncResumeState, type SyncResumeState } from "../../utils/syncResume";
-import { useSyncRunView, type SyncRunView } from "../../utils/syncRunView";
+} from "./syncProgress";
+import { isCancelRequested, reconcileStaleShortcuts, requestSyncCancel, resetSyncCancel } from "./syncManager";
+import { syncFailedMessage } from "./syncFailed";
+import { APPLY_SYNC_LABEL, REFRESH_LABEL } from "./syncPageWording";
+import { startButtonLabel, syncResumeState, type SyncButton, type SyncResumeState } from "./syncResume";
+import { useSyncRunView, type SyncRunView } from "./syncRunView";
 import {
   getSyncStatsSnapshot,
   refreshSessionBudget,
@@ -70,8 +66,7 @@ import {
   useSessionBudget,
   useSyncStats,
   useSyncStatsFailed,
-} from "../../utils/syncStatsStore";
-import type { SyncButton } from "../SessionBudgetBanner";
+} from "./syncStatsStore";
 
 /** What a preview action that did not take says when the call itself failed and
  *  there is no answer to quote. A refusal always carries a message
@@ -122,7 +117,7 @@ export interface SyncPageState {
   cancelling: boolean;
   /** Why the last preview action did not take, or `null`. */
   status: string | null;
-  /** The same, for the controls column's own two actions. */
+  /** The same, for the options actions (Skip preview and Force Full Sync). */
   optionsStatus: string | null;
   skipPreview: boolean;
   /** What a successful Force Full Sync answered, held until a run has been and
@@ -178,8 +173,8 @@ function primaryActionFor(
   if (preview === null) return { label: startLabel, resumes: resume.canResume };
   // A preview is up, so the start button is not on screen. Apply is the way on
   // while it is still good; past that, Refresh is the only thing that moves.
-  if (!expired && previewHasChanges(preview)) return { label: "Apply Sync", resumes: resume.canResume };
-  return { label: "Refresh", resumes: resume.canResume };
+  if (!expired && previewHasChanges(preview)) return { label: APPLY_SYNC_LABEL, resumes: resume.canResume };
+  return { label: REFRESH_LABEL, resumes: resume.canResume };
 }
 
 export function useSyncPage(): SyncPageState {
