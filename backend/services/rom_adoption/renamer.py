@@ -40,6 +40,7 @@ from lib.partial_failure import PartialFailure
 if TYPE_CHECKING:
     import logging
 
+    from domain.platform_system import SystemArgument
     from services.protocols import (
         ActiveCoreReader,
         AdoptionMoveStore,
@@ -50,6 +51,10 @@ if TYPE_CHECKING:
     )
 
     from ._target import Target
+
+
+def _stem(path: str) -> str:
+    return os.path.splitext(os.path.basename(path))[0] if path else ""
 
 
 def _travels_with(rom_source: str, directory: str) -> bool:
@@ -171,29 +176,38 @@ class AdoptionRenamer:
         return (stopped, tuple(pair for pair in to_move if pair.target in moved), backed_up)
 
     def discarded_save_pairs(
-        self, rom_id: int, target: Target, source_path: str, *, may_unpack: bool
+        self, rom_id: int, source_path: str, *, landing: str, system: SystemArgument, folder: bool
     ) -> tuple[RenamePair, ...]:
         """The save and savestate pairs a discarded candidate leaves behind, ROM excluded.
 
         The ROM itself is being deleted rather than renamed, so its pair is
-        dropped and only what RetroArch named after it travels.
+        dropped and only what RetroArch named after it travels — to where the
+        resolver places the saves of the download landing at *landing*, asked
+        with the download's *system* for both ends.
 
-        Empty for a **multi-file** ROM, and for one whose download *may_unpack*
-        (a single zip, ``served_shapes``), and that is a limit rather than an
-        oversight. A directory ROM's saves are named after the launch file
-        *inside* it, and the launch file the download will produce sits in an
-        archive that has not been fetched yet — so the name those saves would have
-        to take is genuinely unknown here. Moving them to the candidate's own
-        launch name would strand them under a name nothing reads, which is worse
-        than leaving them where they are: untouched, and still findable.
+        Empty where the download lands as a *folder*, or may unpack into one,
+        and that is a limit rather than an oversight. A directory ROM's saves
+        are named after the launch file *inside* it, and the launch file the
+        download will produce sits in an archive that has not been fetched yet —
+        so the name those saves would have to take is genuinely unknown here.
+        Moving them to the candidate's own launch name would strand them under a
+        name nothing reads, which is worse than leaving them where they are:
+        untouched, and still findable.
         """
-        if target.is_multi or may_unpack:
+        if folder:
             self._logger.info(
                 f"Leaving rom {rom_id}'s saves under their current names: the downloaded directory's "
                 f"launch file is not known until it is extracted"
             )
             return ()
-        return tuple(pair for pair in self.rename_plan(rom_id, target, source_path) if pair.kind != ROM)
+        pairs = rename_pairs(
+            rom_source=source_path,
+            rom_target=landing,
+            stem_source=_stem(source_path),
+            stem_target=_stem(landing),
+            companions=self._companions(rom_id, system, source_path, source_path, landing),
+        )
+        return tuple(pair for pair in pairs if pair.kind != ROM)
 
     def rename_plan(self, rom_id: int, target: Target, source_path: str) -> tuple[RenamePair, ...]:
         """Every source → target pair renaming this content consists of.
@@ -207,9 +221,9 @@ class AdoptionRenamer:
         return rename_pairs(
             rom_source=source_path,
             rom_target=target.path,
-            stem_source=os.path.splitext(os.path.basename(launch_source))[0] if launch_source else "",
-            stem_target=os.path.splitext(os.path.basename(launch_target))[0] if launch_target else "",
-            companions=self._companions(rom_id, target, source_path, launch_source, launch_target),
+            stem_source=_stem(launch_source),
+            stem_target=_stem(launch_target),
+            companions=self._companions(rom_id, target.system, source_path, launch_source, launch_target),
         )
 
     def _replace_occupied(self, colliding: tuple[RenamePair, ...]) -> tuple[AdoptionIncomplete | None, tuple[str, ...]]:
@@ -351,7 +365,7 @@ class AdoptionRenamer:
         return (detected, os.path.join(target.path, os.path.relpath(detected, source_path)))
 
     def _companions(
-        self, rom_id: int, target: Target, source_path: str, launch_source: str, launch_target: str
+        self, rom_id: int, system: SystemArgument, source_path: str, launch_source: str, launch_target: str
     ) -> tuple[CompanionDir, ...]:
         """The save and savestate directories this rename has to carry files out of.
 
@@ -373,13 +387,13 @@ class AdoptionRenamer:
         directories = (
             (
                 SAVE,
-                self._save_dir(target.system, launch_source, label, installed=True),
-                self._save_dir(target.system, launch_target, label, installed=False),
+                self._save_dir(system, launch_source, label, installed=True),
+                self._save_dir(system, launch_target, label, installed=False),
             ),
             (
                 SAVESTATE,
-                self._savestate_dir(target.system, launch_source, label),
-                self._savestate_dir(target.system, launch_target, label),
+                self._savestate_dir(system, launch_source, label),
+                self._savestate_dir(system, launch_target, label),
             ),
         )
         found: list[CompanionDir] = []
@@ -397,13 +411,17 @@ class AdoptionRenamer:
                 found.append(CompanionDir(kind=kind, source_dir=source_dir, target_dir=target_dir, names=names))
         return tuple(found)
 
-    def _save_dir(self, system: str, content_path: str, emulator_label: str | None, *, installed: bool) -> str | None:
+    def _save_dir(
+        self, system: SystemArgument, content_path: str, emulator_label: str | None, *, installed: bool
+    ) -> str | None:
         """The folder the resolver answers for the save of the game at *content_path*; ``None`` where it names none."""
         return self._save_locations.resolve_save_answer(
             system=system, content_path=content_path, emulator_label=emulator_label, content_installed=installed
         ).concrete_directory
 
-    def _savestate_dir(self, system: str, content_path: str, emulator_label: str | None) -> str | NoSavestates | None:
+    def _savestate_dir(
+        self, system: SystemArgument, content_path: str, emulator_label: str | None
+    ) -> str | NoSavestates | None:
         """The directory the resolver answers for the savestates of the game at *content_path*.
 
         :class:`NoSavestates` where the emulator keeps none and ``None`` where

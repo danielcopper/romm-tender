@@ -310,6 +310,7 @@ class DownloadService:
             gated = await self._target_gate(
                 rom_detail,
                 checked_path,
+                system=landing.system,
                 bound=roms_dir,
                 replace=replace_existing,
                 resume=resume,

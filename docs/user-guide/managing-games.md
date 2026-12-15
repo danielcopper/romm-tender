@@ -586,10 +586,10 @@ a game deletes the ROM but never the saves — so a game left under your own nam
 download, be looking for saves under a name nothing ever wrote. Renaming now keeps everything joined up.
 
 **Download Instead** on a file you picked from the list deletes that file, exactly as it does for one sitting at the
-game's own location — it asks a second time and names what goes first. Your saves and savestates for it are moved to the
-canonical name rather than left behind, so the freshly downloaded copy finds them. (For a game made of several files,
-and for one your server keeps as a single zip that may be unpacked, they stay where they are: the name they would need
-depends on what is inside the archive, which is not known until it has been downloaded.) Choosing **None of These**
+game's own location — it asks a second time and names what goes first. Your saves and savestates for it are moved to
+where the copy downloaded into Tender's library looks for them, rather than left behind. (For a game made of several
+files, and for one your server keeps as a single zip that may be unpacked, they stay where they are: the name they would
+need depends on what is inside the archive, which is not known until it has been downloaded.) Choosing **None of These**
 deletes nothing — you declined every candidate rather than picking one, so the download simply lands in Tender's library
 and they stay where they are.
 

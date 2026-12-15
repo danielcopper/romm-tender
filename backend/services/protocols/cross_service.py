@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from domain.emulator_choice import ResolvedEmulator
     from domain.emulator_commands import EmulatorOption, LaunchingEmulator
     from domain.emulator_sources import SourcesReading
-    from domain.platform_system import PlatformKeys
+    from domain.platform_system import PlatformKeys, SystemArgument
     from domain.refusal import DomainRefused
     from domain.rom_install import InstallOrigin, RemovalBounds, RomInstall
     from domain.update_release import LatestRelease
@@ -212,8 +212,9 @@ class DownloadTargetGateFn(Protocol):
 
     *candidate_path* names the entry the user was shown when it sat elsewhere in
     the folder under another name; with *replace* it is removed and its saves
-    carried to the canonical name, which is what the dialog's second
-    confirmation promises. *collision_choice* answers the collision that carry
+    carried to where the downloaded copy at *checked_path*, asked about as
+    *system*, reads them, which is what the dialog's second confirmation
+    promises. *collision_choice* answers the collision that carry
     can raise. *resume* suppresses the candidate search: a resume continues a
     decision already taken, and the file the user declined must not refuse the
     transfer they started.
@@ -246,6 +247,7 @@ class DownloadTargetGateFn(Protocol):
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        system: SystemArgument,
         bound: str,
         replace: bool,
         resume: bool = False,

@@ -68,7 +68,7 @@ if TYPE_CHECKING:
     import logging
     from collections.abc import Callable
 
-    from domain.platform_system import SystemPair
+    from domain.platform_system import SystemArgument, SystemPair
     from services.protocols import (
         ActiveCoreReader,
         AdoptionMoveStore,
@@ -218,6 +218,7 @@ class RomAdoptionService:
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        system: SystemArgument,
         bound: str,
         replace: bool,
         resume: bool = False,
@@ -244,6 +245,7 @@ class RomAdoptionService:
             self._check_download_target_io,
             rom_detail,
             checked_path,
+            system=system,
             bound=bound,
             replace=replace,
             resume=resume,
@@ -260,6 +262,7 @@ class RomAdoptionService:
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        system: SystemArgument,
         bound: str,
         replace: bool,
         resume: bool = False,
@@ -282,7 +285,7 @@ class RomAdoptionService:
         found = [(path, existing) for path, existing in described if existing is not None]
         if not found:
             if replace:
-                return self._discard_candidate(rom_detail, candidate_path, collision_choice)
+                return self._discard_candidate(rom_detail, candidate_path, collision_choice, checked_path, system)
             # A resume continues a decision already taken: "is this game already
             # here" was answered when the download was admitted, and pausing does
             # not change the answer — the candidate is still on disk and is
@@ -434,9 +437,9 @@ class RomAdoptionService:
     # ── Downloading over a candidate ────────────────────────────────
 
     def _discard_candidate(
-        self, rom_detail: dict[str, Any], candidate_path, collision_choice
+        self, rom_detail: dict[str, Any], candidate_path, collision_choice, landing: str, system: SystemArgument
     ) -> AdoptionIncomplete | None:
-        """Remove the candidate the user chose to download over, and carry its saves.
+        """Remove the candidate the user chose to download over, and carry its saves to where *landing* reads them.
 
         The dialog's second confirmation names this deletion, so it happens: the
         file the user was shown goes, and the server's copy takes its place. One
@@ -481,7 +484,11 @@ class RomAdoptionService:
         rom_id = int(rom_detail.get("id") or 0)
         stopped, carried, backed_up = self._renamer.move_planned(
             self._renamer.discarded_save_pairs(
-                rom_id, target, source_path, may_unpack=DIR in served_shapes(rom_detail)
+                rom_id,
+                source_path,
+                landing=landing,
+                system=system,
+                folder=target.is_multi or DIR in served_shapes(rom_detail),
             ),
             collision_choice,
         )

@@ -38,7 +38,15 @@ from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.system_time import FakeClock
 
 from domain.adoption_rename import RenameCollisions
-from domain.platform_system import NO_SYSTEM, SEVERAL, SWITCHED_OFF, PlatformKeys, SystemPair, system_key
+from domain.platform_system import (
+    NO_SYSTEM,
+    SEVERAL,
+    SWITCHED_OFF,
+    PlatformKeys,
+    SystemArgument,
+    SystemPair,
+    system_key,
+)
 from domain.retrodeck_folders import FolderRefused, no_rom_root
 from domain.rom import Rom
 from domain.rom_adoption import TargetOccupied
@@ -278,6 +286,13 @@ class Harness:
     def stage_detail(self, detail: dict[str, Any]) -> None:
         self.romm_api.roms[_ROM_ID] = detail
 
+    async def check_download_target(
+        self, rom_detail: dict[str, Any], checked_path: str, *, system: SystemArgument | None = None, **answer: Any
+    ) -> AdoptionIncomplete | None:
+        return await self.service.check_download_target(
+            rom_detail, checked_path, system=rom_detail["platform_slug"] if system is None else system, **answer
+        )
+
 
 @pytest.fixture
 async def h():
@@ -290,7 +305,7 @@ async def h():
 class TestCheckDownloadTarget:
     async def test_a_free_path_lets_the_download_proceed(self, h):
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
             )
             is None
@@ -300,7 +315,7 @@ class TestCheckDownloadTarget:
         h.store.files["/roms/snes/Game.sfc"] = b"x" * 25
         h.store.mtimes["/roms/snes/Game.sfc"] = 1_700_000_000.0
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(size=10), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
 
@@ -317,7 +332,7 @@ class TestCheckDownloadTarget:
     async def test_a_copy_in_retrodecks_folder_is_offered_for_a_download_into_the_library(self, h):
         """The search looks where the user keeps games, not where the download lands (#2223 D34)."""
         h.store.files["/roms/snes/Game.sfc"] = b"mine"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(),
             "/home/deck/Tender/roms/snes/Game.sfc",
             bound="/home/deck/Tender/roms/snes",
@@ -333,7 +348,7 @@ class TestCheckDownloadTarget:
         h.store.files["/home/deck/Tender/roms/snes/Game (USA).sfc"] = b"other"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(),
                 "/home/deck/Tender/roms/snes/Game.sfc",
                 bound="/home/deck/Tender/roms/snes",
@@ -344,7 +359,7 @@ class TestCheckDownloadTarget:
 
     async def test_a_refusal_leaves_the_content_untouched(self, h):
         h.store.files["/roms/snes/Game.sfc"] = b"mine"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
 
@@ -355,7 +370,7 @@ class TestCheckDownloadTarget:
 
     async def test_a_directory_in_a_single_file_ROM_s_way_is_reported_as_a_folder(self, h):
         h.store.files["/roms/snes/Game.sfc/inner.bin"] = b"x"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
 
@@ -372,7 +387,7 @@ class TestCheckDownloadTarget:
         h.store.files["/roms/snes/Game.sfc"] = b"ours"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
             )
             is None
@@ -384,9 +399,7 @@ class TestCheckDownloadTarget:
         h.store.files["/roms/psx/Game/Game.cue"] = b"ours"
 
         assert (
-            await h.service.check_download_target(
-                _multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=False
-            )
+            await h.check_download_target(_multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=False)
             is None
         )
 
@@ -396,7 +409,7 @@ class TestCheckDownloadTarget:
         h.seed_rom()
         h.seed_install(rom_id=_ROM_ID + 1, file_path="/roms/snes/Game.sfc")
         h.store.files["/roms/snes/Game.sfc"] = b"someone else's"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
 
@@ -414,9 +427,7 @@ class TestReplace:
         h.store.files["/roms/psx/Game/unrelated.txt"] = b"y"
 
         assert (
-            await h.service.check_download_target(
-                _multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True
-            )
+            await h.check_download_target(_multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True)
             is None
         )
 
@@ -429,7 +440,7 @@ class TestReplace:
         h.store.files["/roms/snes/Game.sfc"] = b"old"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=True
             )
             is None
@@ -441,9 +452,7 @@ class TestReplace:
         h.store.files["/roms/psx/Game"] = b"blocker"
 
         assert (
-            await h.service.check_download_target(
-                _multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True
-            )
+            await h.check_download_target(_multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True)
             is None
         )
 
@@ -451,7 +460,7 @@ class TestReplace:
 
     async def test_replace_refuses_outside_the_folder_the_download_lands_in(self, h):
         h.store.files["/elsewhere/Game.sfc"] = b"precious"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(), "/elsewhere/Game.sfc", bound="/roms/snes", replace=True
         )
 
@@ -467,7 +476,7 @@ class TestReplace:
         h.store.files["/home/deck/Tender/roms/psx/Game/a.bin"] = b"x"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _multi_file_detail(),
                 "/home/deck/Tender/roms/psx/Game",
                 bound="/home/deck/Tender/roms/psx",
@@ -480,9 +489,7 @@ class TestReplace:
 
     async def test_replace_refuses_inside_another_platform_s_folder(self, h):
         h.store.files["/roms/gba/Game/a.bin"] = b"x"
-        checking = h.service.check_download_target(
-            _multi_file_detail(), "/roms/gba/Game", bound="/roms/psx", replace=True
-        )
+        checking = h.check_download_target(_multi_file_detail(), "/roms/gba/Game", bound="/roms/psx", replace=True)
 
         with pytest.raises(Refused) as refused:
             await checking
@@ -494,7 +501,7 @@ class TestReplace:
         # A path must lie strictly inside the bound, so the platform's folder
         # itself is never what a replace removes.
         h.store.files["/roms/psx/Game/a.bin"] = b"x"
-        checking = h.service.check_download_target(_multi_file_detail(), "/roms/psx", bound="/roms/psx", replace=True)
+        checking = h.check_download_target(_multi_file_detail(), "/roms/psx", bound="/roms/psx", replace=True)
 
         with pytest.raises(Refused) as refused:
             await checking
@@ -505,9 +512,7 @@ class TestReplace:
     async def test_a_failed_removal_aborts_the_download(self, h):
         h.store.files["/roms/psx/Game/a.bin"] = b"x"
         h.store.remove_tree_failures.add("/roms/psx/Game")
-        checking = h.service.check_download_target(
-            _multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True
-        )
+        checking = h.check_download_target(_multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True)
 
         with pytest.raises(Refused) as refused:
             await checking
@@ -516,9 +521,7 @@ class TestReplace:
 
     async def test_replace_on_a_free_path_is_a_no_op(self, h):
         assert (
-            await h.service.check_download_target(
-                _multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True
-            )
+            await h.check_download_target(_multi_file_detail(), "/roms/psx/Game", bound="/roms/psx", replace=True)
             is None
         )
 
@@ -1744,7 +1747,7 @@ def _crc32(data: bytes) -> str:
 
 class TestCandidateSearch:
     async def test_an_empty_platform_directory_lets_the_download_proceed(self, h):
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
         assert result is None
@@ -1754,7 +1757,7 @@ class TestCandidateSearch:
         h.store.files["/roms/snes/Other Game (USA).sfc"] = b"z"
         h.store.files["/roms/snes/Third Game (USA).sfc"] = b"m"
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
         assert result is None
@@ -1764,7 +1767,7 @@ class TestCandidateSearch:
         h.store.files["/roms/snes/Game (U).sfc"] = b"x" * 10
         h.store.mtimes["/roms/snes/Game (U).sfc"] = 1_700_000_000.0
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc", size=10),
             "/roms/snes/Game (USA).sfc",
             bound="/roms/snes",
@@ -1792,7 +1795,7 @@ class TestCandidateSearch:
     async def test_the_search_writes_nothing(self, h):
         h.system_extensions = {"snes": frozenset({".sfc"})}
         h.store.files["/roms/snes/Game (U).sfc"] = b"mine"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -1808,7 +1811,7 @@ class TestCandidateSearch:
         h.store.files["/roms/snes/Game (J).sfc"] = b"x" * 10
         h.store.files["/roms/snes/Game (U).sfc"] = b"x" * 7
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(
                 name="Game (USA).sfc",
                 size=10,
@@ -1834,7 +1837,7 @@ class TestCandidateSearch:
         h.seed_install(rom_id=99, file_path="/roms/snes/Game (U).sfc")
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -1849,7 +1852,7 @@ class TestCandidateSearch:
         h.seed_install(rom_id=99, file_path="/roms/psx/Game (U)/disc.bin", rom_dir="/roms/psx/Game (U)")
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _multi_file_detail(dir_name="Game (USA)"), "/roms/psx/Game (USA)", bound="/roms/psx", replace=False
             )
             is None
@@ -1860,7 +1863,7 @@ class TestCandidateSearch:
         h.store.files["/roms/snes/Game (U).txt"] = b"notes"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -1874,7 +1877,7 @@ class TestCandidateSearch:
         h.store.dirs.add("/roms/psx/Game (U)")
         h.store.files["/roms/psx/Game (U)/disc.cue"] = b"x"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _multi_file_detail(dir_name="Game (USA)"), "/roms/psx/Game (USA)", bound="/roms/psx", replace=False
         )
 
@@ -1890,7 +1893,7 @@ class TestCandidateSearch:
         h.store.dirs.add("/roms/snes/Game (U)")
         h.store.files["/roms/snes/Game (U)/notes.txt"] = b"x"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -1905,7 +1908,7 @@ class TestCandidateSearch:
         h.store.files["/roms/snes/Game (U).sfc"] = b"x"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -1923,7 +1926,7 @@ class TestCandidateSearch:
         h.store.dirs.add("/roms/psx/Game (U)")
         h.store.files["/roms/psx/Game (U)/disc.cue"] = b"declined"
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _multi_file_detail(dir_name="Game"), "/roms/psx/Game", bound="/roms/psx", replace=False, resume=True
         )
 
@@ -1934,7 +1937,7 @@ class TestCandidateSearch:
         h.store.dirs.add("/roms/psx/Game (U)")
         h.store.files["/roms/psx/Game (U)/disc.cue"] = b"declined"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _multi_file_detail(dir_name="Game"), "/roms/psx/Game", bound="/roms/psx", replace=False, resume=False
         )
 
@@ -1950,7 +1953,7 @@ class TestCandidateSearch:
         h.store.files["/roms/snes/Game (USA).sfc"] = b"in the way"
         h.store.files["/roms/snes/Game (U).sfc"] = b"x"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -1969,7 +1972,7 @@ class TestTheAdmissionRule:
         h.system_extensions = {"snes": frozenset({".sfc"})}
         h.store.links["/roms/snes/Game (U).sfc"] = "/roms/snes/real.sfc"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc", size=10),
             "/roms/snes/Game (USA).sfc",
             bound="/roms/snes",
@@ -1989,7 +1992,7 @@ class TestTheAdmissionRule:
         h.system_extensions = {"snes": frozenset({".sfc"})}
         h.store.links["/roms/snes/Game (U).sfc"] = "/roms/snes/real.sfc"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -2007,7 +2010,7 @@ class TestTheAdmissionRule:
         h.store.other_kinds.add("/roms/snes/Game (U).sfc")
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2022,7 +2025,7 @@ class TestTheAdmissionRule:
         h.store.links["/roms/snes/Game (J).sfc"] = "/roms/snes/real.sfc"
         h.store.files["/roms/snes/Game (U).sfc"] = b"mine"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -2044,7 +2047,7 @@ class TestTheAdmissionRule:
         h.store.links["/roms/snes/Game (U).sfc"] = "/roms/snes/real.sfc"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2063,7 +2066,7 @@ class TestSymlinkAtTheTargetPath:
         # destroyed the link in silence. It occupies the path; the user is asked.
         h.store.links["/roms/snes/Game.sfc"] = "/roms/snes/real.sfc"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game.sfc"), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
 
@@ -2078,7 +2081,7 @@ class TestSymlinkAtTheTargetPath:
         # reports it — with no kind, because there is no honest word for it.
         h.store.other_kinds.add("/roms/snes/Game.sfc")
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game.sfc"), "/roms/snes/Game.sfc", bound="/roms/snes", replace=False
         )
 
@@ -2095,7 +2098,7 @@ class TestSymlinkAtTheTargetPath:
         # showing that as the content's and comparing it with the server's.
         h.store.links["/roms/snes/Game.sfc"] = "/roms/snes/real.sfc"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game.sfc", size=len("/roms/snes/real.sfc")),
             "/roms/snes/Game.sfc",
             bound="/roms/snes",
@@ -2117,7 +2120,7 @@ class TestSearchableDirectory:
         h.store.files["/roms/snes/Game (U).sfc"] = b"x"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2233,7 +2236,7 @@ class TestVanishedBackstop:
     async def test_it_refuses_rather_than_downloading_silently(self, h):
         h.system_extensions = {"snes": frozenset({".sfc"})}
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc", size=10),
             "/roms/snes/Game (USA).sfc",
             bound="/roms/snes",
@@ -2251,7 +2254,7 @@ class TestVanishedBackstop:
         h.system_extensions = {"snes": frozenset({".sfc"})}
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2264,7 +2267,7 @@ class TestVanishedBackstop:
         h.system_extensions = {"snes": frozenset({".sfc"})}
         h.store.files["/roms/snes/Game (U).sfc"] = b"x"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"),
             "/roms/snes/Game (USA).sfc",
             bound="/roms/snes",
@@ -2281,7 +2284,7 @@ class TestVanishedBackstop:
         h.system_extensions = {"snes": frozenset({".sfc"})}
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2295,7 +2298,7 @@ class TestVanishedBackstop:
         h.system_extensions = {"snes": frozenset({".sfc"})}
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2333,7 +2336,7 @@ class TestSearchUnderBothNames:
         detail = self._nested_single(h)
         h.store.files["/roms/psx/Game (U).cue"] = b"mine"
 
-        checking = h.service.check_download_target(detail, "/roms/psx/Inner Disc.cue", bound="/roms/psx", replace=False)
+        checking = h.check_download_target(detail, "/roms/psx/Inner Disc.cue", bound="/roms/psx", replace=False)
 
         with pytest.raises(UnusableNamesake) as refused:
             await checking
@@ -2346,7 +2349,7 @@ class TestSearchUnderBothNames:
         detail = self._nested_single(h)
         h.store.files["/roms/psx/Inner Disc (U).cue"] = b"mine"
 
-        checking = h.service.check_download_target(detail, "/roms/psx/Inner Disc.cue", bound="/roms/psx", replace=False)
+        checking = h.check_download_target(detail, "/roms/psx/Inner Disc.cue", bound="/roms/psx", replace=False)
 
         with pytest.raises(UnusableNamesake) as refused:
             await checking
@@ -2358,7 +2361,7 @@ class TestSearchUnderBothNames:
         h.store.dirs.add("/roms/psx/Game (U)")
         h.store.files["/roms/psx/Game (U)/Inner Disc.cue"] = b"mine"
 
-        checking = h.service.check_download_target(detail, "/roms/psx/Game (USA)", bound="/roms/psx", replace=False)
+        checking = h.check_download_target(detail, "/roms/psx/Game (USA)", bound="/roms/psx", replace=False)
 
         with pytest.raises(AdoptionCandidates) as refused:
             await checking
@@ -2370,8 +2373,7 @@ class TestSearchUnderBothNames:
         h.store.files["/roms/psx/Other Game (U).cue"] = b"not mine"
 
         assert (
-            await h.service.check_download_target(detail, "/roms/psx/Inner Disc.cue", bound="/roms/psx", replace=False)
-            is None
+            await h.check_download_target(detail, "/roms/psx/Inner Disc.cue", bound="/roms/psx", replace=False) is None
         )
 
 
@@ -2381,7 +2383,7 @@ class TestSearchLogging:
     async def test_the_click_search_records_what_it_looked_for_and_found(self, h):
         h.system_extensions = {"snes": frozenset({".sfc"})}
         h.store.files["/roms/snes/Game (U).sfc"] = b"x"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -2458,7 +2460,7 @@ class TestWrongShapeNamesake:
         h.store.dirs.add("/roms/snes/Game (U)")
         h.store.files["/roms/snes/Game (U)/rom.sfc"] = b"mine"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc", size=10),
             "/roms/snes/Game (USA).sfc",
             bound="/roms/snes",
@@ -2481,7 +2483,7 @@ class TestWrongShapeNamesake:
         h.system_extensions = {"psx": frozenset({".cue"})}
         h.store.files["/roms/psx/Game (U).cue"] = b"mine"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _multi_file_detail(dir_name="Game (USA)"), "/roms/psx/Game (USA)", bound="/roms/psx", replace=False
         )
 
@@ -2501,7 +2503,7 @@ class TestWrongShapeNamesake:
         h.system_extensions = {"snes": frozenset({".sfc"})}
         h.store.dirs.add("/roms/snes/Game (U)")
         h.store.files["/roms/snes/Game (U)/rom.sfc"] = b"mine"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -2517,7 +2519,7 @@ class TestWrongShapeNamesake:
         h.store.files["/roms/snes/Game (U)/rom.sfc"] = b"mine"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2532,7 +2534,7 @@ class TestWrongShapeNamesake:
         h.store.files["/roms/snes/Game (U)/rom.sfc"] = b"mine"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2548,7 +2550,7 @@ class TestWrongShapeNamesake:
         h.store.files["/roms/snes/Other Game (U)/rom.sfc"] = b"z"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2564,7 +2566,7 @@ class TestWrongShapeNamesake:
         h.store.files["/roms/psx/Game (U).txt"] = b"notes"
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _multi_file_detail(dir_name="Game (USA)"), "/roms/psx/Game (USA)", bound="/roms/psx", replace=False
             )
             is None
@@ -2577,7 +2579,7 @@ class TestWrongShapeNamesake:
         h.seed_install(rom_id=99, file_path="/roms/snes/Game (U)/rom.sfc", rom_dir="/roms/snes/Game (U)")
 
         assert (
-            await h.service.check_download_target(
+            await h.check_download_target(
                 _single_file_detail(name="Game (USA).sfc"),
                 "/roms/snes/Game (USA).sfc",
                 bound="/roms/snes",
@@ -2592,7 +2594,7 @@ class TestWrongShapeNamesake:
         h.store.dirs.add("/roms/snes/Game (E)")
         h.store.files["/roms/snes/Game (E)/rom.sfc"] = b"also mine"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -2608,7 +2610,7 @@ class TestWrongShapeNamesake:
             h.store.dirs.add(f"/roms/snes/Game ({index})")
             h.store.files[f"/roms/snes/Game ({index})/rom.sfc"] = b"mine"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(name="Game (USA).sfc"), "/roms/snes/Game (USA).sfc", bound="/roms/snes", replace=False
         )
 
@@ -2721,7 +2723,7 @@ class TestDiscardCandidate:
     async def test_downloading_over_a_candidate_removes_it(self, h):
         self._stage(h)
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2733,7 +2735,7 @@ class TestDiscardCandidate:
         h.store.files["/saves/snes/Game (U).srm"] = b"battery"
         h.store.files["/states/Game (U).state"] = b"snapshot"
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2742,15 +2744,35 @@ class TestDiscardCandidate:
         assert h.store.files["/states/Game.state"] == b"snapshot"
         assert "/saves/snes/Game (U).srm" not in h.store.files
 
+    async def test_its_saves_go_where_the_downloaded_copy_in_the_library_reads_them(self, h):
+        # RomM keeps snes in a folder named sfc, so the library copy's content-sorted saves lie under sfc/.
+        self._stage(h)
+        h.store.files["/saves/snes/Game (U).srm"] = b"battery"
+        landing = "/home/deck/Tender/roms/sfc/Game.sfc"
+        system = SystemPair("esde", "snes")
+
+        result = await h.check_download_target(
+            _single_file_detail(),
+            landing,
+            system=system,
+            bound=os.path.dirname(landing),
+            replace=True,
+            candidate_path=_OLD,
+        )
+
+        assert result is None
+        assert h.store.files["/saves/sfc/Game.srm"] == b"battery"
+        assert "/saves/snes/Game.srm" not in h.store.files
+        assert {asked for asked, _path, _label in h.save_locations.calls} == {system}
+        assert _OLD not in h.store.files
+
     async def test_none_of_these_removes_nothing(self, h):
         # The user declined every candidate rather than choosing one, so no
         # particular file was the subject and none may be deleted for them.
         self._stage(h)
         h.store.files["/saves/snes/Game (U).srm"] = b"battery"
 
-        result = await h.service.check_download_target(
-            _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True
-        )
+        result = await h.check_download_target(_single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True)
 
         assert result is None
         assert h.store.files[_OLD] == b"user's own dump"
@@ -2760,7 +2782,7 @@ class TestDiscardCandidate:
         self._stage(h)
         h.store.remove_failures = {_OLD}
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2778,7 +2800,7 @@ class TestDiscardCandidate:
         h.store.files["/saves/snes/Game (U).srm"] = b"battery"
         h.store.remove_failures = {_OLD}
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2800,7 +2822,7 @@ class TestDiscardCandidate:
         h.store.files["/saves/snes/Game.srm"] = b"the other version's"
         h.store.remove_failures = {_OLD}
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(),
             _NEW,
             bound=os.path.dirname(_NEW),
@@ -2836,7 +2858,7 @@ class TestDiscardCandidate:
 
         h.paths.rom_folders = rom_folders
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2853,7 +2875,7 @@ class TestDiscardCandidate:
         self._stage(h)
         h.store.remove_failures = {_OLD}
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2874,7 +2896,7 @@ class TestDiscardCandidate:
             "error": "could not move Game (U).state",
         }
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2891,7 +2913,7 @@ class TestDiscardCandidate:
         h.store.files["/saves/snes/Game (U).srm"] = b"mine"
         h.store.files["/saves/snes/Game.srm"] = b"the other version's"
 
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2909,7 +2931,7 @@ class TestDiscardCandidate:
         h.store.files["/saves/snes/Game (U).srm"] = b"mine"
         h.store.files["/saves/snes/Game.srm"] = b"the other version's"
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(),
             _NEW,
             bound=os.path.dirname(_NEW),
@@ -2927,7 +2949,7 @@ class TestDiscardCandidate:
         h.store.files["/saves/snes/Game (U).srm"] = b"mine"
         h.store.files["/saves/snes/Game.srm"] = b"the other version's"
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(),
             _NEW,
             bound=os.path.dirname(_NEW),
@@ -2943,7 +2965,7 @@ class TestDiscardCandidate:
 
     async def test_a_candidate_outside_the_platform_folder_is_refused(self, h):
         h.store.files["/roms/gba/Game (U).sfc"] = b"different platform"
-        checking = h.service.check_download_target(
+        checking = h.check_download_target(
             _single_file_detail(),
             _NEW,
             bound=os.path.dirname(_NEW),
@@ -2958,7 +2980,7 @@ class TestDiscardCandidate:
         assert h.store.files["/roms/gba/Game (U).sfc"] == b"different platform"
 
     async def test_a_candidate_that_vanished_lets_the_download_proceed(self, h):
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(), _NEW, bound=os.path.dirname(_NEW), replace=True, candidate_path=_OLD
         )
 
@@ -2972,7 +2994,7 @@ class TestDiscardCandidate:
         h.store.files["/roms/psx/Game (U)/disc.cue"] = b"cue"
         h.store.files["/saves/Game (U)/disc.srm"] = b"battery"
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _multi_file_detail(dir_name="Game"),
             "/roms/psx/Game",
             bound="/roms/psx",
@@ -3597,7 +3619,7 @@ class TestASingleZipsUnpackedFolder:
         detail = _single_file_detail(name="Game.zip")
 
         with pytest.raises(TargetOccupied) as refused:
-            await h.service.check_download_target(
+            await h.check_download_target(
                 detail, self._ZIP, bound=os.path.dirname(self._ZIP), replace=False, folder_path=self._FOLDER
             )
 
@@ -3609,7 +3631,7 @@ class TestASingleZipsUnpackedFolder:
         detail = _single_file_detail(name="Game.zip")
 
         with pytest.raises(TargetOccupied) as refused:
-            await h.service.check_download_target(
+            await h.check_download_target(
                 detail,
                 self._ZIP,
                 bound=os.path.dirname(self._ZIP),
@@ -3647,7 +3669,7 @@ class TestASingleZipsUnpackedFolder:
         assert result["rom_dir"] == self._FOLDER
 
     async def _gate(self, h, *, replace, confirmed_paths=None):
-        return await h.service.check_download_target(
+        return await h.check_download_target(
             _single_file_detail(name="Game.zip"),
             self._ZIP,
             bound=os.path.dirname(self._ZIP),
@@ -3719,7 +3741,7 @@ class TestASingleZipsUnpackedFolder:
         h.store.files[candidate] = b"the user's zip"
         h.store.files["/saves/snes/Game (U).srm"] = b"battery"
 
-        result = await h.service.check_download_target(
+        result = await h.check_download_target(
             _single_file_detail(name="Game.zip"),
             self._ZIP,
             bound=os.path.dirname(self._ZIP),
@@ -3831,9 +3853,7 @@ class TestTheDownloadSizeTheDialogShows:
 
     async def test_an_occupied_path_names_the_size_of_the_files_fetched(self, h):
         h.store.files["/roms/psx/Game/a.bin"] = b"x"
-        checking = h.service.check_download_target(
-            self._with_soundtrack(), "/roms/psx/Game", bound="/roms/psx", replace=False
-        )
+        checking = h.check_download_target(self._with_soundtrack(), "/roms/psx/Game", bound="/roms/psx", replace=False)
 
         with pytest.raises(TargetOccupied) as refused:
             await checking
@@ -3843,9 +3863,7 @@ class TestTheDownloadSizeTheDialogShows:
     async def test_a_found_copy_is_offered_beside_the_size_of_the_files_fetched(self, h):
         h.store.dirs.add("/roms/psx/Game (U)")
         h.store.files["/roms/psx/Game (U)/Game.cue"] = b"x"
-        checking = h.service.check_download_target(
-            self._with_soundtrack(), "/roms/psx/Game", bound="/roms/psx", replace=False
-        )
+        checking = h.check_download_target(self._with_soundtrack(), "/roms/psx/Game", bound="/roms/psx", replace=False)
 
         with pytest.raises(AdoptionCandidates) as refused:
             await checking
