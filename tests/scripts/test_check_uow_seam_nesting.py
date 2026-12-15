@@ -116,6 +116,30 @@ class TestScanSourceViolations:
         assert len(findings) == 1
         assert "rom_system" in findings[0]
 
+    @pytest.mark.parametrize(
+        ("holder", "seam"),
+        [
+            ("self._platform_systems", "installed_system"),
+            ("self", "_installed_system"),
+            ("self._disc_resolver", "enumerate_discs"),
+            ("self._disc_resolver", "resolve_for_install"),
+        ],
+    )
+    def test_an_installed_games_system_asked_inside_uow_is_flagged(self, holder: str, seam: str):
+        # The system of a game in the library is its platform's now, which PlatformSystems reads in a UoW of its own.
+        findings = check.scan_source(
+            "class S:\n"
+            "    def go(self, rom_id):\n"
+            "        with self._uow_factory() as uow:\n"
+            "            install = uow.rom_installs.get(rom_id)\n"
+            f"            answer = {holder}.{seam}(install)\n"
+            "        return answer\n",
+            "svc.py",
+        )
+        assert len(findings) == 1
+        assert seam in findings[0]
+        assert "UoW-opening seam" in findings[0]
+
     def test_nested_bare_factory_open_is_flagged(self):
         # The #1155 migration shape: a second ``with self._uow_factory()`` nested
         # inside the first — the inner open deadlocks on the outer's write lock.
@@ -267,36 +291,6 @@ class TestScanSourceClean:
 class TestIoSeamsViolations:
     """The file-I/O family: every shape the matcher must flag (#1779)."""
 
-    def test_resolve_for_install_inside_uow_is_flagged(self):
-        # The pre-#1779 shortcut_launch_resolver shape: resolve each install's
-        # disc path (a directory walk) inside the open read UoW.
-        findings = check.scan_source(
-            "class S:\n"
-            "    def scan(self):\n"
-            "        paths = {}\n"
-            "        with self._uow_factory() as uow:\n"
-            "            for install in uow.rom_installs.iter_all():\n"
-            "                paths[install.rom_id] = self._disc_resolver.resolve_for_install(install, None)\n"
-            "        return paths\n",
-            "svc.py",
-        )
-        assert len(findings) == 1
-        assert "svc.py:6" in findings[0]
-        assert "resolve_for_install" in findings[0]
-
-    def test_enumerate_discs_inside_uow_is_flagged(self):
-        findings = check.scan_source(
-            "class S:\n"
-            "    def go(self, rom_id):\n"
-            "        with self._uow_factory() as uow:\n"
-            "            install = uow.rom_installs.get(rom_id)\n"
-            "            discs = self._disc_resolver.enumerate_discs(install)\n"
-            "        return discs\n",
-            "svc.py",
-        )
-        assert len(findings) == 1
-        assert "enumerate_discs" in findings[0]
-
     @pytest.mark.parametrize(
         "getter",
         [
@@ -345,6 +339,24 @@ class TestIoSeamsViolations:
         )
         assert len(findings) == 1
         assert wrapper in findings[0]
+        assert "file-I/O seam" in findings[0]
+
+    @pytest.mark.parametrize(
+        ("holder", "seam"), [("self._tender_folder", "reach_refusal"), ("self", "_folder_reach_refusal")]
+    )
+    def test_whether_a_tender_folder_can_be_reached_asked_inside_uow_is_flagged(self, holder: str, seam: str):
+        # The folder's drive and condition are read off the disk.
+        findings = check.scan_source(
+            "class S:\n"
+            "    def go(self, rom_id):\n"
+            "        with self._uow_factory() as uow:\n"
+            "            install = uow.rom_installs.get(rom_id)\n"
+            f"            refusal = {holder}.{seam}(install.folder)\n"
+            "        return refusal\n",
+            "svc.py",
+        )
+        assert len(findings) == 1
+        assert seam in findings[0]
         assert "file-I/O seam" in findings[0]
 
     def test_whether_an_install_waits_asked_inside_uow_is_flagged(self):
@@ -664,7 +676,7 @@ class TestFamiliesAreDistinguishable:
             "class S:\n"
             "    def go(self, install):\n"
             "        with self._uow_factory() as uow:\n"
-            "            return self._disc_resolver.enumerate_discs(install)\n"
+            "            return self._start_commands.start_command(install)\n"
         )
         assert "file-I/O seam" in finding
         assert "write lock" in finding
@@ -689,8 +701,8 @@ class TestFamiliesAreDistinguishable:
             "    def go(self, rom_id, install):\n"
             "        with self._uow_factory() as uow:\n"
             "            core = self._active_core.active_core_for_rom(rom_id)\n"
-            "            discs = self._disc_resolver.enumerate_discs(install)\n"
-            "        return core, discs\n",
+            "            command = self._start_commands.start_command(install)\n"
+            "        return core, command\n",
             "svc.py",
         )
         assert len(findings) == 2
@@ -779,7 +791,7 @@ class TestMainEntryPoint:
             "class S:\n"
             "    def go(self, install):\n"
             "        with self._uow_factory() as uow:\n"
-            "            return self._disc_resolver.resolve_for_install(install, None)\n",
+            "            return self._start_commands.start_command(install)\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(check, "REPO_ROOT", tmp_path)
@@ -788,7 +800,7 @@ class TestMainEntryPoint:
         rc = check.main([])
         assert rc == 1
         out = capsys.readouterr().out
-        assert "resolve_for_install" in out
+        assert "start_command" in out
         assert "never file or server I/O" in out
         assert "UoW-opening seam" not in out
 
@@ -800,7 +812,7 @@ class TestMainEntryPoint:
             "    def go(self, rom_id, install):\n"
             "        with self._uow_factory() as uow:\n"
             "            core = self._active_core.active_core_for_rom(rom_id)\n"
-            "            return core, self._disc_resolver.enumerate_discs(install)\n",
+            "            return core, self._start_commands.start_command(install)\n",
             encoding="utf-8",
         )
         monkeypatch.setattr(check, "REPO_ROOT", tmp_path)

@@ -168,6 +168,16 @@ SEAM_METHODS: frozenset[str] = frozenset(
         "_bound",
         "_bounds",
         "rom_system",  # PlatformSystems (services/platform_systems.py), as platform_system
+        # PlatformSystems.installed_system, as platform_system for a game in the
+        # library; the services that ask it bind it, or wrap it, as
+        # ``_installed_system``.
+        "installed_system",
+        "_installed_system",
+        # DiscResolver (services/protocols/cross_service.py), which asks the
+        # game's system through installed_system, then walks the ROM's install
+        # directory and reads ES-DE's accept-list for that system.
+        "enumerate_discs",
+        "resolve_for_install",
     }
 )
 
@@ -179,13 +189,11 @@ SEAM_METHODS: frozenset[str] = frozenset(
 # performs. What is deliberately NOT here, and why, is in the module docstring.
 IO_SEAM_METHODS: frozenset[str] = frozenset(
     {
-        # DiscResolver (services/protocols/cross_service.py) — recursive walk of
-        # the ROM's install directory, plus an ES-DE config read for the system's
-        # supported extensions.
-        "enumerate_discs",
-        # DiscResolver — the same recursive walk, resolving the persisted disc
-        # pin over it.
-        "resolve_for_install",
+        # TenderFolderService.reach_refusal (services/tender_folder.py) — resolves
+        # the folder and reads its drive and condition off the disk; GameStart
+        # binds it as ``_folder_reach_refusal``.
+        "reach_refusal",
+        "_folder_reach_refusal",
         # CoreInfoProvider (services/protocols/paths.py) — the two catalogue
         # reads. Each is answered by the vendored emu-atlas resolver, which reads
         # ES-DE's own catalogue off the flatpak install: every call from the

@@ -57,8 +57,10 @@ reads and binds, and the other areas: [the register's index](index.md).
   entry names as having no verb change the stored aggregate without its invariants being asked at all, which is why each
   is named, with what sanctions it where something does. Detail: [Database Design](../database-design.md) → AST
   field-assignment check
-- **No UoW-opening seam (ActiveCoreResolver, PlatformSystems, InstallBoundReader.bounds with RomRemovalService's
-  wrappers `_bound` and `_bounds`, uow_factory) is called while a UoW is open on the same path** — check —
+- **No UoW-opening seam (ActiveCoreResolver, PlatformSystems — `installed_system` included, with the services'
+  `_installed_system` —, DiscResolver.enumerate_discs / .resolve_for_install, which ask the game's system through it
+  before they walk the install directory, InstallBoundReader.bounds with RomRemovalService's wrappers `_bound` and
+  `_bounds`, uow_factory) is called while a UoW is open on the same path** — check —
   `scripts/check_uow_seam_nesting.py`, first seam family (the first of the **two** rules that script carries, over one
   shared matcher; the file-I/O rule below is a different hazard with its own seam list and its own failure message, and
   neither entry is evidence about the other). A seam reached as a bound method, through a helper, a local alias or a
@@ -67,11 +69,10 @@ reads and binds, and the other areas: [the register's index](index.md).
 - **No file-I/O seam is called while a UoW is open — a Unit of Work wraps database reads and writes, never file or
   server I/O** — check — (GLOSSARY.md → Unit of Work, ADR-0006). `scripts/check_uow_seam_nesting.py`, second seam family
   (`IO_SEAM_METHODS`). The list is **the seams this checker can see and has been told about, never an inventory of the
-  I/O seams that exist**: `DiscResolver.enumerate_discs` / `.resolve_for_install` (a recursive walk of the ROM's install
-  directory), the two `CoreInfoProvider` reads — `get_active_core` and `get_emulator_options` — which are answered by
-  the vendored resolver's live read of ES-DE's catalogue (every call from the panel opens it again; only a run's one
-  reading of the sources keeps a system's answer for the run, and the answer carries the resolver's lookup of each
-  entry's emulator on the machine), `StartCommandReader.start_command` (the same catalogue read, plus the files the
+  I/O seams that exist**: the two `CoreInfoProvider` reads — `get_active_core` and `get_emulator_options` — which are
+  answered by the vendored resolver's live read of ES-DE's catalogue (every call from the panel opens it again; only a
+  run's one reading of the sources keeps a system's answer for the run, and the answer carries the resolver's lookup of
+  each entry's emulator on the machine), `StartCommandReader.start_command` (the same catalogue read, plus the files the
   command reads in and the distribution's own start; `StartHandover.hand_over`, which writes the start's file, is
   unlisted, because its name is also `ArtworkSlotHandover.hand_over`, a domain verb called inside a UoW),
   `SystemSupportedExtensionsFn` / `SystemKnownFn` (two more questions to the same catalogue, asked afresh from the panel
@@ -105,27 +106,29 @@ reads and binds, and the other areas: [the register's index](index.md).
   question to the resolver, which reads RetroDECK's settings file and ES-DE's, and a `realpath` of the answer — together
   with the services' own wrappers around them (`_rom_folder`, `_resolve_target`, `_platform_dir`, `_saves_root`), which
   are what the services call; `InstallBoundReader.refusal` (whether the Tender folder an install lies under can be
-  reached: a `realpath`, a mount check and the folder's existence and write access); the save backup's two moves,
-  `SaveBackup.back_up_save_file` (a creation and a listing of `.romm-backup`, a rename, and the removal of copies past
-  its retention) and `.back_up_claimed_save_file` (a creation and a listing of that folder, and a rename), with
-  `_back_up_save`, the adoption renamer's binding of the first; the save backup's check of that folder before a first
-  move, `SaveBackup.prepare_save_backup_folder` (a creation and a listing of that folder); and every save-transfer step
-  (`fetch_server_copy`, `hash_server_copy`, `download_save_file`, `upload_save_file`, `acknowledge_server_head`,
-  `adopt_server_head`, `record_server_head`: a RomM request, a temporary file, or a measure of the local file). The
-  firmware timing is the only entry a cost was measured for; every other one is listed from reading its implementation.
-  One other real I/O seam was weighed and kept out — the reason is in the script's docstring, and it is not an
-  exemption; nor is it an inventory of what else touches the disk. **"It's only a read" is the reasoning this rule
-  exists to refuse**: `SqliteUnitOfWork.__enter__` issues `BEGIN IMMEDIATE`, so even a read-only UoW takes the write
-  lock. The database is in WAL, so readers are unaffected — but every other **writer** waits on the lock for up to
-  `busy_timeout=5000` and fails with `SQLITE_BUSY` if it is still held then, and `FakeUnitOfWork` shares no connection,
-  so no unit test notices. Six call sites had drifted across the rule before anything looked (#1779), for the reason the
-  check exists: nothing at a call site reveals that an injected seam touches the disk. **The rule and the gate come from
-  reading code — no measurement of how long any of those transactions actually held the lock exists, and nothing here
-  should be read as one.** What the check sees is the deadlock rule's matcher unchanged — an **attribute** call naming a
-  listed seam, lexically inside a `with <...>uow_factory()` block in the same function scope — so it inherits every
-  blind spot of that half: a seam behind a helper one level down, an alias to a local, a factory attribute whose name
-  does not end in `uow_factory`, a nested `def`/`lambda` (which resets the scope by design), a seam **passed as a bound
-  method** (`run_in_executor(None, self._disc_resolver.enumerate_discs, install)` — an attribute, not a call, and
+  reached: a `realpath`, a mount check and the folder's existence and write access) and
+  `TenderFolderService.reach_refusal` (the same reading for one Tender folder, bound by the game start as
+  `_folder_reach_refusal`); the save backup's two moves, `SaveBackup.back_up_save_file` (a creation and a listing of
+  `.romm-backup`, a rename, and the removal of copies past its retention) and `.back_up_claimed_save_file` (a creation
+  and a listing of that folder, and a rename), with `_back_up_save`, the adoption renamer's binding of the first; the
+  save backup's check of that folder before a first move, `SaveBackup.prepare_save_backup_folder` (a creation and a
+  listing of that folder); and every save-transfer step (`fetch_server_copy`, `hash_server_copy`, `download_save_file`,
+  `upload_save_file`, `acknowledge_server_head`, `adopt_server_head`, `record_server_head`: a RomM request, a temporary
+  file, or a measure of the local file). The firmware timing is the only entry a cost was measured for; every other one
+  is listed from reading its implementation. One other real I/O seam was weighed and kept out — the reason is in the
+  script's docstring, and it is not an exemption; nor is it an inventory of what else touches the disk. **"It's only a
+  read" is the reasoning this rule exists to refuse**: `SqliteUnitOfWork.__enter__` issues `BEGIN IMMEDIATE`, so even a
+  read-only UoW takes the write lock. The database is in WAL, so readers are unaffected — but every other **writer**
+  waits on the lock for up to `busy_timeout=5000` and fails with `SQLITE_BUSY` if it is still held then, and
+  `FakeUnitOfWork` shares no connection, so no unit test notices. Six call sites had drifted across the rule before
+  anything looked (#1779), for the reason the check exists: nothing at a call site reveals that an injected seam touches
+  the disk. **The rule and the gate come from reading code — no measurement of how long any of those transactions
+  actually held the lock exists, and nothing here should be read as one.** What the check sees is the deadlock rule's
+  matcher unchanged — an **attribute** call naming a listed seam, lexically inside a `with <...>uow_factory()` block in
+  the same function scope — so it inherits every blind spot of that half: a seam behind a helper one level down, an
+  alias to a local, a factory attribute whose name does not end in `uow_factory`, a nested `def`/`lambda` (which resets
+  the scope by design), a seam **passed as a bound method**
+  (`run_in_executor(None, self._disc_resolver.enumerate_discs, install)` — an attribute, not a call, and
   `run_in_executor` is exactly how `disc.py` and `cores.py` reach their `_io` bodies; the same shape
   `check_read_only_module.py` records for its own gate), and the hand-maintained list itself, which cannot notice a seam
   whose implementation _grows_ a file read later. Matching only attribute calls is deliberate: the pure
