@@ -429,7 +429,7 @@ class PlatformSystem:
         """The keys the sentences name the platform's systems by."""
         return tuple(system.key if isinstance(system, SystemPair) else system for system in self.wanting_systems())
 
-    def refusal(self) -> DomainRefused:
+    def download_refusal(self) -> DomainRefused:
         """Why a download of this platform's games into the library may not go ahead: it has no system to use."""
         return self._refusal(copy=False)
 

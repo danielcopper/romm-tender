@@ -387,7 +387,7 @@ class TestPlatformSystem:
     )
     def test_with_no_source_asked_a_download_is_refused_without_a_folders_refusal(self, unasked, reason):
         """A download lands in the library, so no source's folder is what is missing."""
-        refusal = _platform(UNASKED, unasked=unasked, source=None).refusal()
+        refusal = _platform(UNASKED, unasked=unasked, source=None).download_refusal()
 
         assert not isinstance(refusal, FolderRefused)
         assert refusal.reason == reason
@@ -411,7 +411,7 @@ class TestPlatformSystem:
         ],
     )
     def test_where_a_source_answered_a_download_is_refused_with_the_platforms_refusal(self, platform):
-        refusal = platform.refusal()
+        refusal = platform.download_refusal()
 
         assert (refusal.reason, refusal.details) == (
             platform.copy_refusal().reason,

@@ -260,7 +260,7 @@ class DownloadService:
 
         Blocking: it may read RomM's listing, and makes Tender's folder ready.
         Refuses the platform's own refusal where no source in effect names a
-        system for it (:meth:`PlatformSystem.refusal`),
+        system for it (:meth:`PlatformSystem.download_refusal`),
         ``platform_folder_unknown`` where RomM names no folder for the platform,
         ``folder_unreachable`` while Tender's folder cannot be reached, and
         ``path_traversal`` for a platform folder that would leave the library.
@@ -268,7 +268,7 @@ class DownloadService:
         platform = self._platform_systems.platform_system(PlatformKeys.of_detail(rom_detail))
         system = platform.taken
         if system is None:
-            raise platform.refusal()
+            raise platform.download_refusal()
         platform_folder = rom_detail.get("platform_fs_slug")
         if not platform_folder:
             raise PlatformFolderUnknown(_NO_PLATFORM_FOLDER_MESSAGE)

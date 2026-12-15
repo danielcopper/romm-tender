@@ -2068,7 +2068,7 @@ system is asked of the sources in effect, only for the questions the download pu
 the launch file); what its install records is [Database Design](database-design.md)'s. RetroDECK's folders are asked
 only by the search for a copy already on the device, which finds none where they are refused, and by the removal of a
 copy the user chose to download over, which RetroDECK's refusal stops. A platform no source in effect names a system for
-is refused with the platform's own refusal (`PlatformSystem.refusal`), which names no RetroDECK folder where no source
+is refused with the platform's own refusal (`PlatformSystem.download_refusal`), which names no RetroDECK folder where no source
 was asked.
 
 **A game keeps the shape RomM gives it** (#2223 D31; `lands_as_folder`, `domain/rom_files.py`). RomM exposes three
