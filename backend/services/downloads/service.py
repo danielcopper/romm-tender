@@ -245,6 +245,7 @@ class DownloadService:
         disk that cannot be read or prepared) is refused here with ``download_start_failed``; a RomM error and a
         refusal pass on unchanged (which: ``docs/architecture/backend-architecture.md``), and anything else is a bug.
         """
+        # No await since the hold asked the folder rule, as a change of place has none: each sees the other.
         self._state.claim(rom_id)
         try:
             return await self._start_claimed_download(
