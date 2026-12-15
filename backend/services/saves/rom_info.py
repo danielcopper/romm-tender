@@ -108,9 +108,7 @@ class RomInfoService:
         live reading of the machine behind it. Callers that need only to know
         whether the ROM is installed ask here, so that costs one row read.
         """
-        with self._uow_factory() as uow:
-            installed = uow.rom_installs.get(int(rom_id))
-        return installed is not None and bool(installed.file_path)
+        return self._install(rom_id) is not None
 
     def installation_detected(self) -> bool:
         """Whether an emulator installation was found for the save answers to come from."""
