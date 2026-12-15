@@ -402,7 +402,7 @@ class RomAdoptionService:
         self._remove_inside(checked_path, bound, is_dir=is_dir)
 
     def _rom_folder(self, system: str) -> str:
-        """*system*'s own ROM folder, which bounds a replace as it bounds an uninstall.
+        """*system*'s own ROM folder, which bounds the removal of a copy there as it bounds an uninstall.
 
         Raises the uninstall's own refusal where there is none to name
         (``RetroDeckFolders.rom_folders``), so nothing is removed under a
@@ -536,10 +536,9 @@ class RomAdoptionService:
         """Record the copy the search offered at *candidate_path* as this ROM's install.
 
         Refuses ``invalid_candidate`` where no copy is named. The copy is
-        **renamed into place**, saves and savestates with it, so an adopted
-        install is named as a downloaded one would be (ADR-0028).
-        *collision_choice* answers the second dialog, and is empty until that
-        dialog has been shown.
+        **renamed into place** under the server's name, saves and savestates
+        with it (ADR-0028). *collision_choice* answers the second dialog, and
+        is empty until that dialog has been shown.
 
         Nothing is downloaded or generated. Every path is re-validated
         immediately before it is used, so content that vanished between the
@@ -969,10 +968,8 @@ class RomAdoptionService:
     def _resolve_target(self, rom_detail: dict[str, Any], candidate_path: str) -> _Target | DomainRefused:
         """Resolve the path this ROM's copy in RetroDECK's ROM folder takes, or why RetroDECK names no folder for it.
 
-        The server-supplied name is coerced to a single safe component, and a
-        ROM served as a folder is named by its ROM identity rather than by
-        ``files[0]``. A folder's path is its directory; a file's is the file
-        itself.
+        The server-supplied name is coerced to a single safe component. A
+        folder's path is its directory; a file's is the file itself.
 
         A single zip that may be unpacked is served as both (``served_shapes``),
         and the kind of what lies at *candidate_path* decides which one this is;

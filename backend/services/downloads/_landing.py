@@ -11,12 +11,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class DownloadLanding:
-    """The Tender folder a download's install records, the platform's folder in it, and the system it asks about.
-
-    ``platform_folder`` bounds every folder the download creates. ``system`` is
-    what the download's questions about its system name it by
-    (``PlatformSystem.taken``).
-    """
+    """``platform_folder`` bounds every folder the download creates."""
 
     tender_folder: str
     platform_folder: str

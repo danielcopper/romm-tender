@@ -243,7 +243,7 @@ def game_folder_name(rom_detail: dict[str, Any]) -> str:
 
 
 def resolve_extract_dir_name(rom_detail: dict[str, Any]) -> str:
-    """The name of the folder an archive Tender unpacks lies in, and of a folder game's where RomM gives no ``fs_name``.
+    """The folder name an unpacked archive, a folder game without ``fs_name`` and an adopted folder copy take.
 
     Never ``files[0]``: for a ``has_nested_single_file`` game RomM serves as a
     ZIP that is an arbitrary inner asset.

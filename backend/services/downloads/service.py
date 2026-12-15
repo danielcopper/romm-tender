@@ -64,18 +64,6 @@ _PLATFORM_FOLDER_ESCAPES_MESSAGE = "Server sent an unsafe platform folder — do
 
 @dataclass(frozen=True)
 class DownloadServiceConfig:
-    """Frozen wiring bundle handed to ``DownloadService.__init__``.
-
-    ``state``, ``queue``, ``transfer`` and ``unpacker`` are the package's
-    parts, built by the composition root: an admitted download's task is
-    ``transfer.run``, and the unpacker answers whether a
-    whole download already sits on disk and removes a paused one's partial.
-    ``target_gate`` is the pre-flight that refuses to write over content Tender
-    did not put there (ADR-0028). ``prepare_folder`` makes Tender's folder
-    ready for the download, which lands in the library inside it. ``conflict_rules`` are what a start or resume
-    checks at its entry, and what a download's task is held through.
-    """
-
     state: DownloadsStateBox
     queue: DownloadQueue
     transfer: DownloadTransfer

@@ -174,8 +174,6 @@ class RomInfoService:
         with self._uow_factory() as uow:
             rom = uow.roms.get(int(rom_id))
         if rom is None or not rom.fs_name or not rom.platform_slug or not rom.platform_fs_slug:
-            # No name, so no extension, so no question — not a statement about
-            # any emulator.
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
         system = self._platform_systems.platform_system(PlatformKeys.of(rom.platform_slug, rom.platform_fs_slug)).taken
         if system is None:

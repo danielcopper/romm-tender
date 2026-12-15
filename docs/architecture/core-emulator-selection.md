@@ -263,7 +263,9 @@ with `platform_system_unasked` and that reason — a broken systems file, a Retr
 the panel says that catalogue's reason with the download's ending — **"_Source_ has not been set up yet, so Tender
 cannot download its games."**, **"_Source_: ES-DE's systems file is broken, so Tender cannot download its games."**,
 **"_Source_'s emulator list cannot be read yet, so Tender cannot download its games."**; any other refusal, and a
-question that raised, leaves RetroDECK's folders not established.
+question that raised, refuses a download with `unavailable` (**"Tender could not ask the emulator sources which system
+_platform_ is, so it cannot download its games yet."**), and leaves RetroDECK's folders not established for a copy in
+them.
 
 **Which answer is taken.** One switched-on system is **found**, and every later question about the platform's games
 names it by the pair the answer named it with — the emulator list, the launch, the BIOS answer and a save's place.

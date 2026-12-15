@@ -49,23 +49,7 @@ ACHIEVEMENT_TTL_SEC = 3600  # 1 hour
 
 @dataclass(frozen=True)
 class GameDetailServiceConfig:
-    """Frozen wiring bundle handed to ``GameDetailService.__init__``.
-
-    Holds the live settings dict, the loop the page's read is offloaded to,
-    runtime infrastructure, the clock seam, the SQLite Unit-of-Work factory (the
-    read seam over the ``roms`` / ``rom_installs`` / ``rom_save_sync_states`` /
-    ``rom_metadata`` / ``kv_config`` aggregates), and the Protocol-typed reader
-    adapters. ``AchievementsReader`` feeds the game-detail payload;
-    ``BiosChecker`` and ``ActiveCoreReader`` answer the page's separate BIOS
-    question, the latter naming the emulator this ROM launches with so the BIOS
-    filter keys off the per-game pin, not a platform default. ``path_exists`` /
-    ``tender_folder`` are the single ``stat`` the page runs on an uninstalled
-    ROM's target path in the library; ``candidate_probe`` is the one ``readdir`` beside it, answering whether a
-    copy of the game lies in its platform's folder in RetroDECK. For an installed ROM
-    ``path_exists`` instead answers whether the recorded file or folder is still
-    there. All are bounded and network-free, which is the whole constraint on
-    this page.
-    """
+    """Every seam here is bounded and network-free, which is the whole constraint on this page."""
 
     settings: dict[str, Any]
     loop: asyncio.AbstractEventLoop

@@ -66,9 +66,8 @@ class DownloadTransfer:
     ):
         """Sync helper for :meth:`run` multi-file — the extraction, in the executor.
 
-        *extract_dir_name* is the ROM-identity-derived, sanitized base name for
-        the extract directory (``_names.safe_extract_dir_name``) — never a
-        name derived from ``files[0]``. Returns ``(launch_file, error)`` as
+        *extract_dir_name* is the sanitized base name for the extract directory
+        (``_names.safe_extract_dir_name``). Returns ``(launch_file, error)`` as
         ``DownloadUnpacker.unpack_and_record`` does.
         """
         return self._unpacker.finish_multi(
@@ -179,8 +178,6 @@ class DownloadTransfer:
         rom_name = rom_detail.get("name", file_name)
         fetch = plan_fetch(rom_detail, file_name, self._romm_api)
         has_multiple = fetch.zipped
-        # Name the extract dir from the ROM's identity, not files[0] (which may be
-        # an arbitrary inner asset for a nested-single folder game).
         extract_dir_name = extract_dir_name_for(rom_detail, target_path, self._logger)
         progress_callback = self._queue.make_progress_callback(rom_id, rom_name, platform_name, file_name, control)
         on_meta = self._queue.make_on_meta(rom_id, rom_name, platform_name, file_name)

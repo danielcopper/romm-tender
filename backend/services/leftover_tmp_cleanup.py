@@ -45,7 +45,7 @@ class LeftoverTmpCleanupServiceConfig:
 
 
 class LeftoverTmpCleanupService:
-    """Removes the partial transfer files a stopped backend left under the ROM folders and the firmware store."""
+    """Removes partial files a stopped backend left in RetroDECK's ROM folder, the library and the firmware store."""
 
     def __init__(self, *, config: LeftoverTmpCleanupServiceConfig) -> None:
         self._logger = config.logger
@@ -87,7 +87,7 @@ class LeftoverTmpCleanupService:
         return library + self._clean_tmp_files(os.path.join(place.folder, STORE_FOLDER), (TMP_EXT,))
 
     def cleanup_leftover_tmp_files(self):
-        """Remove leftover .tmp and .zip.tmp files from the ROM folders and the firmware store on startup.
+        """Remove leftover .tmp and .zip.tmp files under RetroDECK's ROM folder, the library and the firmware store.
 
         This also deletes the ``.tmp`` of a download paused before the backend
         stopped, and the zip a download kept after too little space to unpack

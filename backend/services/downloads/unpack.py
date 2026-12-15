@@ -41,8 +41,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class DownloadUnpackerConfig:
-    """Frozen wiring bundle handed to ``DownloadUnpacker.__init__``."""
-
     download_file_store: DownloadFileStore
     install_recorder: RomInstallRecorder
     m3u_support: SystemM3uSupportFn

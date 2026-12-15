@@ -178,9 +178,7 @@ export function announceOwnBiosChange(ctx: PanelEventContext, slug: string, fold
   }
 }
 
-/** Read the panel's BIOS answer again and fold it in — after a `bios` event, and
- *  after a press on the panel's own BIOS tab, which awaits it before the press
- *  ends. */
+/** A press on the panel's own BIOS tab awaits it before the press ends. */
 export async function rereadBiosAnswer(ctx: PanelEventContext): Promise<void> {
   const romId = ctx.romIdRef.current;
   if (!romId) return;
