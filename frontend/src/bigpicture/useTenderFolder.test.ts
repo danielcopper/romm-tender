@@ -144,6 +144,24 @@ describe("useTenderFolder", () => {
     expect(seen).toEqual([{ type: "tender_folder" }, { type: "tender_folder" }]);
   });
 
+  it("a choice of the folder it read on mount tells the open game pages nothing", async () => {
+    vi.mocked(backend.chooseTenderPlace).mockResolvedValue(TENDER_FOLDER_AT_HOME);
+    const seen: unknown[] = [];
+    const listener = ((e: Event) => seen.push((e as CustomEvent).detail)) as EventListener;
+    globalThis.addEventListener("romm_data_changed", listener);
+    try {
+      const hook = await mounted();
+
+      act(() => hook.result.current.chooseDefault());
+      await waitFor(() => expect(backend.chooseTenderPlace).toHaveBeenCalledWith(null));
+      await waitFor(() => expect(hook.result.current.busy).toBe(false));
+    } finally {
+      globalThis.removeEventListener("romm_data_changed", listener);
+    }
+
+    expect(seen).toEqual([]);
+  });
+
   it("forgets only after the confirmation", async () => {
     vi.mocked(backend.forgetTenderFolderRecords).mockResolvedValue(TENDER_FOLDER_AT_HOME);
     vi.mocked(showForgetRecordedModal).mockResolvedValue(false);
