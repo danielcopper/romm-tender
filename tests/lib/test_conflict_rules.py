@@ -93,7 +93,7 @@ class _Rules:
         self.rules = ConflictRuleSet(
             prune_conflicts=self.conflicts,
             update_in_progress=self.update,
-            folder_unreachable=self.folder,
+            folder_rule_refusal=self.folder,
             migration_pending=self.migration,
             sync_in_flight=self.sync,
         )
@@ -487,7 +487,7 @@ async def test_the_rules_are_asked_while_the_reservation_is_held():
     rules.rules = ConflictRuleSet(
         prune_conflicts=rules.conflicts,
         update_in_progress=rules.update,
-        folder_unreachable=rules.folder,
+        folder_rule_refusal=rules.folder,
         migration_pending=rules.migration,
         sync_in_flight=sync_in_flight,
     )
@@ -568,7 +568,7 @@ async def test_a_rule_that_raises_gives_the_reservation_back():
     rules.rules = ConflictRuleSet(
         prune_conflicts=rules.conflicts,
         update_in_progress=rules.update,
-        folder_unreachable=rules.folder,
+        folder_rule_refusal=rules.folder,
         migration_pending=migration_pending,
         sync_in_flight=rules.sync,
     )

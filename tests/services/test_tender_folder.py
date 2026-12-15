@@ -50,7 +50,7 @@ class _Rig:
         *records: _Records,
         sources: tuple[SourceRomFolders, ...] | None = (),
         cleanup: bool = False,
-        folder_unreachable: Refused | None = None,
+        folder_rule_refusal: Refused | None = None,
         downloading: bool = False,
     ) -> None:
         self.home = tmp_path / "home"
@@ -83,7 +83,7 @@ class _Rig:
                 settings_persister=self.persister,
                 uow_factory=self.uow_factory,
                 uuid_gen=FakeUuidGen(["the-folder-id"]),
-                conflict_rules=_make_conflict_rules(prune_conflicts=conflicts, folder_unreachable=folder_unreachable),
+                conflict_rules=_make_conflict_rules(prune_conflicts=conflicts, folder_rule_refusal=folder_rule_refusal),
                 downloads_unfinished=lambda: downloading,
                 loop=running_loop(),
                 log_debug=lambda msg: None,
@@ -1013,7 +1013,7 @@ class TestWhatIsRecordedElsewhere:
         assert rig.records.forgotten == []
 
     async def test_forgetting_is_not_refused_by_the_folder_rule_it_is_the_way_out_of(self, tmp_path):
-        rig = _Rig(tmp_path, folder_unreachable=Refused("folder_unreachable", "unreachable"))
+        rig = _Rig(tmp_path, folder_rule_refusal=Refused("folder_unreachable", "unreachable"))
         sd = rig.drive("SD", connected=False)
         rig.on_drive(sd)
         rig.records.folders.add(str(sd / "Tender"))

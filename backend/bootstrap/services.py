@@ -225,14 +225,14 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # folder, migration and sync services that answer the other four rules are
     # built later.
     update_in_progress_binding: LateBinding[bool] = LateBinding("update_in_progress")
-    folder_unreachable_binding: LateBinding[Refused | None] = LateBinding("folder_unreachable")
+    folder_rule_refusal_binding: LateBinding[Refused | None] = LateBinding("folder_rule_refusal")
     migration_pending_binding: LateBinding[bool] = LateBinding("migration_pending")
     sync_in_flight_binding: LateBinding[bool] = LateBinding("sync_in_flight")
     renderer_above_ceiling_binding: LateBinding[RendererAboveCeilingFn] = LateBinding("renderer_above_ceiling")
     conflict_rules = ConflictRuleSet(
         prune_conflicts=prune_conflicts,
         update_in_progress=update_in_progress_binding.get,
-        folder_unreachable=folder_unreachable_binding.get,
+        folder_rule_refusal=folder_rule_refusal_binding.get,
         migration_pending=migration_pending_binding.get,
         sync_in_flight=sync_in_flight_binding.get,
     )
@@ -333,7 +333,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             log_debug=cfg.callbacks.log_debug,
         ),
     )
-    folder_unreachable_binding.set(tender_folder_service.folder_rule_refusal)
+    folder_rule_refusal_binding.set(tender_folder_service.folder_rule_refusal)
     prepare_folder_binding.set(tender_folder_service.do_prepare_for_write)
     not_current_binding.set(lambda: tender_folder_service.not_current_refusal)
     install_bounds = InstallBounds(

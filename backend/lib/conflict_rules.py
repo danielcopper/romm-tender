@@ -34,13 +34,13 @@ class ConflictRuleSet:
         *,
         prune_conflicts: PruneConflicts,
         update_in_progress: Callable[[], bool],
-        folder_unreachable: Callable[[], Refused | None],
+        folder_rule_refusal: Callable[[], Refused | None],
         migration_pending: Callable[[], bool],
         sync_in_flight: Callable[[], bool],
     ) -> None:
         self._prune_conflicts = prune_conflicts
         self._update_in_progress = update_in_progress
-        self._folder_unreachable = folder_unreachable
+        self._folder_rule_refusal = folder_rule_refusal
         self._migration_pending = migration_pending
         self._sync_in_flight = sync_in_flight
 
@@ -130,7 +130,7 @@ class ConflictRuleSet:
         if update and self._update_in_progress():
             raise Refused("blocked_by_update", UPDATE_MESSAGE, **details)
         if folder:
-            refusal = self._folder_unreachable()
+            refusal = self._folder_rule_refusal()
             if refusal is not None:
                 if details:
                     # The folder reading builds a fresh refusal on every call

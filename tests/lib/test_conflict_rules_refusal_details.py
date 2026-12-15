@@ -43,7 +43,7 @@ class _Machine:
         self.rules = ConflictRuleSet(
             prune_conflicts=self.conflicts,
             update_in_progress=lambda: self.update,
-            folder_unreachable=lambda: self.folder,
+            folder_rule_refusal=lambda: self.folder,
             migration_pending=lambda: self.migration,
             sync_in_flight=lambda: self.sync,
         )
