@@ -57,13 +57,13 @@ reads and binds, and the other areas: [the register's index](index.md).
   entry names as having no verb change the stored aggregate without its invariants being asked at all, which is why each
   is named, with what sanctions it where something does. Detail: [Database Design](../database-design.md) → AST
   field-assignment check
-- **No UoW-opening seam (ActiveCoreResolver, PlatformSystems — `installed_system` included, with the services'
-  `_installed_system` —, DiscResolver.enumerate_discs / .resolve_for_install, which ask the game's system through it
-  before they walk the install directory, InstallBoundReader.bounds with RomRemovalService's wrappers `_bound` and
-  `_bounds`, uow_factory) is called while a UoW is open on the same path** — check —
-  `scripts/check_uow_seam_nesting.py`, first seam family (the first of the **two** rules that script carries, over one
-  shared matcher; the file-I/O rule below is a different hazard with its own seam list and its own failure message, and
-  neither entry is evidence about the other). A seam reached as a bound method, through a helper, a local alias or a
+- **No UoW-opening seam (ActiveCoreResolver, PlatformSystems, DiscResolver, InstallBoundReader.bounds with
+  RomRemovalService's wrappers `_bound` and `_bounds`, uow_factory) is called while a UoW is open on the same path** —
+  check — `scripts/check_uow_seam_nesting.py`, first seam family (the first of the **two** rules that script carries,
+  over one shared matcher; the file-I/O rule below is a different hazard with its own seam list and its own failure
+  message, and neither entry is evidence about the other). PlatformSystems' seams include `installed_system`, with the
+  services' `_installed_system`; DiscResolver's `enumerate_discs` / `resolve_for_install` ask the game's system through
+  it before they walk the install directory. A seam reached as a bound method, through a helper, a local alias or a
   nested `def`/`lambda`, inside a UoW opened through a factory attribute not ending in `uow_factory`, a `__call__`-only
   seam, and a seam whose implementation later grows a UoW open slip past it
 - **No file-I/O seam is called while a UoW is open — a Unit of Work wraps database reads and writes, never file or
