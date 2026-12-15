@@ -142,8 +142,9 @@ class TenderFolderService:
         nothing else; an old folder that holds nothing but its id file is
         removed. Refuses ``download_in_progress`` while a download is
         unfinished, so a paused one resumes into the folder it started in, and
-        the folder rule refuses until it ends. Holds off a removed-game cleanup,
-        which seals into the folder.
+        ``folder_place_changing`` while another change of the place is under
+        way; the folder rule refuses until it ends. Holds off a removed-game
+        cleanup, which seals into the folder.
         """
         text = None if path is None else _typed(path)
         async with self._conflict_rules.hold("choose_tender_place", prune=True):
@@ -154,8 +155,9 @@ class TenderFolderService:
         """Go back to *folder*, which something is recorded under, as the folder's place; copy nothing.
 
         Refuses ``invalid_value`` for the current folder and for one nothing is
-        recorded under any more, and ``download_in_progress`` as a choice does;
-        holds the folder rule and a removed-game cleanup off as a choice does.
+        recorded under any more, and ``download_in_progress`` and
+        ``folder_place_changing`` as a choice does; makes the folder rule refuse
+        until it ends and holds a removed-game cleanup off, as a choice does.
         """
         text = _typed(folder)
         async with self._conflict_rules.hold("use_recorded_tender_folder", prune=True):
@@ -167,6 +169,8 @@ class TenderFolderService:
         # Asked and set with no await between, as a download's start re-asks the
         # folder rule and claims its download with none: so one of the two
         # always sees the other.
+        if self._place_changing:
+            raise Refused("folder_place_changing", _PLACE_CHANGING_MESSAGE)
         if self._downloads_unfinished():
             raise Refused("download_in_progress", _DOWNLOAD_UNFINISHED_MESSAGE)
         self._place_changing = True

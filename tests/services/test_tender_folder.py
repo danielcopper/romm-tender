@@ -8,7 +8,9 @@ under the folder yet, so these stand in for the first one that does.
 
 from __future__ import annotations
 
+import asyncio
 import os
+import threading
 from typing import Any
 
 import pytest
@@ -847,6 +849,42 @@ class TestTheFolderRuleWhileThePlaceChanges:
         await rig.service.use_recorded_tender_folder(str(sd_folder))
 
         assert [refusal.reason for refusal in seen if refusal is not None] == ["folder_place_changing"]
+        assert rig.service.folder_rule_refusal() is None
+
+    async def test_a_second_change_while_one_is_under_way_is_refused_and_the_rule_refuses_until_the_first_ends(
+        self, tmp_path
+    ):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD")
+        usb = rig.drive("USB")
+        saving = threading.Event()
+        release = threading.Event()
+        save = rig.persister.save_settings
+
+        def held() -> None:
+            saving.set()
+            release.wait(5)
+            save()
+
+        rig.persister.save_settings = held
+        first = asyncio.create_task(rig.service.choose_tender_place(str(sd)))
+        assert await asyncio.to_thread(saving.wait, 5)
+        rig.persister.save_settings = save
+        try:
+            with pytest.raises(Refused) as refused:
+                await rig.service.choose_tender_place(str(usb))
+            during = rig.service.folder_rule_refusal()
+        finally:
+            release.set()
+            await first
+
+        assert (refused.value.reason, refused.value.message) == (
+            "folder_place_changing",
+            "Tender's folder is being set to another place. Try again in a moment.",
+        )
+        assert during is not None
+        assert during.reason == "folder_place_changing"
+        assert rig.settings["tender_folder"]["place"] == str(sd)
         assert rig.service.folder_rule_refusal() is None
 
     async def test_a_refused_choice_leaves_the_rule_as_it_was(self, tmp_path):
