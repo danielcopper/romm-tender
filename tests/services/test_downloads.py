@@ -5229,6 +5229,68 @@ class TestAFailedDownloadRemovesTheFolderItCreated:
         assert downloads.queue.entries[42]["status"] == "failed"
         assert os.listdir(platform) == []
 
+    async def test_a_record_that_cannot_be_written_takes_the_folder_its_one_file_was_placed_in(
+        self, make_downloads, tmp_path
+    ):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        target_path = str(platform / "Game.iso")
+        detail = {
+            **self._DETAIL,
+            "has_multiple_files": False,
+            "has_nested_single_file": True,
+            "files": [{"file_name": "Game.iso", "file_path": "psx/Game", "file_size_bytes": 4}],
+        }
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(b"DISC")
+
+        with (
+            patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer),
+            patch.object(
+                downloads.uow.rom_installs, "save", side_effect=sqlite3.OperationalError("database is locked")
+            ),
+        ):
+            await downloads.transfer.run(
+                42,
+                detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.iso",
+                _admitted(downloads, 42),
+                platform_name="PlayStation",
+            )
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert os.listdir(platform) == []
+
+    async def test_a_failure_after_the_install_is_recorded_keeps_the_folder_and_its_record(
+        self, make_downloads, tmp_path
+    ):
+        from unittest.mock import AsyncMock, patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+
+        with patch.object(
+            downloads.transfer, "_finalize_download_complete", AsyncMock(side_effect=RuntimeError("frame lost"))
+        ):
+            await self._run(downloads, platform, _zip_bytes({"Game (Disc 1).chd": b"DISC1"}))
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert (platform / "Game" / "Game (Disc 1).chd").read_bytes() == b"DISC1"
+        installed = downloads.uow.rom_installs.get(42)
+        assert installed is not None
+        assert installed.rom_dir == str(platform / "Game")
+
     async def test_a_folder_that_cannot_be_removed_is_logged_and_the_download_still_fails(
         self, make_downloads, tmp_path, caplog, logger
     ):
