@@ -316,15 +316,18 @@ winds down the button says **Stopping** so a second press is never needed. Nothi
 not an undo, and the report afterwards lists exactly what was committed. If a game's backup finished before the run
 stopped, the report says so and names the folder, so a recovery bundle that removed nothing is never a mystery.
 
-A version's downloaded files are deleted only inside the ROM folder RetroDECK names for the game's system, the bound an
-[uninstall](#uninstalling-roms) keeps. Where there is none — RetroDECK not installed, or naming no ROM folder — the run
-still goes ahead: it removes shortcuts, and the records of games without a download record. A game with one keeps it,
-its files on disk or not, so Tender still knows its files may be there, and the report names it with the uninstall's
-sentence. The record stays until RetroDECK is back; the next cleanup then removes it with its files. Where only the
-question about one system's folder failed, the games of that system are kept and reported the same way, with the
-sentence below, and every other system's games are removed. While RetroDECK's settings are in doubt, or Tender could not
-ask about its folders ([below](#downloading-roms)), the confirm button starts nothing and answers with the sentence that
-says why.
+A version's downloaded files are deleted only inside the bound an [uninstall](#uninstalling-roms) keeps. For a game in
+Tender's library that is its platform's folder there: while Tender's folder cannot be reached, or your settings name
+another folder, the game is skipped with the reason — its files, saves and shortcut stay — and the next cleanup offers
+it again. For a copy in RetroDECK's folder it is the ROM folder RetroDECK names for the game's system. Where RetroDECK
+names none — not installed, or naming no ROM folder — the run still goes ahead: it removes shortcuts, the games in
+Tender's library, and the records of games without a download record. A game in RetroDECK's folder with a download
+record keeps it, its files on disk or not, so Tender still knows its files may be there, and the report names it with
+the uninstall's sentence. The record stays until RetroDECK is back; the next cleanup then removes it with its files.
+Where only the question about one system's folder failed, the games of that system are kept and reported the same way,
+with the sentence below, and every other system's games are removed. While RetroDECK's settings are in doubt, or Tender
+could not ask about its folders ([below](#downloading-roms)), the confirm button starts nothing and answers with the
+sentence that says why.
 
 If Steam changes before local cleanup can finish, the report can show a **partial** group with the concrete committed
 action and failure message. A confirmed shortcut removal is reconciled to an unbound retained row. If Steam removal

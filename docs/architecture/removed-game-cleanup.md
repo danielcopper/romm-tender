@@ -328,9 +328,9 @@ exists to refuse.
 
 ### Which folder bounds a game's files, and when RetroDECK cannot say
 
-An installed game's safe root is its **system's own ROM folder** as the resolver names it, resolved
-(`RetroDeckFolders.rom_folders`), and never RetroDECK's whole ROM root: a system folder linked to another drive is where
-that system's downloads land, and the ROM root would put them outside the bound. The preview measures, the recovery
+An installed game's safe root in RetroDECK's folder is its **system's own ROM folder** as the resolver names it,
+resolved (`RetroDeckFolders.rom_folders`), and never RetroDECK's whole ROM root: a system folder linked to another drive
+is where that system's copies lie, and the ROM root would put them outside the bound. The preview measures, the recovery
 bundle seals and the removal consumes a claim against that same folder
 ([#2285](https://github.com/danielcopper/romm-tender/issues/2285) D1).
 
