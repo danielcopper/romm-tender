@@ -80,6 +80,7 @@ export type TenderPlaceRefusal = EndpointFailure & {
     | "sources_unreadable"
     | "prune_active"
     | "download_in_progress"
+    | "folder_place_changing"
     | "invalid_value"
   >;
   /** The source whose ROM folder Tender's folder would lie in, or hold, by kind. */
@@ -95,7 +96,7 @@ export type TenderPlaceRefusal = EndpointFailure & {
 
 /** Why going back to a folder was refused. */
 export type TenderFolderRefusal = EndpointFailure & {
-  reason: WireReasonSubset<"invalid_value" | "prune_active" | "download_in_progress">;
+  reason: WireReasonSubset<"invalid_value" | "prune_active" | "download_in_progress" | "folder_place_changing">;
 };
 
 /** Why forgetting what is recorded under a folder was refused: the rules forgetting a download holds, or a stale view. */
