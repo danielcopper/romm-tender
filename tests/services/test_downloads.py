@@ -477,6 +477,44 @@ class TestStartDownload:
         assert folders.copy_asked == []
 
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("platform_folder", [None, ""])
+    async def test_a_platform_romm_names_no_folder_for_is_refused_before_anything_is_made(
+        self, make_downloads, tmp_path, platform_folder
+    ):
+        prepared: list[str] = []
+
+        def prepare() -> str:
+            prepared.append("Tender")
+            return str(tmp_path / "Tender")
+
+        downloads = make_downloads(
+            platform_systems=FakePlatformSystems({"snes": SystemPair("esde", "snes")}),
+            loop=MagicMock(),
+            prepare_folder=prepare,
+        )
+        rom_detail = {
+            "id": 43,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "snes",
+            "platform_fs_slug": platform_folder,
+        }
+        downloads.loop.run_in_executor = _hops_answering(rom_detail)
+        transfer = AsyncMock()
+
+        with patch.object(downloads.transfer, "run", new=transfer), pytest.raises(Refused) as refused:
+            await downloads.service.start_download(43)
+
+        assert (refused.value.reason, refused.value.message) == (
+            "platform_folder_unknown",
+            "RomM names no folder for this game's platform, so Tender cannot tell where in its library to put it.",
+        )
+        transfer.assert_not_called()
+        assert prepared == []
+        assert 43 not in downloads.service._state.in_progress
+
+    @pytest.mark.asyncio
     async def test_starts_download_task(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
