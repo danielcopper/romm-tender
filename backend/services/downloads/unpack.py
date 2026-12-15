@@ -286,11 +286,9 @@ class DownloadUnpacker:
         archive left where it is for a retry. ``None`` — a file that would not
         open as a zip — skips the check, and the extraction then raises. Any
         failure from the first directory it creates onward, its record included,
-        removes that directory again, unless it was there before this download;
-        it is the only removal of that directory a failed download makes. A
-        member whose
-        CRC-32 does not match is one, raised by ``zipfile`` when the member is
-        read to its end. *removed* are files the download leaves out, taken
+        removes that directory again, unless it was there before this download.
+        A member whose CRC-32 does not match is one, raised by ``zipfile`` when
+        the member is read to its end. *removed* are files the download leaves out, taken
         back out of the folder where the zip holds them.
         """
         if members is not None:
@@ -332,8 +330,6 @@ class DownloadUnpacker:
         The steps every folder a download fills takes, unpacked or placed. The
         caller removes the folder when one of them raises.
         """
-        # Whether ES-DE lists .m3u for this system (gates both M3U generation and
-        # launch-file selection so a RomM-bundled .m3u is ignored on Switch/Xbox).
         m3u_supported = self._m3u_support(system)
         self.generate_m3u(extract_dir, rom_detail, m3u_supported)
         return self.detect_launch_file(extract_dir, m3u_supported)
@@ -420,8 +416,7 @@ class DownloadUnpacker:
         Each removal is independent so one failure doesn't block the other, and a
         missing partial is not an error. The bare ``target_path`` is NEVER
         touched: a single-file transfer renames onto it only on success, so it
-        holds a pre-existing or just-committed install. A folder a failed
-        download created is removed by the unpack that created it.
+        holds a pre-existing or just-committed install.
         """
         for path in (target_path + ZIP_TMP_EXT, target_path + TMP_EXT):
             try:
@@ -437,23 +432,13 @@ class DownloadUnpacker:
             self._logger.warning(f"Cleanup failed for directory {extract_dir}: {e}")
 
     def generate_m3u(self, extract_dir: str, rom_detail: dict[str, Any], m3u_supported: bool) -> None:
-        """Auto-generate a game-named M3U playlist when one is warranted (see ``needs_m3u``).
-
-        Writes ``<fs_name_no_ext>.m3u`` when the platform supports ``.m3u``, no
-        M3U already exists, and the disc images warrant one: multi-disc ROMs
-        (any format in ``DISC_IMAGE_EXTENSIONS``) for disc switching, or a
-        single-disc bin/cue ROM. When the platform does not support ``.m3u``
-        (per ES-DE's ``es_systems.xml``), no playlist is generated.
-        """
         if not m3u_supported:
             return
 
         all_files = self._download_file_store.scan_files_with_sizes(extract_dir)
-        # Check if an M3U already exists (search recursively)
         if any(path.lower().endswith(".m3u") for path, _size in all_files):
             return
 
-        # Collect disc files (the DISC_IMAGE_EXTENSIONS set; search recursively), one per disc.
         disc_suffixes = tuple(DISC_IMAGE_EXTENSIONS)
         disc_files = one_descriptor_per_disc(
             [os.path.relpath(path, extract_dir) for path, _size in all_files if path.lower().endswith(disc_suffixes)]

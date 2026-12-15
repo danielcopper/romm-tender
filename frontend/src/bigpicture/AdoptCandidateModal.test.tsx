@@ -47,7 +47,7 @@ describe("AdoptCandidateModal — what each row rests on", () => {
     const { container } = renderModal();
     expect(container.textContent).toContain("This Game May Already Be on Your Device");
     expect(container.textContent).toContain(
-      "These files sit in the same folder and carry this game's name. Tender did not put them there, so nothing is " +
+      "These files sit in the same folder and carry this game's name. Tender holds no record of them, so nothing is " +
         "touched until you pick one.",
     );
   });

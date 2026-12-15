@@ -231,7 +231,7 @@ async def test_starting_a_game_in_the_library_on_a_drive_that_is_gone_is_refused
     assert (result["success"], result["reason"], result["state"]) == (False, "folder_unreachable", "drive_not_mounted")
 
 
-async def test_a_game_in_a_folder_the_settings_no_longer_name_still_starts_while_it_can_be_reached(harness):
+async def test_a_game_in_a_folder_the_settings_no_longer_name_passes_the_folder_rule_while_it_can_be_reached(harness):
     sd = _drive(harness, "SD")
     await harness.endpoints.choose_tender_place(sd)
     _library_install(harness, 7, os.path.join(sd, "Tender"))

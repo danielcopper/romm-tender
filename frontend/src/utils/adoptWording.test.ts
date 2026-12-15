@@ -104,13 +104,13 @@ describe("existingIntro", () => {
   it("places content at the game's own location", () => {
     expect(existingIntro(ofKind("dir"), false)).toBe(
       "A folder is already where this game would be downloaded in Tender's library. Tender holds no record of it " +
-        "and cannot use it yet, so it will not be touched until you decide.",
+        "for this game and cannot use it yet, so it will not be touched until you decide.",
     );
   });
 
   it("does not claim a candidate is where the download would land", () => {
     expect(existingIntro(occupied(), true)).toBe(
-      "This file carries this game's name. Tender did not put it there, so it will not be touched until you decide.",
+      "This file carries this game's name. Tender holds no record of it, so it will not be touched until you decide.",
     );
   });
 });

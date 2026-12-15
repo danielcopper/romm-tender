@@ -309,10 +309,8 @@ def sizes_agree(existing_size: int, incoming_size: int) -> bool | None:
 def adoptable_content(kind: Kind | None, *, served_dir: bool) -> bool:
     """Whether content of this *kind* could become this ROM's install row.
 
-    The one expression behind every adoption decision — the validation
-    immediately before the move, and the last check after it. Written as a
-    single equality rather than a chain of refusals because the positive set
-    is what is short: a directory where the server serves a folder,
+    Written as a single equality rather than a chain of refusals because the
+    positive set is what is short: a directory where the server serves a folder,
     a file where it serves one, and nothing else. A link fails it whatever it
     resolves to (an install row has to be removable and the uninstall path
     refuses one), and so does content with no kind at all.

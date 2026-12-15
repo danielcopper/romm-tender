@@ -111,9 +111,9 @@ export function lastChangedLine(occupied: TargetOccupiedResult): string | null {
 export function existingIntro(occupied: TargetOccupiedResult, candidate: boolean): string {
   const noun = nounFor(occupied);
   return candidate
-    ? `This ${noun} carries this game's name. Tender did not put it there, so it will not be touched until you decide.`
+    ? `This ${noun} carries this game's name. Tender holds no record of it, so it will not be touched until you decide.`
     : `A ${noun} is already where this game would be downloaded in Tender's library. Tender holds no record of it ` +
-        "and cannot use it yet, so it will not be touched until you decide.";
+        "for this game and cannot use it yet, so it will not be touched until you decide.";
 }
 
 /**
@@ -161,12 +161,7 @@ export function sizeVerdict(occupied: TargetOccupiedResult, candidate: boolean):
     : `What is here is ${formatBytes(-delta)} smaller than what the server would send.`;
 }
 
-/**
- * Shown only for a candidate: content at the game's own location is used where
- * it lies, while a candidate is renamed into place, saves and savestates with it,
- * so an adopted install ends up indistinguishable from a downloaded one. Stated
- * before the user chooses, because the rename is a change to their own filing.
- */
+/** Stated before the user chooses, because the rename is a change to their own filing. */
 export function renameNotice(occupied: TargetOccupiedResult): string {
   return (
     `Using it renames it to ${occupied.incoming.name}, and moves any saves and savestates named after it with it, ` +
@@ -214,7 +209,7 @@ export function replaceWarning(occupied: TargetOccupiedResult, candidate: boolea
 export const CANDIDATES_TITLE = "This Game May Already Be on Your Device";
 
 export const CANDIDATES_INTRO =
-  "These files sit in the same folder and carry this game's name. Tender did not put them there, so nothing is " +
+  "These files sit in the same folder and carry this game's name. Tender holds no record of them, so nothing is " +
   "touched until you pick one.";
 
 /** The line under a candidate's name: what its offer rests on, then its size. */

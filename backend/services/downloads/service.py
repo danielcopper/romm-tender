@@ -298,9 +298,10 @@ class DownloadService:
             target_path = os.path.join(roms_dir, file_name)
 
             # Refuse before a single byte moves when this game is already on disk
-            # — at the path this download would claim, or beside it under another
-            # name — and let the user decide what happens to it: adopt, replace,
-            # or (where nothing can be adopted) accept a second copy (ADR-0028).
+            # — at the path this download would claim, or as a copy in RetroDECK's
+            # ROM folder — and let the user decide what happens to it: replace,
+            # adopt the copy, or (where it cannot be adopted) accept a second copy
+            # (ADR-0028).
             # A multi-file ROM claims its extract directory, not the archive name,
             # and a single zip that may be unpacked claims both.
             shapes = served_shapes(rom_detail)

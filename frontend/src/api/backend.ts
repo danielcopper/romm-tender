@@ -247,8 +247,7 @@ export interface CachedGameDetail extends BiosAnswer {
   /**
    * Whether the platform folder holds an entry that could be this game under
    * another name (#260). Read at page open so the button can say so without the
-   * user pressing Download to find out. False while something already lies
-   * where the download would write in the library.
+   * user pressing Download to find out.
    *
    * The page and the click-time search answer from different knowledge — a
    * `roms` row against the server payload — and are not held to agreeing; they

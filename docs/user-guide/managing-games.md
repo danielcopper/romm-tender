@@ -456,10 +456,10 @@ button works as usual.
 **Only one version of a game is kept on disk at a time.** If you tap **Download** on a version while another version of
 the same game (its [sibling group](#versions)) is already on disk, Tender removes the old install first and then
 downloads the new one — no prompt. **Use Existing Files** ([below](#when-the-game-is-already-on-your-device)) removes
-the old install the same way, just before it records the files you are using, unless those files are the old install
-itself. This keeps a multi-version game to a single copy on disk. Your **save files are never touched** by this cleanup,
-so switching back and re-downloading the earlier version rejoins its saves. A version another Steam shortcut of the same
-game is on is left untouched ([The Switch-version control](#the-switch-version-control) says when a game has one).
+the old install the same way, just before it records the files you are using. This keeps a multi-version game to a
+single copy on disk. Your **save files are never touched** by this cleanup, so switching back and re-downloading the
+earlier version rejoins its saves. A version another Steam shortcut of the same game is on is left untouched
+([The Switch-version control](#the-switch-version-control) says when a game has one).
 
 ### When the game is already on your device
 
@@ -478,13 +478,12 @@ without the manuals, soundtracks and other extras that stay on the server, while
 with every file the server lists; so a copy Tender downloaded and then forgot shows as missing its extras. From there
 you have three choices:
 
-- **Use These Files** — Tender records what is already there as the installed copy. Nothing is downloaded, nothing is
-  renamed, and no playlist is generated: your files are taken exactly as they are. The game becomes playable
-  immediately. One thing is removed, and only one: if another version of the same game was already on disk somewhere
-  else, that version's files and its install record go — the same one-version-at-a-time cleanup a download does, without
-  a prompt. Your saves are not part of it, and as long as RomM still has that version you can download it again whenever
-  you want it back. If that other version's files are the very ones you are using — the same name in the same place —
-  nothing is removed: the files stay exactly as they are and become this version's install.
+- **Use These Files** — Tender gives what is already there the name your server uses, together with its saves and
+  savestates, and records it as the installed copy. Nothing is downloaded and no playlist is generated. The game becomes
+  playable immediately. One thing is removed, and only one: if another version of the same game was already on disk
+  somewhere else, that version's files and its install record go — the same one-version-at-a-time cleanup a download
+  does, without a prompt. Your saves are not part of it, and as long as RomM still has that version you can download it
+  again whenever you want it back.
 - **Check Against Server** — compares the files on your device against the checksums RomM published for that game. This
   reads every file, so a large game takes a few seconds to a minute; it only ever runs when you press the button. There
   are three possible answers: the files match, they differ (and the dialog names each file on its own line), or they

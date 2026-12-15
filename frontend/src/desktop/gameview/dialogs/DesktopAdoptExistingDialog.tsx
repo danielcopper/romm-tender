@@ -1,7 +1,8 @@
 /**
  * The desktop client's comparison dialog: what is already on the device beside
- * what the server would send, with the content check on a button and three
- * exits — use what is there, download instead, or cancel. Big Picture's
+ * what the server would send, with the content check on a button; its exits are
+ * download instead, or cancel, and for a copy the search found, use what is
+ * there. Big Picture's
  * `AdoptExistingModal` is the other drawing of the same dialog; the words are
  * both surfaces' (`utils/adoptWording.ts`).
  *

@@ -544,9 +544,7 @@ class TestFileMissingAt:
 class TestTheGamesPlaceInTheLibrary:
     """The single ``stat`` this network-free page runs on an uninstalled ROM (#260).
 
-    Something at the game's place in the library is what a press meets first, so
-    the page then reports no copy in RetroDECK's folder (#2223 D57). Everything
-    the ``stat`` cannot know goes quiet — the copy answer stands.
+    Everything the ``stat`` cannot know goes quiet — the copy answer stands.
     """
 
     @pytest.mark.asyncio
