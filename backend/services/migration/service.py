@@ -307,7 +307,9 @@ class MigrationService:
         kind ``"rom"``. Each record's stored path is matched by longest prefix
         against every pending home (#1042), so a record left under an older home
         by a change chained before migrating is still collected; records under
-        the current home or an unknown prefix are skipped. Each item carries a
+        the current home or an unknown prefix are skipped, and so is every
+        install in Tender's library, which may lie inside a RetroDECK home and
+        does not move with it. Each item carries a
         success-hook updater that records the intended relocation into
         *relocations* (keyed by ``rom_id``) when its move/skip succeeds; the
         relocations are applied to ``rom_installs`` in a separate write UoW
@@ -315,6 +317,8 @@ class MigrationService:
         """
         items = []
         for install in installs:
+            if install.folder is not None:
+                continue
             rom_dir = install.rom_dir
             if rom_dir:
                 base = match_pending_base(rom_dir, pending_homes)
