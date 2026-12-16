@@ -477,6 +477,43 @@ class TestStartDownload:
         assert folders.copy_asked == []
 
     @pytest.mark.asyncio
+    async def test_the_gate_asks_with_the_system_the_platform_lands_with(self, make_downloads, tmp_path):
+        snes = SystemPair("esde", "snes")
+        gated: list[tuple[str, object]] = []
+
+        async def gate(rom_detail, checked_path, *, system, **_kwargs):
+            gated.append((checked_path, system))
+
+        downloads = make_downloads(
+            platform_systems=FakePlatformSystems({"sfc": snes}),
+            loop=MagicMock(),
+            tender_folder=str(tmp_path / "Tender"),
+            target_gate=gate,
+        )
+        rom_detail = {
+            "id": 43,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "sfc",
+            "platform_fs_slug": "sfc",
+        }
+        downloads.loop.run_in_executor = _hops_answering(rom_detail)
+
+        def _close_coro_task(coro, _name):
+            coro.close()
+            return MagicMock()
+
+        downloads.service._tasks.spawn = _close_coro_task
+        downloads.download_file_store.disk_free = lambda _path: 500 * 1024 * 1024
+
+        with patch.object(downloads.transfer, "run", new=lambda *_a, **_k: asyncio.sleep(0)):
+            result = await downloads.service.start_download(43, True, "/retrodeck/roms/snes/Mario (Copy).sfc", None)
+
+        assert result["success"] is True
+        assert gated == [(str(tmp_path / "Tender" / "roms" / "sfc" / "mario.sfc"), snes)]
+
+    @pytest.mark.asyncio
     @pytest.mark.parametrize("platform_folder", [None, ""])
     async def test_a_platform_romm_names_no_folder_for_is_refused_before_anything_is_made(
         self, make_downloads, tmp_path, platform_folder
@@ -512,7 +549,7 @@ class TestStartDownload:
         )
         transfer.assert_not_called()
         assert prepared == []
-        assert 43 not in downloads.service._state.in_progress
+        assert downloads.service.active_download_rom_ids() == set()
 
     @pytest.mark.asyncio
     async def test_starts_download_task(self, make_downloads, tmp_path):
