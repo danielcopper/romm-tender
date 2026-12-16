@@ -6,9 +6,8 @@ value the move code's folders come in. Which question a folder answers, and
 which rule decides it, is the adapter's (``adapters/retrodeck_folders.py``);
 what each refusal says is decided here, once.
 
-A download (a game, or a BIOS file) needs RetroDECK detected and switched on,
-because until Tender keeps downloads in a library of its own, RetroDECK is the
-one source Tender downloads into. Removing what Tender
+Looking for, using or removing a copy of a game already in RetroDECK's ROM
+folder needs RetroDECK detected and switched on. Removing what Tender
 put there — an uninstall, the removed-game cleanup, the start-up removal of
 leftover ``.tmp`` files — needs it only detected, whatever its switch. Both
 need the folder they use to be one the resolver did not only assume
@@ -37,9 +36,6 @@ RETRODECK_UNANSWERED = "retrodeck_unanswered"
 # The panel words this one from the finding it carries, with the sentence the
 # finding's notice shows, so the press and the notice say the same thing.
 RETRODECK_FINDING = "retrodeck_finding"
-
-# What a refused download is for, which names it in the sentence.
-GAME_DOWNLOAD = "Downloads"
 
 
 class FolderRefused(DomainRefused):
@@ -74,29 +70,34 @@ class MoveRoots:
     saves: str
 
 
-def not_installed(purpose: str) -> FolderRefused:
-    """The refusal of a *purpose* download where no RetroDECK is detected."""
-    return FolderRefused(RETRODECK_NOT_INSTALLED, f"{purpose} need RetroDECK, which is not installed.")
-
-
-def switched_off(purpose: str) -> FolderRefused:
-    """The refusal of a *purpose* download while RetroDECK is switched off."""
+def copy_not_installed() -> FolderRefused:
+    """The refusal of a game's copy in RetroDECK's ROM folder where no RetroDECK is detected."""
     return FolderRefused(
-        RETRODECK_SWITCHED_OFF, f"{purpose} need RetroDECK, which is switched off in Settings › Emulator sources."
+        RETRODECK_NOT_INSTALLED,
+        "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, which is not installed.",
+    )
+
+
+def copy_switched_off() -> FolderRefused:
+    """The refusal of a game's copy in RetroDECK's ROM folder while RetroDECK is switched off."""
+    return FolderRefused(
+        RETRODECK_SWITCHED_OFF,
+        "Using or removing a copy in RetroDECK's ROM folder needs RetroDECK, "
+        "which is switched off in Settings › Emulator sources.",
     )
 
 
 def no_rom_folder(system: str) -> FolderRefused:
-    """The refusal of a download where RetroDECK names no folder for *system*."""
+    """The refusal of a game's copy where RetroDECK names no folder for *system*."""
     return FolderRefused(
         NO_ROM_FOLDER,
-        f"RetroDECK names no ROM folder for {system}, so Tender cannot download this game.",
+        f"RetroDECK names no ROM folder for {system}, so Tender cannot use or remove a copy of this game there.",
         system=system,
     )
 
 
 def rom_root_missing(path: str) -> FolderRefused:
-    """The refusal of a download whose ROM folder lies below *path*, which does not exist."""
+    """The refusal of a game's copy whose ROM folder lies below *path*, which does not exist."""
     return FolderRefused(
         ROM_ROOT_MISSING,
         f"RetroDECK's ROM folder {path} does not exist. If it is on an SD card or another drive, insert it.",
@@ -128,7 +129,7 @@ def unanswered_refusal() -> EveryFolderRefused:
     """The refusal where a question about RetroDECK or one of its folders failed, so nothing established them."""
     return EveryFolderRefused(
         RETRODECK_UNANSWERED,
-        "RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.",
+        "RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them.",
     )
 
 

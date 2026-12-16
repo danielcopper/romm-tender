@@ -2015,6 +2015,7 @@ class _AdoptionWorld:
             "id": _ADOPTED_ROM_ID,
             "name": "Game",
             "platform_slug": "snes",
+            "platform_fs_slug": "snes",
             "fs_name": fs_name,
             "fs_size_bytes": size,
         }
@@ -2043,7 +2044,8 @@ def _dispatcher_over_adoption(world: _AdoptionWorld) -> CallDispatcher:
     """The real dispatcher over ``Endpoints`` whose downloads and adoptions are the real services over fakes.
 
     The download's gate is the adoption service's own, as the composition root
-    wires it. RetroDECK's ROM folder is ``/roms``, its saves ``/saves``.
+    wires it. RetroDECK's ROM folder is ``/roms``, its saves ``/saves``; Tender's
+    folder is ``/home/deck/Tender``.
     """
     loop = asyncio.get_running_loop()
     folders = FakeRetroDeckFolders(roms="/roms", saves="/saves")
@@ -2088,10 +2090,8 @@ def _dispatcher_over_adoption(world: _AdoptionWorld) -> CallDispatcher:
     unpacker = DownloadUnpacker(
         config=DownloadUnpackerConfig(
             download_file_store=world.store,
-            retrodeck_folders=folders,
             install_recorder=recorder,
             m3u_support=lambda system_name: True,
-            system_extensions=lambda system_name, reading=None: frozenset(),
             logger=LOGGER,
         )
     )
@@ -2117,7 +2117,7 @@ def _dispatcher_over_adoption(world: _AdoptionWorld) -> CallDispatcher:
             platform_systems=platform_systems,
             loop=loop,
             logger=LOGGER,
-            retrodeck_folders=folders,
+            prepare_folder=lambda: "/home/deck/Tender",
             target_gate=adoption.check_download_target,
             uow_factory=uow_factory,
             rom_remover=_remove_nothing,
@@ -2143,8 +2143,8 @@ class TestTheAdoptionRefusalsOnTheWire:
     async def test_an_occupied_target_answers_both_sides_of_the_comparison(self):
         world = _AdoptionWorld()
         world.stage_rom()
-        world.store.files["/roms/snes/Game.sfc"] = b"x" * 25
-        world.store.mtimes["/roms/snes/Game.sfc"] = 1_700_000_000.0
+        world.store.files["/home/deck/Tender/roms/snes/Game.sfc"] = b"x" * 25
+        world.store.mtimes["/home/deck/Tender/roms/snes/Game.sfc"] = 1_700_000_000.0
 
         result = await _answer(_dispatcher_over_adoption(world), "start_download", [_ADOPTED_ROM_ID])
 
@@ -2154,14 +2154,13 @@ class TestTheAdoptionRefusalsOnTheWire:
             "message": "A file named 'Game.sfc' is already in place",
             "existing": {
                 "name": "Game.sfc",
-                "path": "/roms/snes/Game.sfc",
+                "path": "/home/deck/Tender/roms/snes/Game.sfc",
                 "kind": "file",
                 "size_bytes": 25,
                 "modified_at": 1700000000.0,
             },
             "incoming": {"name": "Game.sfc", "size_bytes": 10},
             "sizes_match": False,
-            "adoptable": True,
         }
 
     async def test_the_same_game_under_another_name_answers_the_candidates(self):
@@ -2276,7 +2275,9 @@ class TestTheAdoptionRefusalsOnTheWire:
         world = _AdoptionWorld()
         world.romm_api.fail_on_next(RommConnectionError("no route to host"))
 
-        result = await _answer(_dispatcher_over_adoption(world), "adopt_existing_rom", [_ADOPTED_ROM_ID])
+        result = await _answer(
+            _dispatcher_over_adoption(world), "adopt_existing_rom", [_ADOPTED_ROM_ID, "/roms/snes/Game (U).sfc"]
+        )
 
         assert result == {
             "success": False,

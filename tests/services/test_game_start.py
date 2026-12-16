@@ -21,9 +21,9 @@ from fakes.fake_active_core_resolver import FakeActiveCoreResolver
 from fakes.fake_core_info_provider import FakeCoreInfoProvider, libretro_option, standalone_option
 from fakes.fake_disc_resolver import FakeDiscResolver
 from fakes.fake_platform_systems import FakePlatformSystems
-from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_save_file_store import FakeSaveFileStore
 from fakes.fake_save_location_reader import FakeSaveLocationReader
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 
@@ -34,7 +34,6 @@ from domain.launchability import NOT_ESTABLISHED, STARTS, Launchability
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.start_command import ENVIRONMENT_UNREAD, SOURCE_STARTS_NO_GAMES, StartCommand, StartRefused
-from domain.tender_folder import TenderPlace
 from lib.errors import Refused
 from services.game_start import START_FOLDER, GameStartService, GameStartServiceConfig
 from services.saves.rom_info import RomInfoService, RomInfoServiceConfig
@@ -42,13 +41,14 @@ from services.saves.rom_info import RomInfoService, RomInfoServiceConfig
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from domain.emulator_sources import SourcesReading
     from domain.platform_system import SystemArgument
     from domain.start_command import StartAnswer
-    from domain.tender_folder import TenderPlace as Place
     from lib.prune_conflicts import PruneConflicts
 
 _APP_ID = 2981234567
 _ROMS = "/run/media/deck/Emulation/retrodeck/roms"
+_TENDER = "/home/deck/Tender"
 _GAME = f"{_ROMS}/n64/Game.z64"
 _COMMAND = ("flatpak", "run", "--nosocket=wayland", "--command=/app/ra.sh", "net.retrodeck.retrodeck", _GAME)
 
@@ -76,11 +76,6 @@ class _Handover:
         self.handed.append((app_id, folder, tuple(argv), create_folder))
 
 
-class _TenderFolder:
-    def place(self) -> Place:
-        return TenderPlace(place="/home/deck", mount_point=None, default=True)
-
-
 def _seed(
     uow: FakeUnitOfWork,
     *,
@@ -89,7 +84,8 @@ def _seed(
     file_path: str = _GAME,
     rom_dir: str | None = None,
     selected_disc: str | None = None,
-    system: str = "n64",
+    system: str | None = "n64",
+    folder: str | None = None,
 ) -> None:
     with uow:
         uow.roms.save(
@@ -108,10 +104,11 @@ def _seed(
                     rom_id=1,
                     file_path=file_path,
                     rom_dir=rom_dir,
-                    platform_slug=system,
+                    platform_slug=system or "n64",
                     system=system,
                     installed_at="2025-01-01T00:00:00",
                     origin=InstallOrigin.DOWNLOADED,
+                    folder=folder,
                 )
             )
         if selected_disc is not None:
@@ -128,6 +125,8 @@ def _service(
     disc_resolver: FakeDiscResolver | None = None,
     core_info: FakeCoreInfoProvider | None = None,
     prune_conflicts: PruneConflicts | None = None,
+    platform_systems: FakePlatformSystems | None = None,
+    unreachable: dict[str, Refused] | None = None,
 ) -> GameStartService:
     return GameStartService(
         config=GameStartServiceConfig(
@@ -138,10 +137,14 @@ def _service(
                 default_emulator=libretro_option("mupen64plus_next_libretro", "Mupen64Plus-Next")
             ),
             disc_resolver=disc_resolver if disc_resolver is not None else FakeDiscResolver(),
+            installed_system=(
+                platform_systems if platform_systems is not None else FakePlatformSystems()
+            ).installed_system,
+            folder_reach_refusal=lambda folder: (unreachable or {}).get(folder),
             core_info=core_info if core_info is not None else FakeCoreInfoProvider(),
             start_commands=commands if commands is not None else _Commands(),
             handover=None if no_handover else (handover if handover is not None else _Handover()),
-            tender_folder=_TenderFolder(),
+            tender_folder=FakeTenderFolderPlace(),
             start_folder=f"/data/{START_FOLDER}",
             loop=running_loop(),
             conflict_rules=_make_conflict_rules(prune_conflicts=prune_conflicts),
@@ -356,7 +359,7 @@ class TestTheSaveOfAGameWithNoDiscPickIsAskedAboutItsLaunchVerdictsPath:
             config=RomInfoServiceConfig(
                 uow_factory=FakeUnitOfWorkFactory(uow=uow),
                 save_file_store=FakeSaveFileStore(),
-                retrodeck_folders=FakeRetroDeckFolders(),
+                tender_folder=FakeTenderFolderPlace(),
                 active_core=active_core,
                 save_locations=saves,
                 platform_systems=FakePlatformSystems(),
@@ -389,6 +392,54 @@ class TestTheSaveOfAGameWithNoDiscPickIsAskedAboutItsLaunchVerdictsPath:
         await _service(uow, core_info=core_info, active_core=active_core).prepare_game_start(1)
 
         assert self._saves_asked(uow, active_core) == core_info.launchability_calls
+
+
+class TestAGameInTheLibrary:
+    """A game downloaded into Tender's library records no system; a start asks the platform's (#2223 D39)."""
+
+    _PATH = f"{_TENDER}/roms/n64/Game.z64"
+
+    async def test_it_is_asked_with_its_platforms_system_and_its_path_in_the_library(self):
+        uow = FakeUnitOfWork()
+        _seed(uow, file_path=self._PATH, system=None, folder=_TENDER)
+        commands = _Commands()
+
+        await _service(uow, commands=commands).prepare_game_start(1)
+
+        assert [(a["system"], a["content_path"]) for a in commands.asked] == [("n64", self._PATH)]
+
+    async def test_one_whose_tender_folder_cannot_be_reached_is_refused_with_why_and_nothing_is_asked(self):
+        uow = FakeUnitOfWork()
+        _seed(uow, file_path=self._PATH, system=None, folder=_TENDER)
+        unreachable = Refused(
+            "folder_unreachable", f"Tender's folder at {_TENDER} cannot be reached: its drive is gone"
+        )
+        commands = _Commands()
+        handover = _Handover()
+
+        refused = await _refusal(
+            _service(uow, commands=commands, handover=handover, unreachable={_TENDER: unreachable})
+        )
+
+        assert (refused.reason, refused.message) == ("folder_unreachable", unreachable.message)
+        assert commands.asked == []
+        assert handover.handed == []
+
+    async def test_one_whose_platform_no_source_names_a_system_for_is_refused_as_one_no_emulator_starts(self):
+        uow = FakeUnitOfWork()
+        _seed(uow, file_path=self._PATH, system=None, folder=_TENDER)
+        commands = _Commands()
+
+        refused = await _refusal(_service(uow, commands=commands, platform_systems=_NoSystems()))
+
+        assert refused.reason == "cannot_start"
+        assert refused.details == {"start": {"state": "no_entry", "reason": None, "entry": None}}
+        assert commands.asked == []
+
+
+class _NoSystems(FakePlatformSystems):
+    def installed_system(self, install: RomInstall, *, reading: SourcesReading | None = None) -> None:
+        return None
 
 
 class TestAStartThatDoesNotComeAbout:

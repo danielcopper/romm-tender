@@ -57,6 +57,12 @@ class TestTheStoredPlace:
     def test_a_value_a_hand_edit_broke_is_the_default(self, value):
         assert read_place(value, _HOME).default is True
 
+    def test_a_recorded_folder_lies_at_its_parent_on_no_known_drive(self):
+        place = TenderPlace.of_folder("/run/media/deck/SD/Tender")
+
+        assert place == TenderPlace(place="/run/media/deck/SD", mount_point=None, default=False)
+        assert place.folder == "/run/media/deck/SD/Tender"
+
     def test_the_default_place_is_stored_as_no_choice_so_a_reset_restores_it(self):
         assert place_setting(_HOME, "/home", _HOME) is None
         assert place_setting("/home/deck/", "/home", _HOME) is None

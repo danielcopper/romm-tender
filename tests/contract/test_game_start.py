@@ -11,6 +11,10 @@ what reaches the launcher is pinned in ``tests/services/test_game_start.py`` and
 
 from __future__ import annotations
 
+import os
+
+from domain.rom_install import InstallOrigin, RomInstall
+
 from ._seed import seed_es_systems, seed_install, seed_rom
 
 
@@ -64,3 +68,31 @@ async def test_the_game_page_and_its_menu_say_what_the_start_refuses_with(harnes
         entry["start_verdict"] == {"starts": False, "reason": "frontend_build_unread", "remarks": []}
         for entry in launches
     )
+
+
+async def test_a_game_downloaded_into_the_library_is_asked_about_with_its_platforms_system_now(harness):
+    seed_es_systems(harness)
+    seed_rom(harness, 42, platform_slug="gba")
+    folder = harness.app.services.tender_folder_service.do_prepare_for_write()
+    file_path = os.path.join(folder, "roms", "gba", "pokemon.gba")
+    with harness.uow_factory() as uow:
+        uow.rom_installs.save(
+            RomInstall.mark_installed(
+                rom_id=42,
+                file_path=file_path,
+                rom_dir=None,
+                platform_slug="gba",
+                system=None,
+                installed_at="2026-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
+                folder=folder,
+            )
+        )
+
+    info = await harness.endpoints.get_platform_core_info(42)
+    answer = await harness.endpoints.prepare_game_start(42)
+
+    assert (info["launch"]["system"], info["launch"]["file"]) == ("gba", "pokemon.gba")
+    assert info["start"] == {"state": "cannot_start", "reason": "frontend_build_unread", "entry": "mGBA"}
+    assert (answer["success"], answer["reason"]) == (False, "cannot_start")
+    assert answer["start"] == info["start"]

@@ -164,10 +164,6 @@ export const CustomPlayButton: FC<CustomPlayButtonProps> = ({ appId, emulatorRef
   // reads "Stopping..." and is disabled while the ladder runs, which can be
   // several seconds of no visible change.
   const [stopPending, setStopPending] = useState(false);
-  // Something already sits where this ROM would be downloaded (#260). Read from
-  // the cached detail's single `stat`, so the button says so instead of offering
-  // an undifferentiated Download; the comparison itself arrives at click time.
-  const [targetOccupied, setTargetOccupied] = useState(false);
   const [candidatePresent, setCandidatePresent] = useState(false);
   const [missingPath, setMissingPath] = useState<string | null>(null);
   const [noFileOnRomm, setNoFileOnRomm] = useState(false);
@@ -191,25 +187,18 @@ export const CustomPlayButton: FC<CustomPlayButtonProps> = ({ appId, emulatorRef
   });
 
   /**
-   * Enter the download state, restating what the backend found on disk for this
-   * ROM: content at its own location, and/or a candidate elsewhere in the
-   * platform folder under another name.
+   * Enter the download state, restating whether the backend found a copy of
+   * this ROM in RetroDECK's ROM folder.
    *
-   * The single door into that state, because between them the two decide the
-   * button's LABEL and both values only ever come from reads the backend took —
-   * so neither can be derived here, and both go stale the moment a transfer
-   * ends, a version switch rebinds the shortcut, or an uninstall deletes what
-   * was found. Defaulting to `false` makes forgetting either one under-claim
-   * ("Download" for content that is there, which the gate then catches at click
-   * time) rather than over-claim ("Use Existing Files" for content that is gone).
-   * The two callers that know the answers pass them.
-   *
-   * They stay separate rather than folding into one flag because they are
-   * different states: an occupied target is compared where it lies, a candidate
-   * is renamed into place, and only the first survives a re-`stat` of one path.
+   * The single door into that state, because the answer decides the button's
+   * LABEL and only ever comes from a read the backend took — it goes stale the
+   * moment a transfer ends, a version switch rebinds the shortcut, or an
+   * uninstall deletes what was found. Defaulting to `false` makes forgetting it
+   * under-claim ("Download" for a copy that is there, which the search then
+   * finds at click time) rather than over-claim ("Use Existing Files" for a
+   * copy that is gone).
    */
-  const enterDownloadState = (occupied = false, candidate = false) => {
-    setTargetOccupied(occupied);
+  const enterDownloadState = (candidate = false) => {
     setCandidatePresent(candidate);
     setState("download");
   };
@@ -248,7 +237,7 @@ export const CustomPlayButton: FC<CustomPlayButtonProps> = ({ appId, emulatorRef
         // previous ROM's answer says nothing about this one's location.
         setDlProgress(null);
         setActionPending(false);
-        enterDownloadState(answers.targetOccupied, answers.candidatePresent);
+        enterDownloadState(answers.candidatePresent);
       }
     },
     [appId],
@@ -350,7 +339,7 @@ export const CustomPlayButton: FC<CustomPlayButtonProps> = ({ appId, emulatorRef
           }
         } else {
           detach(debugLog(`CustomPlayButton: -> download`));
-          enterDownloadState(answers.targetOccupied, answers.candidatePresent);
+          enterDownloadState(answers.candidatePresent);
           await rehydrateInflightDownload(rid, () => cancelled);
         }
       } catch (e) {
@@ -455,13 +444,10 @@ export const CustomPlayButton: FC<CustomPlayButtonProps> = ({ appId, emulatorRef
       // is already showing. Not this component's own dispatch: `handleUninstall`
       // dispatches before it sets `uninstalling`, so both land in one React
       // batch and the pulse wins on ordering, guard or no guard. Clearing the
-      // flags is unconditional either way — the install record is gone, so
-      // the content the stat found is either deleted (an uninstall) or was
-      // missing already (a forget), and the candidate answer was read at
+      // flag is unconditional either way — the candidate answer was read at
       // page-open against a folder that has changed since.
       setState((prev) => (prev === "uninstalling" ? prev : "download"));
       setActionPending(false);
-      setTargetOccupied(false);
       setCandidatePresent(false);
       setMissingPath(null);
     };
@@ -780,7 +766,6 @@ export const CustomPlayButton: FC<CustomPlayButtonProps> = ({ appId, emulatorRef
       },
       hooks: {
         setBusy: setActionPending,
-        setTargetOccupied,
         setCandidatePresent,
         onAdopted: () => setState("play"),
       },
@@ -1170,15 +1155,12 @@ export const CustomPlayButton: FC<CustomPlayButtonProps> = ({ appId, emulatorRef
       dlLabel = "Starting...";
     } else if (noFileOnRomm) {
       dlLabel = NO_FILE_ON_ROMM_LABEL;
-    } else if (targetOccupied || candidatePresent) {
+    } else if (candidatePresent) {
       // Pressing opens the comparison dialog (#260), so the label names that
       // action rather than a state: nothing is installed here, and a label
       // describing the files would read as "installed and ready". The verb
       // matches the dialog's own adopt button ("Use These Files") so the button
       // promises exactly what the dialog then offers.
-      //
-      // Both states earn the label. The user should not have to press Download
-      // to learn their own copy is sitting in the folder under another name.
       //
       // `candidatePresent` can overpromise: the page and the click-time search
       // read the same folder knowing different things about it, and have

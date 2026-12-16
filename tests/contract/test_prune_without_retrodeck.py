@@ -204,7 +204,7 @@ async def test_a_game_in_the_library_beside_a_version_in_retrodecks_folder_is_bu
                     file_path=str(path),
                     rom_dir=None,
                     platform_slug="gba",
-                    system="gba",
+                    system="gba" if folder is None else None,
                     installed_at="2026-01-01T00:00:00",
                     origin=InstallOrigin.DOWNLOADED,
                     folder=None if folder is None else str(folder),

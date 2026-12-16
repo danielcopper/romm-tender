@@ -19,14 +19,7 @@ describe("downloadTakesNoPress", () => {
 describe("downloadAnswers", () => {
   it("reads an empty detail as nothing on disk and a file on RomM", () => {
     expect(downloadAnswers({})).toEqual(NO_DOWNLOAD_ANSWERS);
-    expect(NO_DOWNLOAD_ANSWERS).toEqual({ targetOccupied: false, candidatePresent: false, noFileOnRomm: false });
-  });
-
-  it("reads what sits at the game's location", () => {
-    expect(downloadAnswers({ target_path_occupied: true })).toEqual({
-      ...NO_DOWNLOAD_ANSWERS,
-      targetOccupied: true,
-    });
+    expect(NO_DOWNLOAD_ANSWERS).toEqual({ candidatePresent: false, noFileOnRomm: false });
   });
 
   it("reads a candidate under another name", () => {

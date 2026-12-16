@@ -22,7 +22,6 @@ from lib.errors import RommNotFoundError
 from ._harness import hold_sync_in_flight
 from ._seed import seed_es_systems
 
-# Every download, adoption and removal here lands in RetroDECK's folders.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 CONTROL_ROM_ID = 900041
@@ -896,7 +895,7 @@ async def test_where_asking_for_one_system_s_folder_raises_the_cleanup_keeps_tha
     assert not snes.exists()
     kept = next(result for result in complete["results"] if result["rom_ids"] == [41])
     assert kept["message"] == (
-        "RetroDECK's folders could not be established, so Tender downloads into and removes from none of them."
+        "RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them."
     )
     assert "ambiguous_mutations" not in kept
     with harness.uow_factory() as uow:

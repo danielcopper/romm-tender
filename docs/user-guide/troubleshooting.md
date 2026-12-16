@@ -911,10 +911,10 @@ unless Tender has restarted in between, which clears the kept zip. See
 
 ### Download refused before it starts
 
-**Fix**: The refusal says why. A download goes only into RetroDECK's folders, so it needs RetroDECK installed and
-switched on in **Settings › Emulator sources**, a system in RetroDECK for the game's platform, a ROM folder for that
-system, and RetroDECK's settings in order — when the main panel shows a notice for RetroDECK, the refusal repeats it;
-follow what the notice says. See [Managing Games](managing-games.md#downloading-roms) for every case.
+**Fix**: The refusal says why. A download goes into Tender's library, so it needs Tender's folder reachable — insert the
+SD card or connect the drive it lies on, or choose another place under **Settings › Tender folder** — and a system an
+emulator source in effect names for the game's platform. See [Managing Games](managing-games.md#downloading-roms) for
+every case.
 
 ## Data Management
 

@@ -18,12 +18,11 @@ from typing import TYPE_CHECKING, Any, cast
 from domain.achievements import AchievementSummary
 from domain.bios_status import BIOS_LABEL_UNKNOWN, BIOS_LEVEL_UNKNOWN
 from domain.emulator_choice import starting_entry
-from domain.emulator_sources import RETRODECK
 from domain.platform_names import PLATFORM_NAMES_KEY, platform_display_name
 from domain.platform_system import PlatformKeys
-from domain.retrodeck_folders import FolderRefused
 from domain.save_status import compute_save_sync_display
-from lib.path_safety import PathTraversalError, safe_join
+from lib.library_folder import library_game_path
+from lib.path_safety import PathTraversalError
 
 if TYPE_CHECKING:
     import asyncio
@@ -40,8 +39,7 @@ if TYPE_CHECKING:
         BiosChecker,
         Clock,
         PathExistsReader,
-        PlatformSystems,
-        RetroDeckFolders,
+        TenderFolderPlace,
         UnitOfWorkFactory,
     )
 
@@ -51,25 +49,6 @@ ACHIEVEMENT_TTL_SEC = 3600  # 1 hour
 
 @dataclass(frozen=True)
 class GameDetailServiceConfig:
-    """Frozen wiring bundle handed to ``GameDetailService.__init__``.
-
-    Holds the live settings dict, the loop the page's read is offloaded to,
-    runtime infrastructure, the clock seam, the SQLite Unit-of-Work factory (the
-    read seam over the ``roms`` / ``rom_installs`` / ``rom_save_sync_states`` /
-    ``rom_metadata`` / ``kv_config`` aggregates), and the Protocol-typed reader
-    adapters. ``AchievementsReader`` feeds the game-detail payload;
-    ``BiosChecker`` and ``ActiveCoreReader`` answer the page's separate BIOS
-    question, the latter naming the emulator this ROM launches with so the BIOS
-    filter keys off the per-game pin, not a platform default. ``path_exists`` /
-    ``retrodeck_folders`` / ``platform_systems`` are the single ``stat`` the page
-    runs on an uninstalled ROM's target path, the last asked never to read RomM;
-    ``candidate_probe`` is the one ``readdir`` beside it, answering whether the
-    same game is in the folder under another name. For an installed ROM
-    ``path_exists`` instead answers whether the recorded file or folder is still
-    there. All are bounded and network-free, which is the whole constraint on
-    this page.
-    """
-
     settings: dict[str, Any]
     loop: asyncio.AbstractEventLoop
     logger: logging.Logger
@@ -79,8 +58,7 @@ class GameDetailServiceConfig:
     achievements: AchievementsReader
     active_core: ActiveCoreReader
     path_exists: PathExistsReader
-    retrodeck_folders: RetroDeckFolders
-    platform_systems: PlatformSystems
+    tender_folder: TenderFolderPlace
     candidate_probe: AdoptionCandidateProbeFn
 
 
@@ -97,8 +75,7 @@ class GameDetailService:
         self._achievements = config.achievements
         self._active_core = config.active_core
         self._path_exists = config.path_exists
-        self._retrodeck_folders = config.retrodeck_folders
-        self._platform_systems = config.platform_systems
+        self._tender_folder = config.tender_folder
         self._candidate_probe = config.candidate_probe
 
     @staticmethod
@@ -264,9 +241,8 @@ class GameDetailService:
         rom_file = self._resolve_rom_file(install, rom)
         file_missing_at = self._missing_install_path(install)
         target_occupied = False if installed else self._target_path_occupied(rom)
-        # An occupied target and a candidate elsewhere are different states, and
-        # the occupied one wins: it is the exact path this ROM would claim, so
-        # there is nothing to search for. An installed ROM does neither.
+        # A press meets the game's place in the library before the copy search,
+        # so a taken place reports no copy. An installed ROM does neither.
         candidate_present = (
             False
             if installed or target_occupied
@@ -338,7 +314,6 @@ class GameDetailService:
             # Whether RomM held a file for the ROM at the last sync; the play
             # button says "No file on RomM" for one that is not installed.
             "has_file_on_disk": rom.has_file_on_disk,
-            "target_path_occupied": target_occupied,
             "adoption_candidate_present": candidate_present,
             "file_missing_at": file_missing_at,
         }
@@ -361,30 +336,21 @@ class GameDetailService:
         """Whether something already sits where a download of *rom* would write.
 
         The one ``stat`` this network-free page runs, and only for a ROM with no
-        install record — an existing row already answers the question. It exists
-        so the page can say a file is already in place instead of offering an
-        undifferentiated Download; the full comparison happens at click time
-        (ADR-0028).
+        install record — an existing row already answers the question. The full
+        comparison happens at click time (ADR-0028).
 
-        The path is derived from ``roms.fs_name``, which is exact for the
-        ordinary case. For a ROM RomM serves as a folder holding a single nested
-        file, the on-disk name comes from server data this page does not have, so
-        the computed path simply misses and this stays false. That degradation is
-        intended: it goes quiet rather than claiming something it cannot know,
-        and so does a page where RetroDECK names no folder a download could land
-        in, or no system for the platform.
+        The path is ``roms.fs_name`` in the platform's folder in the library:
+        a game RomM holds as one file lies there under that name, and one it
+        holds as a folder in a folder of that name (#2223 D42). The folder a
+        single zip unpacks into, named without the zip's extension, is not
+        looked at, and neither is anything for a game whose platform folder in
+        RomM is not known yet: the page goes quiet rather than claiming
+        something it cannot know.
         """
-        if not rom.fs_name or not rom.platform_slug:
-            return False
-        keys = PlatformKeys.of(rom.platform_slug, rom.platform_fs_slug)
-        platform = self._platform_systems.platform_system(keys, source=RETRODECK, ask_romm=False)
-        if platform.one_system is None:
-            return False
-        folder = self._retrodeck_folders.download_folder(platform.one_system)
-        if isinstance(folder, FolderRefused):
+        if not rom.fs_name or not rom.platform_fs_slug:
             return False
         try:
-            target = safe_join(folder, rom.fs_name)
+            target = library_game_path(self._tender_folder.place().folder, rom.platform_fs_slug, rom.fs_name)
         except PathTraversalError:
             return False
         return self._path_exists.exists(target)

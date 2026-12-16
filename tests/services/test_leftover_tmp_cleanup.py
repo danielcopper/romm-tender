@@ -80,6 +80,36 @@ class TestCleanupLeftoverTmpFiles:
         service.cleanup_leftover_tmp_files()
         assert not tmp_file.exists()
 
+    def test_removes_a_games_tmp_and_zip_tmp_from_the_library(self, logger, tmp_path):
+        service = _service(logger, _paths_under(tmp_path), home=tmp_path)
+
+        platform_dir = tmp_path / "Tender" / "roms" / "psx"
+        platform_dir.mkdir(parents=True)
+        partials = [platform_dir / "zelda.z64.tmp", platform_dir / "game.zip.tmp"]
+        for partial in partials:
+            partial.write_text("partial download")
+        kept = platform_dir / "game.cue"
+        kept.write_text("real cue")
+
+        service.cleanup_leftover_tmp_files()
+
+        assert [partial.exists() for partial in partials] == [False, False]
+        assert kept.exists()
+
+    def test_leaves_the_library_alone_while_tenders_folder_cannot_be_used(self, logger, tmp_path):
+        service = _service(logger, _paths_under(tmp_path), home=tmp_path)
+        platform_dir = tmp_path / "Tender" / "roms" / "n64"
+        platform_dir.mkdir(parents=True)
+        partial = platform_dir / "zelda.z64.tmp"
+        partial.write_text("partial download")
+        (tmp_path / "Tender").chmod(0o500)
+        try:
+            service.cleanup_leftover_tmp_files()
+        finally:
+            (tmp_path / "Tender").chmod(0o700)
+
+        assert partial.exists()
+
     def test_leaves_a_tmp_in_retrodecks_bios_folder_which_no_download_writes_into(self, logger, tmp_path):
         service = _service(logger, _paths_under(tmp_path), home=tmp_path)
 

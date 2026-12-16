@@ -1,10 +1,10 @@
 /**
- * The dialog a download opens instead of writing over content Tender did not
- * put there, and the one it opens for a file already on the device under a
+ * The dialog a download opens instead of writing over content Tender holds no
+ * record of, and the one it opens for a file already on the device under a
  * different name (#260, ADR-0028). It states both sides of the comparison,
  * offers the content check on a button — never as a wait before the dialog
- * appears — and has three exits: use what is there, download instead, or do
- * nothing.
+ * appears — and its exits are download instead, or cancel, and for a copy the
+ * search found, use what is there.
  *
  * Downloading is the only destructive exit, so it takes a second confirmation
  * that names the deletion. That confirmation is a step *inside* this modal
@@ -21,9 +21,9 @@ import {
   DOWNLOAD_INSTEAD_LABEL,
   EXISTING_TITLE,
   GO_BACK_LABEL,
+  USE_THESE_FILES_LABEL,
   ON_THE_SERVER_HEADING,
   ON_THIS_DEVICE_HEADING,
-  adoptButtonLabel,
   existingIntro,
   existingSize,
   incomingSize,
@@ -131,17 +131,19 @@ export const AdoptExistingModal: FC<AdoptExistingModalProps> = ({
           </div>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-            <DialogButton onClick={() => choose("adopt")} disabled={!occupied.adoptable}>
-              {adoptButtonLabel(occupied)}
-            </DialogButton>
-            <DialogButton
-              onClick={() => {
-                detach(verify());
-              }}
-              disabled={verifying}
-            >
-              {CHECK_AGAINST_SERVER_LABEL}
-            </DialogButton>
+            {candidate && (
+              <>
+                <DialogButton onClick={() => choose("adopt")}>{USE_THESE_FILES_LABEL}</DialogButton>
+                <DialogButton
+                  onClick={() => {
+                    detach(verify());
+                  }}
+                  disabled={verifying}
+                >
+                  {CHECK_AGAINST_SERVER_LABEL}
+                </DialogButton>
+              </>
+            )}
             <DialogButton onClick={() => setConfirmingReplace(true)}>{DOWNLOAD_INSTEAD_LABEL}</DialogButton>
             <DialogButton onClick={() => choose("cancel")} style={{ opacity: 0.5 }}>
               {CANCEL_LABEL}

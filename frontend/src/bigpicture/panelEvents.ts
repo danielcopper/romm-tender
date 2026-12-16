@@ -178,9 +178,7 @@ export function announceOwnBiosChange(ctx: PanelEventContext, slug: string, fold
   }
 }
 
-/** Read the panel's BIOS answer again and fold it in — after a `bios` event, and
- *  after a press on the panel's own BIOS tab, which awaits it before the press
- *  ends. */
+/** A press on the panel's own BIOS tab awaits it before the press ends. */
 export async function rereadBiosAnswer(ctx: PanelEventContext): Promise<void> {
   const romId = ctx.romIdRef.current;
   if (!romId) return;
@@ -408,6 +406,8 @@ function dispatchDataChanged(ctx: PanelEventContext, detail: RommDataChangedDeta
       return handleCoreChange(ctx, detail);
     case "emulator_sources":
       return handleEmulatorSourcesChange(ctx);
+    case "tender_folder":
+      return rereadBiosAnswer(ctx);
     case "metadata":
       return handleMetadataChange(ctx, detail);
     case "cover_refreshed":

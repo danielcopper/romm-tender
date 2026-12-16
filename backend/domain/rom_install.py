@@ -11,8 +11,6 @@ if TYPE_CHECKING:
 
     from domain.retrodeck_folders import FolderRefused
 
-LIBRARY_FOLDER = "roms"
-
 
 class InstallOrigin(StrEnum):
     """Where an install's file came from (GLOSSARY.md → Origin: downloaded / recognised)."""
@@ -29,7 +27,7 @@ class RomInstall:
     file_path: str
     rom_dir: str | None
     platform_slug: str
-    system: str
+    system: str | None
     installed_at: str
     origin: InstallOrigin
     fetched_size_bytes: int | None = None
@@ -43,19 +41,20 @@ class RomInstall:
         file_path: str,
         rom_dir: str | None,
         platform_slug: str,
-        system: str,
+        system: str | None,
         installed_at: str,
         origin: InstallOrigin,
         fetched_size_bytes: int | None = None,
         folder: str | None = None,
     ) -> RomInstall:
-        """A ``rom_id`` or ``fetched_size_bytes`` of zero or less, or an empty ``folder``, raises ``ValueError``."""
+        """Raises ``ValueError`` for a ``rom_id`` or ``fetched_size_bytes`` of zero or less, and unless exactly one
+        of ``folder`` and ``system`` is set, as a non-empty string."""
         if rom_id <= 0:
             raise ValueError("rom_id must be positive")
         if fetched_size_bytes is not None and fetched_size_bytes <= 0:
             raise ValueError("fetched_size_bytes must be positive")
-        if folder == "":
-            raise ValueError("folder must be None or a path")
+        if folder == "" or system == "" or (folder is None) == (system is None):
+            raise ValueError("exactly one of folder and system must be set")
         return cls(
             rom_id=rom_id,
             file_path=file_path,

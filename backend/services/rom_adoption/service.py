@@ -30,7 +30,7 @@ from domain.emulator_sources import RETRODECK
 from domain.game_files import download_size_bytes
 from domain.platform_system import PlatformKeys
 from domain.refusal import DomainRefused
-from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused, folder_of
+from domain.retrodeck_folders import FolderRefused, folder_of
 from domain.rom_adoption import (
     DigestRequest,
     FileDifference,
@@ -68,8 +68,7 @@ if TYPE_CHECKING:
     import logging
     from collections.abc import Callable
 
-    from domain.platform_system import SystemPair
-    from domain.rom_candidates import Kind
+    from domain.platform_system import SystemArgument, SystemPair
     from services.protocols import (
         ActiveCoreReader,
         AdoptionMoveStore,
@@ -219,6 +218,8 @@ class RomAdoptionService:
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        system: SystemArgument,
+        bound: str,
         replace: bool,
         resume: bool = False,
         candidate_path=None,
@@ -244,6 +245,8 @@ class RomAdoptionService:
             self._check_download_target_io,
             rom_detail,
             checked_path,
+            system=system,
+            bound=bound,
             replace=replace,
             resume=resume,
             candidate_path=candidate_path,
@@ -259,6 +262,8 @@ class RomAdoptionService:
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        system: SystemArgument,
+        bound: str,
         replace: bool,
         resume: bool = False,
         candidate_path=None,
@@ -280,7 +285,7 @@ class RomAdoptionService:
         found = [(path, existing) for path, existing in described if existing is not None]
         if not found:
             if replace:
-                return self._discard_candidate(rom_detail, candidate_path, collision_choice)
+                return self._discard_candidate(rom_detail, candidate_path, collision_choice, checked_path, system)
             # A resume continues a decision already taken: "is this game already
             # here" was answered when the download was admitted, and pausing does
             # not change the answer — the candidate is still on disk and is
@@ -316,12 +321,11 @@ class RomAdoptionService:
                     modified_at=existing["modified_at"],
                     incoming_name=os.path.basename(path),
                     incoming_size=download_size_bytes(rom_detail),
-                    served_dir=path == folder_path or FILE not in served_shapes(rom_detail),
                 )
         for path, existing in occupied:
             self._clear_for_replace(
-                rom_detail,
                 path,
+                bound,
                 is_dir=existing["kind"] == DIR,
                 own_file_path=path == checked_path and FILE in served_shapes(rom_detail),
             )
@@ -374,9 +378,7 @@ class RomAdoptionService:
             return False
         return checked_path in (install.rom_dir, install.file_path)
 
-    def _clear_for_replace(
-        self, rom_detail: dict[str, Any], checked_path: str, *, is_dir: bool, own_file_path: bool
-    ) -> None:
+    def _clear_for_replace(self, checked_path: str, bound: str, *, is_dir: bool, own_file_path: bool) -> None:
         """Remove what occupies *checked_path* so the download starts on clean ground.
 
         A directory always goes: ``make_dirs`` is ``exist_ok=True`` and the
@@ -390,21 +392,17 @@ class RomAdoptionService:
 
         That last carve-out is specific to content sitting **at the target path**,
         which is why :meth:`_discard_candidate` removes its subject through
-        :meth:`_remove_under_roms` directly: a candidate under a different name is
+        :meth:`_remove_inside` directly: a candidate under a different name is
         never the thing ``os.replace`` swaps, so leaving it would leave it.
         """
-        answer = self._download_system(rom_detail)
-        if isinstance(answer, FolderRefused):
-            raise answer
-        _, system = answer
         if not is_dir and own_file_path:
-            if not is_inside_folder(checked_path, self._rom_folder(system)):
+            if not is_inside_folder(checked_path, bound):
                 raise Refused("unsafe_replace_target", _UNSAFE_REPLACE_MESSAGE)
             return
-        self._remove_under_roms(checked_path, system, is_dir=is_dir)
+        self._remove_inside(checked_path, bound, is_dir=is_dir)
 
     def _rom_folder(self, system: str) -> str:
-        """*system*'s own ROM folder, which bounds a replace as it bounds an uninstall.
+        """*system*'s own ROM folder, which bounds the removal of a copy there as it bounds an uninstall.
 
         Raises the uninstall's own refusal where there is none to name
         (``RetroDeckFolders.rom_folders``), so nothing is removed under a
@@ -415,16 +413,16 @@ class RomAdoptionService:
             raise folder
         return folder
 
-    def _remove_under_roms(self, path: str, system: str, *, is_dir: bool) -> None:
-        """Delete *path*, refusing anything that is not safely inside *system*'s own ROM folder.
+    def _remove_inside(self, path: str, folder: str, *, is_dir: bool) -> None:
+        """Delete *path*, refusing anything that is not safely inside *folder*.
 
         The one place this service deletes ROM content, shared by both legs of a
         replace so neither can acquire its own containment rule. Refuses a failed
         removal with ``replace_failed`` instead of letting the download proceed
         onto ground it could not clear.
         """
-        if not is_inside_folder(path, self._rom_folder(system)):
-            self._logger.error(f"Refusing to replace content outside the ROMs directory: {path}")
+        if not is_inside_folder(path, folder):
+            self._logger.error(f"Refusing to replace content outside {folder}: {path}")
             raise Refused("unsafe_replace_target", _UNSAFE_REPLACE_MESSAGE)
         try:
             if is_dir:
@@ -439,14 +437,14 @@ class RomAdoptionService:
     # ── Downloading over a candidate ────────────────────────────────
 
     def _discard_candidate(
-        self, rom_detail: dict[str, Any], candidate_path, collision_choice
+        self, rom_detail: dict[str, Any], candidate_path, collision_choice, landing: str, system: SystemArgument
     ) -> AdoptionIncomplete | None:
-        """Remove the candidate the user chose to download over, and carry its saves.
+        """Remove the candidate the user chose to download over, and carry its saves to where *landing* reads them.
 
         The dialog's second confirmation names this deletion, so it happens: the
         file the user was shown goes, and the server's copy takes its place. One
-        rule for both exits of that dialog — content at the target path and
-        content beside it under another name are removed alike.
+        rule for both exits of that dialog — content at the target path and a
+        copy in RetroDECK's ROM folder are removed alike.
 
         ``None`` — proceed with the download — when no particular file was the
         subject: a target-path replace (:meth:`_clear_for_replace` owns that one)
@@ -475,7 +473,7 @@ class RomAdoptionService:
         if not candidate_path:
             return None
         target = self._resolve_target(rom_detail, candidate_path)
-        if isinstance(target, FolderRefused):
+        if isinstance(target, DomainRefused):
             raise target
         source_path = self._resolve_source(target, candidate_path)
         if source_path is None:
@@ -486,14 +484,18 @@ class RomAdoptionService:
         rom_id = int(rom_detail.get("id") or 0)
         stopped, carried, backed_up = self._renamer.move_planned(
             self._renamer.discarded_save_pairs(
-                rom_id, target, source_path, may_unpack=DIR in served_shapes(rom_detail)
+                rom_id,
+                source_path,
+                landing=landing,
+                system=system,
+                lands_as_folder=DIR in served_shapes(rom_detail),
             ),
             collision_choice,
         )
         if stopped is not None:
             return stopped
         try:
-            self._remove_under_roms(source_path, target.system, is_dir=existing["kind"] == DIR)
+            self._remove_inside(source_path, self._rom_folder(target.system), is_dir=existing["kind"] == DIR)
         except (Refused, DomainRefused) as refused:
             if not carried:
                 raise
@@ -517,7 +519,7 @@ class RomAdoptionService:
     # ── Adopt ───────────────────────────────────────────────────────
 
     async def adopt_existing_rom(
-        self, rom_id, candidate_path=None, collision_choice=None
+        self, rom_id, candidate_path, collision_choice=None
     ) -> dict[str, Any] | AdoptionIncomplete:
         """Adopt content already on disk for the ``adopt_existing_rom`` endpoint.
 
@@ -531,15 +533,12 @@ class RomAdoptionService:
     async def _adopt_existing_rom(
         self, rom_id, candidate_path, collision_choice
     ) -> dict[str, Any] | AdoptionIncomplete:
-        """Record content already on disk as this ROM's install.
+        """Record the copy the search offered at *candidate_path* as this ROM's install.
 
-        *candidate_path* is empty for content sitting at the ROM's own target
-        path — the case the occupied-target dialog opens on — and names an entry
-        elsewhere in the platform directory when the user picked one the search
-        offered. A candidate is **renamed into place**, saves and savestates with
-        it, so an adopted install is named as a downloaded one would be
-        (ADR-0028). *collision_choice* answers the second dialog, and is empty
-        until that dialog has been shown.
+        Refuses ``invalid_candidate`` where no copy is named. The copy is
+        **renamed into place** under the server's name, saves and savestates
+        with it (ADR-0028). *collision_choice* answers the second dialog, and
+        is empty until that dialog has been shown.
 
         Nothing is downloaded or generated. Every path is re-validated
         immediately before it is used, so content that vanished between the
@@ -566,8 +565,10 @@ class RomAdoptionService:
         touched the file, so whatever is still there can be adopted again.
         """
         rom_id = int(rom_id)
+        if not candidate_path:
+            raise Refused("invalid_candidate", "No copy of this game was named — nothing was adopted")
         rom_detail, target = await self._loop.run_in_executor(None, self._detail_and_target_io, rom_id, candidate_path)
-        if isinstance(target, FolderRefused):
+        if isinstance(target, DomainRefused):
             raise target
         source_path = self._resolve_source(target, candidate_path)
         if source_path is None:
@@ -583,16 +584,13 @@ class RomAdoptionService:
         await self._sibling_supersede()(rom_id, adopted_path=target.path)
         return await self._loop.run_in_executor(None, self._adopt_io, rom_id, rom_detail, target)
 
-    def _resolve_source(self, target: _Target, candidate_path) -> str | None:
-        """Where the content to adopt sits now: the target path, or a vetted candidate.
+    def _resolve_source(self, target: _Target, candidate_path: str) -> str | None:
+        """*candidate_path* vetted as a direct entry of this ROM's own platform directory, else ``None``.
 
-        ``None`` refuses a *candidate_path* that is not a direct entry of this
-        ROM's own platform directory. The frontend hands the path back from a list
-        this service produced, but it crosses the wire in between, and the rename
-        that follows both moves and — on an overwrite — deletes.
+        The frontend hands the path back from a list this service produced, but
+        it crosses the wire in between, and the rename that follows both moves
+        and — on an overwrite — deletes.
         """
-        if not candidate_path:
-            return target.path
         path = os.path.normpath(str(candidate_path))
         folder = self._rom_folder(target.system)
         if os.path.dirname(path) != os.path.dirname(target.path) or not is_inside_folder(path, folder):
@@ -697,9 +695,8 @@ class RomAdoptionService:
         """Pick the launch file inside an adopted directory by the download's own rule.
 
         No ``.m3u`` is generated and nothing is renamed: the directory is
-        recorded as it stands, so the ES-DE collapse a downloaded ROM gets does
-        not apply here. Falls back to the directory itself when it holds no
-        files.
+        recorded as it stands. Falls back to the directory itself when it holds
+        no files.
         """
         files = self._download_file_store.scan_files_with_sizes(target.path)
         detected = detect_launch_file(files, self._m3u_support(target.system))
@@ -707,14 +704,8 @@ class RomAdoptionService:
 
     # ── Verify ──────────────────────────────────────────────────────
 
-    async def verify_existing_content(self, rom_id, candidate_path=None) -> dict[str, Any]:
-        """Compare content already on disk against RomM's manifest for this ROM.
-
-        *candidate_path* is empty for the content at the ROM's own target path and
-        names an entry elsewhere in the platform directory when the user is
-        deciding about one the search offered. Either way the manifest is the
-        same: the question is whether these bytes are that ROM, not where they
-        currently sit.
+    async def verify_existing_content(self, rom_id, candidate_path) -> dict[str, Any]:
+        """Compare the copy the search offered at *candidate_path* against RomM's manifest for this ROM.
 
         A discriminated-status union rather than a success flag: ``match``,
         ``mismatch`` (naming what differed), ``unverifiable`` (the server holds
@@ -729,6 +720,13 @@ class RomAdoptionService:
         the entrypoint logs it at; any other exception propagates.
         """
         rom_id = int(rom_id)
+        if not candidate_path:
+            return {
+                "status": "error",
+                "reason": "invalid_candidate",
+                "message": "No copy of this game was named — nothing was checked",
+                "differences": [],
+            }
         try:
             rom_detail, target = await self._loop.run_in_executor(
                 None, self._detail_and_target_io, rom_id, candidate_path
@@ -739,7 +737,7 @@ class RomAdoptionService:
             )
             reason, message = classify_error(e)
             return {"status": "error", "reason": reason, "message": message, "differences": []}
-        if isinstance(target, FolderRefused):
+        if isinstance(target, DomainRefused):
             return {
                 "status": "error",
                 "reason": target.reason,
@@ -958,36 +956,30 @@ class RomAdoptionService:
 
     # ── Target resolution ───────────────────────────────────────────
 
-    def _detail_and_target_io(self, rom_id: int, candidate_path=None) -> tuple[dict[str, Any], _Target | FolderRefused]:
+    def _detail_and_target_io(self, rom_id: int, candidate_path: str) -> tuple[dict[str, Any], _Target | DomainRefused]:
         """The ROM's server detail and the path its content occupies. Blocking: both may read RomM."""
         rom_detail = self._romm_api.get_rom(rom_id)
         return rom_detail, self._resolve_target(rom_detail, candidate_path)
 
-    def _download_system(self, rom_detail: dict[str, Any]) -> tuple[str | SystemPair, str] | FolderRefused:
-        """The system a download of this ROM lands under in RetroDECK, as its platform's answer names it and as the
-        install record keeps it — or the download's refusal where it has not one."""
+    def _copy_system(self, rom_detail: dict[str, Any]) -> tuple[str | SystemPair, str] | DomainRefused:
         keys = PlatformKeys.of_detail(rom_detail)
-        return self._platform_systems.platform_system(keys, source=RETRODECK).download_system(GAME_DOWNLOAD)
+        return self._platform_systems.platform_system(keys, source=RETRODECK).folder_system()
 
-    def _resolve_target(self, rom_detail: dict[str, Any], candidate_path=None) -> _Target | FolderRefused:
-        """Resolve the path this ROM's content occupies, or why RetroDECK names no folder for it.
+    def _resolve_target(self, rom_detail: dict[str, Any], candidate_path: str) -> _Target | DomainRefused:
+        """Resolve the path this ROM's copy in RetroDECK's ROM folder takes, or why RetroDECK names no folder for it.
 
-        Mirrors the download's own derivation: the platform folder is the one a
-        download lands in, the server-supplied name is coerced to a single safe
-        component, and a ROM served as a folder is named by its ROM identity
-        rather than by ``files[0]``. A folder's path is its directory; a file's
-        is the file itself.
+        The server-supplied name is coerced to a single safe component. A
+        folder's path is its directory; a file's is the file itself.
 
         A single zip that may be unpacked is served as both (``served_shapes``),
-        and the content decides which one this is: *candidate_path* when the
-        user picked an entry, else whatever sits at the zip's own path, else at
-        the folder's. Nothing at either is the file.
+        and the kind of what lies at *candidate_path* decides which one this is;
+        nothing there is the file.
         """
-        answer = self._download_system(rom_detail)
-        if isinstance(answer, FolderRefused):
+        answer = self._copy_system(rom_detail)
+        if isinstance(answer, DomainRefused):
             return answer
         named, system = answer
-        folder = self._retrodeck_folders.download_folder(named)
+        folder = self._retrodeck_folders.copy_folder(named)
         if isinstance(folder, FolderRefused):
             return folder
         roms_dir = folder
@@ -1010,15 +1002,5 @@ class RomAdoptionService:
         )
         if DIR not in shapes:
             return file_target
-        return dir_target if self._content_kind(candidate_path, file_target, dir_target) == DIR else file_target
-
-    def _content_kind(self, candidate_path, file_target: _Target, dir_target: _Target) -> Kind | None:
-        """The kind of the content an adoption of a ROM served in both shapes is about."""
-        if candidate_path:
-            existing = self._download_file_store.describe_path(os.path.normpath(str(candidate_path)))
-            return None if existing is None else existing["kind"]
-        for target in (file_target, dir_target):
-            existing = self._download_file_store.describe_path(target.path)
-            if existing is not None:
-                return existing["kind"]
-        return None
+        existing = self._download_file_store.describe_path(os.path.normpath(str(candidate_path)))
+        return dir_target if existing is not None and existing["kind"] == DIR else file_target

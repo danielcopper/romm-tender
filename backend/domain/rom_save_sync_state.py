@@ -136,7 +136,7 @@ class RomSaveSyncState:
 
     def reach_sync_boundary(
         self,
-        system: str,
+        system: str | None,
         default_slot: str | None,
         *,
         emulator_tag: str | None = None,

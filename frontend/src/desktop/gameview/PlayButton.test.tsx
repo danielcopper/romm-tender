@@ -1630,12 +1630,21 @@ describe("PlayButton", () => {
     it("holds no PLAY for an adoption the page has switched away from", async () => {
       const occupied = {
         success: false,
-        reason: "target_occupied",
+        reason: "adoption_candidates",
         message: "",
-        existing: { name: "smw.sfc", path: "/roms/snes/smw.sfc", kind: "file", size_bytes: 2048, modified_at: 0 },
         incoming: { name: "smw.sfc", size_bytes: 2048 },
-        sizes_match: true,
-        adoptable: true,
+        candidates: [
+          {
+            name: "smw (U).sfc",
+            path: "/roms/snes/smw (U).sfc",
+            is_dir: false,
+            size_bytes: 2048,
+            modified_at: 0,
+            evidence: "size",
+            detail: "Exactly the size the server would send",
+          },
+        ],
+        truncated: false,
       };
       let adopted!: (value: unknown) => void;
       vi.mocked(backend.startDownload).mockResolvedValueOnce(occupied as never);
@@ -1665,7 +1674,6 @@ describe("PlayButton", () => {
       existing: { name: "smw.sfc", path: "/roms/snes/smw.sfc", kind: "file", size_bytes: 2048, modified_at: 0 },
       incoming: { name: "smw.sfc", size_bytes: 2048 },
       sizes_match: true,
-      adoptable: true,
     };
 
     const CANDIDATE_A: AdoptionCandidate = {
@@ -1686,13 +1694,21 @@ describe("PlayButton", () => {
     };
 
     const ADOPTED: AdoptResult = { success: true, message: "" };
+    const ONE_COPY = {
+      success: false,
+      reason: "adoption_candidates",
+      message: "",
+      incoming: { name: "smw.sfc", size_bytes: 2048 },
+      candidates: [CANDIDATE_A],
+      truncated: false,
+    };
 
     beforeEach(() => {
       vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(detailState({ installed: false }));
     });
 
-    it("opens the comparison on target_occupied, and adopting writes no launch command and holds PLAY", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+    it("opens the comparison on a copy found, and adopting it writes no launch command and holds PLAY", async () => {
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
       vi.mocked(backend.adoptExistingRom).mockResolvedValueOnce(ADOPTED);
 
       render(<PlayButton appId={APP_ID} />);
@@ -1703,14 +1719,14 @@ describe("PlayButton", () => {
       fireEvent.click(screen.getByRole("button", { name: "Use These Files" }));
 
       expect(await screen.findByRole("button", { name: /^PLAY/ })).toBeInTheDocument();
-      expect(backend.adoptExistingRom).toHaveBeenCalledWith(100, "/roms/snes/smw.sfc", null);
+      expect(backend.adoptExistingRom).toHaveBeenCalledWith(100, CANDIDATE_A.path, null);
       expect(steamShortcuts.setLaunchOptionsConfirmed).not.toHaveBeenCalled();
       expect(toast.showToast).toHaveBeenCalledWith("Super Mario World is ready to play");
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     });
 
     it("logs a download press that throws after the adoption as an error, not as a failed adoption", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
       vi.mocked(backend.adoptExistingRom).mockResolvedValueOnce(ADOPTED);
       vi.mocked(toast.showToast).mockImplementationOnce(() => {
         throw new Error("toast broke");
@@ -1731,7 +1747,7 @@ describe("PlayButton", () => {
 
     it("reads STARTING..., with the ring, while the adoption's request is in flight", async () => {
       let adopted!: (value: AdoptResult) => void;
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
       vi.mocked(backend.adoptExistingRom).mockReturnValueOnce(
         new Promise((resolve) => {
           adopted = resolve;
@@ -1767,7 +1783,7 @@ describe("PlayButton", () => {
     });
 
     it("dismissing the comparison with Escape leaves the button offering the files it found", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
 
       render(<PlayButton appId={APP_ID} />);
       fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
@@ -1781,7 +1797,7 @@ describe("PlayButton", () => {
     });
 
     it("keeps the files it found through a frame that is neither a cancel nor a failure", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
       render(<PlayButton appId={APP_ID} />);
       fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
       await screen.findByRole("dialog");
@@ -1795,7 +1811,7 @@ describe("PlayButton", () => {
     });
 
     it("forgets the files it found once a download fails", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
       render(<PlayButton appId={APP_ID} />);
       fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
       await screen.findByRole("dialog");
@@ -1808,7 +1824,7 @@ describe("PlayButton", () => {
     });
 
     it("takes a second press once the comparison was dismissed", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValue(ONE_COPY as never);
       render(<PlayButton appId={APP_ID} />);
       fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
       await screen.findByRole("dialog");
@@ -1818,6 +1834,16 @@ describe("PlayButton", () => {
 
       expect(await screen.findByRole("dialog")).toBeInTheDocument();
       expect(backend.startDownload).toHaveBeenCalledTimes(2);
+    });
+
+    it("still reads DOWNLOAD once the dialog about the game's place in the library is cancelled", async () => {
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      render(<PlayButton appId={APP_ID} />);
+      fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+      expect(await screen.findByRole("button", { name: "DOWNLOAD" })).toBeEnabled();
+      expect(screen.queryByRole("button", { name: "USE EXISTING FILES" })).not.toBeInTheDocument();
     });
 
     it("forgets the files it found when the replacing download is cancelled from its bar", async () => {
@@ -1840,7 +1866,7 @@ describe("PlayButton", () => {
           found: true,
           rom_id: 100,
           installed: false,
-          target_path_occupied: true,
+          adoption_candidate_present: true,
         });
         render(<PlayButton appId={APP_ID} />);
         fireEvent.click(await screen.findByRole("button", { name: "USE EXISTING FILES" }));
@@ -1900,7 +1926,7 @@ describe("PlayButton", () => {
     });
 
     it("forgets the files it found once a cancelled download may have removed them", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
       render(<PlayButton appId={APP_ID} />);
       fireEvent.click(screen.getByRole("button", { name: "DOWNLOAD" }));
       await screen.findByRole("dialog");
@@ -1940,7 +1966,7 @@ describe("PlayButton", () => {
     });
 
     it("asks once about taken names and re-sends the adopt with the answer", async () => {
-      vi.mocked(backend.startDownload).mockResolvedValueOnce(OCCUPIED as never);
+      vi.mocked(backend.startDownload).mockResolvedValueOnce(ONE_COPY as never);
       vi.mocked(backend.adoptExistingRom)
         .mockResolvedValueOnce({
           success: false,
@@ -1959,7 +1985,7 @@ describe("PlayButton", () => {
       fireEvent.click(screen.getByRole("button", { name: "Replace Them" }));
 
       await waitFor(() =>
-        expect(backend.adoptExistingRom).toHaveBeenLastCalledWith(100, "/roms/snes/smw.sfc", "overwrite"),
+        expect(backend.adoptExistingRom).toHaveBeenLastCalledWith(100, CANDIDATE_A.path, "overwrite"),
       );
       expect(await screen.findByRole("button", { name: /^PLAY/ })).toBeInTheDocument();
     });
@@ -1983,7 +2009,6 @@ describe("PlayButton", () => {
         found: true,
         rom_id: 100,
         installed: false,
-        target_path_occupied: false,
         adoption_candidate_present: false,
         has_file_on_disk: true,
       });
@@ -2012,7 +2037,9 @@ describe("PlayButton", () => {
       // The newer answer lands first and is seen, so the stale one after it is judged against an answer that counts.
       await act(async () => answers[1]?.({ found: true, rom_id: 100, installed: false, has_file_on_disk: false }));
       await screen.findByRole("button", { name: "NO FILE ON ROMM" });
-      await act(async () => answers[0]?.({ found: true, rom_id: 100, installed: false, target_path_occupied: true }));
+      await act(async () =>
+        answers[0]?.({ found: true, rom_id: 100, installed: false, adoption_candidate_present: true }),
+      );
       await flushMacrotask();
 
       expect(screen.getByRole("button", { name: "NO FILE ON ROMM" })).toBeInTheDocument();
@@ -2023,7 +2050,7 @@ describe("PlayButton", () => {
         found: true,
         rom_id: 999,
         installed: false,
-        target_path_occupied: true,
+        adoption_candidate_present: true,
       });
 
       render(<PlayButton appId={APP_ID} />);
@@ -2037,7 +2064,7 @@ describe("PlayButton", () => {
         found: true,
         rom_id: 100,
         installed: false,
-        target_path_occupied: true,
+        adoption_candidate_present: true,
       });
       const { rerender } = render(<PlayButton appId={APP_ID} />);
       await screen.findByRole("button", { name: "USE EXISTING FILES" });

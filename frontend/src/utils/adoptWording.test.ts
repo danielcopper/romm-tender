@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   COLLISION_KIND_LABEL,
-  adoptButtonLabel,
+  UNUSABLE_DOWNLOAD_NOTE,
   adoptedToast,
   candidateDetail,
   candidatesTruncatedNote,
@@ -44,7 +44,6 @@ function occupied(overrides: Partial<TargetOccupiedResult> = {}): TargetOccupied
     },
     incoming: { name: "Game.sfc", size_bytes: 1024 },
     sizes_match: false,
-    adoptable: true,
     ...overrides,
   };
 }
@@ -93,17 +92,25 @@ describe("the modified line", () => {
   });
 });
 
+describe("UNUSABLE_DOWNLOAD_NOTE", () => {
+  it("says the download lands in Tender's library", () => {
+    expect(UNUSABLE_DOWNLOAD_NOTE).toBe(
+      "Nothing above is renamed, moved or deleted — the download lands in Tender's library under your server's name.",
+    );
+  });
+});
+
 describe("existingIntro", () => {
   it("places content at the game's own location", () => {
     expect(existingIntro(ofKind("dir"), false)).toBe(
-      "A folder is already where this game would be downloaded. Tender did not put it there, so it will not be " +
-        "touched until you decide.",
+      "A folder is already where this game would be downloaded in Tender's library. Tender holds no record of it " +
+        "for this game and cannot use it yet, so it will not be touched until you decide.",
     );
   });
 
   it("does not claim a candidate is where the download would land", () => {
     expect(existingIntro(occupied(), true)).toBe(
-      "This file carries this game's name. Tender did not put it there, so it will not be touched until you decide.",
+      "This file carries this game's name. Tender holds no record of it, so it will not be touched until you decide.",
     );
   });
 });
@@ -189,13 +196,6 @@ describe("the comparison's other lines", () => {
     expect(renameNotice(occupied({ incoming: { name: "Game (USA).sfc", size_bytes: 2048 } }))).toBe(
       "Using it renames it to Game (USA).sfc, and moves any saves and savestates named after it with it, so this " +
         "game works the same as one Tender downloaded.",
-    );
-  });
-
-  it("labels adopt as an offer, or says why it is not one", () => {
-    expect(adoptButtonLabel(occupied())).toBe("Use These Files");
-    expect(adoptButtonLabel({ ...ofKind("link"), adoptable: false })).toBe(
-      "Can't use this shortcut to somewhere else for this game",
     );
   });
 

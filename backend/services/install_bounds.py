@@ -6,9 +6,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from domain.retrodeck_folders import FolderRefused, folder_of
-from domain.rom_install import LIBRARY_FOLDER, RemovalBounds
-from lib.errors import NamedRefused, Refused
-from lib.path_safety import safe_join
+from domain.rom_install import RemovalBounds
+from lib.errors import Refused
+from lib.library_folder import PlatformFolderUnknown, library_platform_folder
+from lib.path_safety import PathTraversalError
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -16,12 +17,6 @@ if TYPE_CHECKING:
     from domain.refusal import DomainRefused
     from domain.rom_install import RomInstall
     from services.protocols import RetroDeckFolders, TenderFolderRecordsRefusalFn, UnitOfWorkFactory
-
-
-class PlatformFolderUnknown(NamedRefused):
-    """A library install whose game holds no platform folder in RomM yet, so its bound is not known."""
-
-    reason = "platform_folder_unknown"
 
 
 _PLATFORM_FOLDER_UNKNOWN_MESSAGE = (
@@ -51,10 +46,10 @@ class InstallBounds:
         return None if install.folder is None else self._records_refusal(install.folder)
 
     def bounds(self, installs: Sequence[RomInstall]) -> RemovalBounds[Refused | DomainRefused]:
-        retrodeck = [install for install in installs if install.folder is None]
-        folders = self._retrodeck_folders.rom_folders(install.system for install in retrodeck) if retrodeck else {}
+        retrodeck = [(install.rom_id, install.system) for install in installs if install.system is not None]
+        folders = self._retrodeck_folders.rom_folders([system for _, system in retrodeck]) if retrodeck else {}
         answer: dict[int, str | Refused | DomainRefused] = {
-            install.rom_id: folder_of(folders, install.system) for install in retrodeck
+            rom_id: folder_of(folders, system) for rom_id, system in retrodeck
         }
         library = [(install.rom_id, install.folder) for install in installs if install.folder is not None]
         if not library:
@@ -77,6 +72,6 @@ def _library_bound(folder: str, platform_folder: str | None) -> str | Refused:
     if platform_folder is None:
         return PlatformFolderUnknown(_PLATFORM_FOLDER_UNKNOWN_MESSAGE)
     try:
-        return safe_join(safe_join(folder, LIBRARY_FOLDER), platform_folder)
-    except ValueError as exc:
+        return library_platform_folder(folder, platform_folder)
+    except PathTraversalError as exc:
         return Refused("path_traversal", f"The game's platform folder in RomM is no folder inside the library: {exc}")

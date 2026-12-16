@@ -263,27 +263,28 @@ with `platform_system_unasked` and that reason — a broken systems file, a Retr
 the panel says that catalogue's reason with the download's ending — **"_Source_ has not been set up yet, so Tender
 cannot download its games."**, **"_Source_: ES-DE's systems file is broken, so Tender cannot download its games."**,
 **"_Source_'s emulator list cannot be read yet, so Tender cannot download its games."**; any other refusal, and a
-question that raised, leaves RetroDECK's folders not established.
+question that raised, refuses a download with `unavailable` (**"Tender could not ask the emulator sources which system
+_platform_ is, so it cannot download its games yet."**), and leaves RetroDECK's folders not established for a copy in
+them.
 
 **Which answer is taken.** One switched-on system is **found**, and every later question about the platform's games
-names it by the pair the answer named it with — the emulator list, the launch, the BIOS answer, a save's place and the
-folder a download lands in. **Tender picks no system of its own**: where the two pairs leave several switched-on systems
-(on RetroDECK with emu-atlas 0.35.0 the Amiga CD32, the Atari 8-bit, MSX, the Master System and the TurboGrafx-16 keep
-two each), the platform has **several**, and every later question is asked with the two pairs, which the resolver
-answers for those systems alike or for none ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where
-they answer alike (`unanimous`, since emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS
-answer are the systems' shared ones, and Tender's launch reading takes such an answer too (#2751 D3). No game reaches it
-yet: the download is refused, as below, and a game installed earlier is asked by the one system its install record holds
-(#2751 D4). Where they answer differently (`ambiguous`) there is no list, and the page says so. Such a game is linked
-into no frontend folder, since the folder is where the systems differ, and its page says so under Play: **"_Source_ has
-several systems for _platform_ (_systems_), and Tender links its games into none of them."** A download into RetroDECK
-and an adoption, which land in one system's folder, are refused until downloads land in Tender's own library
-([#2223](https://github.com/danielcopper/romm-tender/issues/2223),
-[#2738](https://github.com/danielcopper/romm-tender/issues/2738)), and the refusal and the platform's pages — and the
-emulator list where the systems answer differently — say **"_Source_ has several systems for _platform_ (_systems_), so
-Tender cannot download its games yet."** (`platform_systems_several`). Its BIOS downloads land in Tender's firmware
-store and are linked nowhere, since a link lands in one system's place, and the platform's BIOS answer says why
-(`store_only`). Choosing the system for the link is the user's, in a view that comes later.
+names it by the pair the answer named it with — the emulator list, the launch, the BIOS answer and a save's place.
+**Tender picks no system of its own**: where the two pairs leave several switched-on systems (on RetroDECK with
+emu-atlas 0.35.0 the Amiga CD32, the Atari 8-bit, MSX, the Master System and the TurboGrafx-16 keep two each), the
+platform has **several**, and every later question is asked with the two pairs, which the resolver answers for those
+systems alike or for none ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where they answer alike
+(`unanimous`, since emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS answer are the
+systems' shared ones, and Tender's launch reading takes such an answer too (#2751 D3). Such a platform downloads like
+any other: its games land in Tender's library, and a start of one asks the resolver with every system
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D53); a game installed earlier in RetroDECK's folder
+is asked by the one system its install record holds (#2751 D4). Where they answer differently (`ambiguous`) there is no
+list, and the page says so. Such a game is linked into no frontend folder, since the folder is where the systems differ,
+and its page says so under Play: **"_Source_ has several systems for _platform_ (_systems_), and Tender links its games
+into none of them."** An adoption of a copy in RetroDECK's ROM folder, which lies in one system's folder, is refused,
+and that refusal — and the emulator list where the systems answer differently — says **"_Source_ has several systems for
+_platform_ (_systems_)."** (`platform_systems_several`). Its BIOS downloads land in Tender's firmware store and are
+linked nowhere, since a link lands in one system's place, and the platform's BIOS answer says why (`store_only`).
+Choosing the system for the link is the user's, in a view that comes later.
 
 **Where there is none.** A platform with no system to use says which of five cases holds, each in a sentence of its own
 ([#2751](https://github.com/danielcopper/romm-tender/issues/2751) D2):
@@ -310,16 +311,16 @@ nothing is downloaded, and the platform's BIOS download and an adoption's replac
 use keeps a state it already has: an uninstalled game's save answer is not established, the search for a copy already on
 disk finds nothing, and the launch is not established.
 
-**Each source is asked for itself.** A download, and every question about where one would land — an uninstalled game's
-save answer, whether the target is taken, the search for a copy already there, an adoption's target — asks
-**RetroDECK**, the one source Tender downloads into, whatever its switch: the switch is the folder's question
-(`adapters/retrodeck_folders.py`). Every other question — the emulator choice, the BIOS answers, the platform page —
-asks the answering source (above), so a platform can be one system in RetroDECK and another in EmuDeck. **An installed
-game keeps the system its install record holds** for its saves, its emulator choice, its BIOS answer, the BIOS download
-started from its page and its launch (`PlatformSystems.rom_system`), and every question names it by that stored name — a
-download records the key of the pair its platform's answer named, and is asked by it from the moment its folder is
-taken; only a new download, and the platform page's BIOS download, follow the source's current answer. A source that
-renames, moves or drops a system is not followed yet.
+**Each source is asked for itself.** A question about a copy of a game in RetroDECK's ROM folder — the search for one,
+an adoption's target — asks **RetroDECK**, whatever its switch: the switch is the folder's question
+(`adapters/retrodeck_folders.py`). Every other question — a download, an uninstalled game's save answer, the emulator
+choice, the BIOS answers, the platform page — asks the answering source (above), so a platform can be one system in
+RetroDECK and another in EmuDeck. **A game installed in RetroDECK's ROM folder keeps the system its install record
+holds** for its saves, its emulator choice, its BIOS answer, the BIOS download started from its page and its launch
+(`PlatformSystems.rom_system`), and every question names it by that stored name; an adoption records the key of the pair
+its platform's answer named. A game installed in Tender's library records no system and is asked about by its platform's
+current answer each time ([Database Design](database-design.md), `RomInstall`). A source that renames, moves or drops a
+system is not followed yet for a game in RetroDECK's folder.
 
 **The platform record is kept.** `kv_config`'s `platform_ids` keeps a record of each platform RomM lists, keyed by the
 platform's folder in RomM (`fs_slug`): its slug, its folder, its RomM id, its `name` (none where the listing gives no
@@ -562,8 +563,13 @@ The shortcut's launch options are its appId, and the answer names them; the pane
 Steam starts `tender-rom-launcher <appId>`, which ignores every word after the appId, claims the file by renaming it,
 removes it and runs the command in its folder; with no file, or one older than 30 seconds, it starts nothing and says so
 on its error output (D11 — what it says to the player is #2230's). A refusal of `prepare_game_start` stops the start:
-`not_found` for a game with no shortcut, `not_installed`, `cannot_start` with the game's `start` where its entry cannot
-start it or the resolver gives no complete command, and `start_unavailable` where the command cannot be handed over.
+`not_found` for a game with no shortcut, `not_installed`, `folder_unreachable` for a game installed in a Tender folder
+that cannot be reached (a reachable one the settings no longer name starts,
+[#2223](https://github.com/danielcopper/romm-tender/issues/2223) D54), `cannot_start` with the game's `start` where its
+entry cannot start it or the resolver gives no complete command, and `start_unavailable` where the command cannot be
+handed over. A start of a game installed in the library asks the system the resolver names for its platform at that
+moment ([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D39), and where none is named its entry cannot
+start it.
 
 ## Application: a start asks, a shortcut carries nothing
 
@@ -678,19 +684,16 @@ Play is off with that reason (D23 as changed 2026-11-26).
 save-path, core, and displayed-filename derivations are untouched. See
 [ADR-0019](../adr/0019-folder-as-launch-target.md).
 
-**The folder is named as ES-DE scans it.** A folder-boot download's folder is renamed `<game>.ps3` (`ps3_folder_rename`,
-`domain/rom_files.py`; [#2195](https://github.com/danielcopper/romm-tender/issues/2195) D11), the name ps3's accept-list
-carries for a game kept as a folder. A folder whose name already ends in a suffix the accept-list carries, compared
-verbatim as ES-DE compares it, keeps its name, and so does one whose new name is taken: nothing is moved over another
-folder. A download whose game folder lies exactly one level inside the folder it was unpacked into has that game folder
-placed as the folder itself (`ps3_folder_lift`, D39) — only where the game folder is its only entry, so nothing beside
-it is deleted or left outside the install. An older install is renamed and lifted once by the one-time naming step at
-start-up (D27, D39; see [Launch-target validation](backend-architecture.md#launch-target-validation)). A game's start
-depends on neither its folder's name nor its level ([#2221](https://github.com/danielcopper/romm-tender/issues/2221)
-D3). Tender's table of the boot folder (`FOLDER_BOOT_MARKERS`, `domain/rom_files.py`) is read only by the download and
-the one-time naming step, which recognise a PS3 game kept as a folder by it until the download into Tender's own library
-([#2737](https://github.com/danielcopper/romm-tender/issues/2737)) decides each of them; neither a start nor a question
-about one reads it ([#2221](https://github.com/danielcopper/romm-tender/issues/2221) D22).
+**The folder keeps RomM's shape.** A game an emulator starts as a whole folder lies in the library as `<Game>/`, named
+exactly as RomM's folder, like every game RomM holds as a folder
+([#2223](https://github.com/danielcopper/romm-tender/issues/2223) D35, D42); no folder is renamed after a suffix ES-DE
+scans for, and none is lifted out of the folder it was unpacked into (D50). Beyond `detect_launch_file`'s `EBOOT.BIN`
+rule, which picks its launch file, Tender keeps no table of the files that mark such a game: a download writes a
+playlist only where the resolver states the system accepts `.m3u` (ps3's carry none), and the folder the emulator mounts
+is the resolver's `boots.disc_root`, asked at the start. A `PS3_DISC.SFB` that arrives as `PS3_DISC.SFB.txt` stays as
+RomM serves it (D51): which file RPCS3 needs is the resolver's fact, and the start is refused with its reason. A game's
+start depends on neither its folder's name nor its level
+([#2221](https://github.com/danielcopper/romm-tender/issues/2221) D3).
 
 ### The picker use cases
 

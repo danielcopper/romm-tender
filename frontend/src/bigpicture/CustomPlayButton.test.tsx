@@ -852,7 +852,7 @@ describe("CustomPlayButton — cancel X on active download (#1049)", () => {
   });
 
   it("keeps what it found on disk when the backend holds no download to cancel", async () => {
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: true });
+    mockCachedDetail({ rom_id: 42, installed: false, adoption_candidate_present: true });
     const utils = render(<CustomPlayButton appId={100} />);
     const useExisting = await utils.findByText("Use Existing Files");
     await act(async () => {
@@ -1055,7 +1055,6 @@ describe("CustomPlayButton — pause/resume on active download (#1124)", () => {
       existing: { name: "Game 1", path: "/roms/psx/Game 1", kind: "dir", size_bytes: 2048, modified_at: 0 },
       incoming: { name: "Game 1", size_bytes: 2048 },
       sizes_match: true,
-      adoptable: true,
     });
     const { findByLabelText } = await renderActive(42, { status: "paused", resumable: true });
     const menu = openMenu(await findByLabelText("Download actions"));
@@ -5519,7 +5518,25 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
     existing: { name: "game.z64", path: "/roms/n64/game.z64", kind: "file" as const, size_bytes: 2048, modified_at: 0 },
     incoming: { name: "game.z64", size_bytes: 1024 },
     sizes_match: false,
-    adoptable: true,
+  };
+  const COPY_PATH = "/roms/n64/game (U).z64";
+  const ONE_COPY = {
+    success: false as const,
+    reason: "adoption_candidates" as const,
+    message: "'game (U).z64' is already on this device",
+    incoming: { name: "game.z64", size_bytes: 2048 },
+    candidates: [
+      {
+        name: "game (U).z64",
+        path: COPY_PATH,
+        is_dir: false,
+        size_bytes: 2048,
+        modified_at: 0,
+        evidence: "size" as const,
+        detail: "Exactly the size the server would send",
+      },
+    ],
+    truncated: false,
   };
 
   beforeEach(() => {
@@ -5531,18 +5548,6 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
     vi.mocked(toaster.toast).mockClear();
   });
 
-  it("labels the button 'Use Existing Files' when the cached stat found content", async () => {
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: true });
-    const { findByText } = render(<CustomPlayButton appId={100} />);
-    expect(await findByText("Use Existing Files")).toBeTruthy();
-  });
-
-  it("still says Download when nothing is in the way", async () => {
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: false });
-    const { findByText } = render(<CustomPlayButton appId={100} />);
-    expect(await findByText("Download")).toBeTruthy();
-  });
-
   it("labels the button 'Use Existing Files' when the folder holds a candidate", async () => {
     // The whole point of searching at page open: the user should not have to
     // press Download to learn their own copy is sitting there under another name.
@@ -5551,11 +5556,10 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
     expect(await findByText("Use Existing Files")).toBeTruthy();
   });
 
-  it("says Download when neither the target nor the folder holds anything", async () => {
+  it("says Download when RetroDECK's ROM folder holds no copy", async () => {
     mockCachedDetail({
       rom_id: 42,
       installed: false,
-      target_path_occupied: false,
       adoption_candidate_present: false,
     });
     const { findByText } = render(<CustomPlayButton appId={100} />);
@@ -5578,7 +5582,6 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
       rom_id: 43,
       rom_name: "Other Version",
       installed: false,
-      target_path_occupied: false,
       adoption_candidate_present: true,
     } as CachedGameDetail);
     await act(async () => {
@@ -5592,10 +5595,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
   });
 
   it("stops saying 'Use Existing Files' once the files are uninstalled", async () => {
-    // The stat that set the flag ran at mount. An uninstall deletes exactly the
-    // content it found, so the label has to go back — otherwise it names files
-    // that are no longer there.
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: true });
+    mockCachedDetail({ rom_id: 42, installed: false, adoption_candidate_present: true });
     const utils = render(<CustomPlayButton appId={100} />);
     expect(await utils.findByText("Use Existing Files")).toBeTruthy();
 
@@ -5608,9 +5608,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
   });
 
   it("stops saying 'Use Existing Files' when a transfer is cancelled", async () => {
-    // A cancelled replace-download already removed a multi-file ROM's directory
-    // at admission, so the stat behind the label is spent.
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: true });
+    mockCachedDetail({ rom_id: 42, installed: false, adoption_candidate_present: true });
     const utils = render(<CustomPlayButton appId={100} />);
     expect(await utils.findByText("Use Existing Files")).toBeTruthy();
 
@@ -5631,7 +5629,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
   });
 
   it("stops saying 'Use Existing Files' when a download fails", async () => {
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: true });
+    mockCachedDetail({ rom_id: 42, installed: false, adoption_candidate_present: true });
     const utils = render(<CustomPlayButton appId={100} />);
     expect(await utils.findByText("Use Existing Files")).toBeTruthy();
 
@@ -5647,9 +5645,8 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
     expect(await utils.findByText("Download")).toBeTruthy();
   });
 
-  it("a version switch takes the incoming ROM's occupancy, not the outgoing one's", async () => {
-    // The outgoing version's answer says nothing about where the new one lives.
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: true });
+  it("a version switch takes the incoming ROM's copy answer, not the outgoing one's", async () => {
+    mockCachedDetail({ rom_id: 42, installed: false, adoption_candidate_present: true });
     const utils = render(<CustomPlayButton appId={100} />);
     expect(await utils.findByText("Use Existing Files")).toBeTruthy();
 
@@ -5658,7 +5655,6 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
       rom_id: 43,
       rom_name: "Other version",
       installed: false,
-      target_path_occupied: false,
     });
     await act(async () => {
       globalThis.dispatchEvent(
@@ -5668,28 +5664,6 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
     });
 
     expect(await utils.findByText("Download")).toBeTruthy();
-  });
-
-  it("a version switch to an occupied ROM says so", async () => {
-    mockCachedDetail({ rom_id: 42, installed: false, target_path_occupied: false });
-    const utils = render(<CustomPlayButton appId={100} />);
-    expect(await utils.findByText("Download")).toBeTruthy();
-
-    vi.mocked(getCachedGameDetail).mockResolvedValue({
-      found: true,
-      rom_id: 43,
-      rom_name: "Other version",
-      installed: false,
-      target_path_occupied: true,
-    });
-    await act(async () => {
-      globalThis.dispatchEvent(
-        new CustomEvent("romm_data_changed", { detail: { type: "version_switched", app_id: 100, rom_id: 43 } }),
-      );
-      await Promise.resolve();
-    });
-
-    expect(await utils.findByText("Use Existing Files")).toBeTruthy();
   });
 
   it("a version switch takes the incoming ROM's answer on whether RomM holds a file", async () => {
@@ -5727,7 +5701,8 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
 
     expect(vi.mocked(showAdoptExistingModal)).toHaveBeenCalledWith(42, OCCUPIED);
     expect(vi.mocked(toaster.toast)).not.toHaveBeenCalled();
-    await utils.findByText("Use Existing Files");
+    expect(utils.getByText("Download")).toBeTruthy();
+    expect(utils.queryByText("Use Existing Files")).toBeNull();
   });
 
   it("logs a download press whose dialog rejects as an error, not as a failed start", async () => {
@@ -5791,7 +5766,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
 
   it("adopt records the install and writes nothing to the shortcut", async () => {
     mockCachedDetail({ rom_id: 42, installed: false });
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(ONE_COPY);
     vi.mocked(showAdoptExistingModal).mockResolvedValue("adopt");
     vi.mocked(backend.adoptExistingRom).mockResolvedValue({
       success: true,
@@ -5806,9 +5781,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
       btn.click();
     });
 
-    // The shown path as the candidate and a null collision answer: content at the
-    // game's own location, with no rename and so nothing to collide.
-    expect(vi.mocked(backend.adoptExistingRom)).toHaveBeenCalledWith(42, "/roms/n64/game.z64", null);
+    expect(vi.mocked(backend.adoptExistingRom)).toHaveBeenCalledWith(42, COPY_PATH, null);
     // The shortcut carries its appId; the next start asks with the adopted install.
     expect(vi.mocked(setLaunchOptionsConfirmed)).not.toHaveBeenCalled();
     await utils.findByText("Play");
@@ -5820,7 +5793,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
     // frontend must stay inert to if one ever arrives anyway: no Steam write,
     // and no lease taken out that nothing would give back.
     mockCachedDetail({ rom_id: 42, installed: false });
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(ONE_COPY);
     vi.mocked(showAdoptExistingModal).mockResolvedValue("adopt");
     vi.mocked(backend.adoptExistingRom).mockResolvedValue({
       success: true,
@@ -5841,7 +5814,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
 
   it("a refused adoption surfaces its message and leaves the button on the download state", async () => {
     mockCachedDetail({ rom_id: 42, installed: false });
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(ONE_COPY);
     vi.mocked(showAdoptExistingModal).mockResolvedValue("adopt");
     vi.mocked(backend.adoptExistingRom).mockResolvedValue({
       success: false,
@@ -5864,7 +5837,7 @@ describe("CustomPlayButton — content already on disk (#260)", () => {
 
   it("a thrown adoption is surfaced rather than swallowed", async () => {
     mockCachedDetail({ rom_id: 42, installed: false });
-    vi.mocked(backend.startDownload).mockResolvedValue(OCCUPIED);
+    vi.mocked(backend.startDownload).mockResolvedValue(ONE_COPY);
     vi.mocked(showAdoptExistingModal).mockResolvedValue("adopt");
     vi.mocked(backend.adoptExistingRom).mockRejectedValue(new Error("bridge down"));
     const utils = render(<CustomPlayButton appId={100} />);

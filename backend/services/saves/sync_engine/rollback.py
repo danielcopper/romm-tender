@@ -240,7 +240,7 @@ class RollbackOrchestrator:
         device_id: LiveDeviceId,
         server: dict[str, Any],
         saves_dir: str,
-        system: str,
+        system: str | None,
         rom_name: str,
         save_names: tuple[str, ...],
     ) -> None:
@@ -289,7 +289,7 @@ class RollbackOrchestrator:
         core_so: str | None,
         server: dict[str, Any],
         saves_dir: str,
-        system: str,
+        system: str | None,
         rom_name: str,
         save_names: tuple[str, ...],
     ) -> None:

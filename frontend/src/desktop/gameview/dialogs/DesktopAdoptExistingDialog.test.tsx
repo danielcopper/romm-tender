@@ -21,7 +21,6 @@ function occupied(overrides: Partial<TargetOccupiedResult> = {}): TargetOccupied
     existing: { name: "Game.sfc", path: "/roms/snes/Game.sfc", kind: "file", size_bytes: 2048, modified_at: 0 },
     incoming: { name: "Game.sfc", size_bytes: 1024 },
     sizes_match: false,
-    adoptable: true,
     ...overrides,
   };
 }
@@ -47,7 +46,10 @@ describe("DesktopAdoptExistingDialog", () => {
   it("states both sides and how they relate, in the shared words", () => {
     renderDialog();
     const dialog = screen.getByRole("dialog", { name: "This Game Is Already on Your Device" });
-    expect(dialog).toHaveTextContent("A file is already where this game would be downloaded.");
+    expect(dialog).toHaveTextContent(
+      "A file is already where this game would be downloaded in Tender's library. Tender holds no record of it " +
+        "for this game and cannot use it yet",
+    );
     expect(dialog).toHaveTextContent("On this device");
     expect(dialog).toHaveTextContent("On the server");
     expect(dialog).toHaveTextContent("What is here is 1.0 KB larger than what the server would send.");
@@ -65,8 +67,16 @@ describe("DesktopAdoptExistingDialog", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("This file carries this game's name.");
   });
 
+  it("offers only to replace or to cancel where the download would write", () => {
+    renderDialog();
+    expect(screen.queryByRole("button", { name: "Use These Files" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Check Against Server" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download Instead" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeInTheDocument();
+  });
+
   it("resolves adopt, and cancel from Cancel, Escape and the backdrop", () => {
-    const { onChoice } = renderDialog();
+    const { onChoice } = renderDialog({ candidatePath: "/roms/snes/Other.sfc" });
     fireEvent.click(screen.getByRole("button", { name: "Use These Files" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     fireEvent.keyDown(window, { key: "Escape" });
@@ -74,18 +84,8 @@ describe("DesktopAdoptExistingDialog", () => {
     expect(onChoice.mock.calls).toEqual([["adopt"], ["cancel"], ["cancel"], ["cancel"]]);
   });
 
-  it("disables the adopt exit for content it cannot use, and says why", () => {
-    const { onChoice } = renderDialog({
-      occupied: occupied({ existing: { ...occupied().existing, kind: "link" }, sizes_match: null, adoptable: false }),
-    });
-    const adopt = screen.getByRole("button", { name: "Can't use this shortcut to somewhere else for this game" });
-    expect(adopt).toBeDisabled();
-    fireEvent.click(adopt);
-    expect(onChoice).not.toHaveBeenCalled();
-  });
-
   it("asks a second time before the destructive exit, and Go Back returns to the choice", () => {
-    const { onChoice } = renderDialog();
+    const { onChoice } = renderDialog({ candidatePath: "/roms/snes/Other.sfc" });
     fireEvent.click(screen.getByRole("button", { name: "Download Instead" }));
 
     expect(screen.getByText(/Downloading deletes the file that is here now — Game\.sfc, 2\.0 KB/)).toBeInTheDocument();
@@ -134,7 +134,7 @@ describe("DesktopAdoptExistingDialog", () => {
 
   it("colours a match as one, and reports an unreachable server when the check throws", async () => {
     vi.mocked(verifyExistingContent).mockResolvedValueOnce({ status: "match", message: "Identical", differences: [] });
-    renderDialog();
+    renderDialog({ candidatePath: "/roms/snes/Other.sfc" });
     fireEvent.click(screen.getByRole("button", { name: "Check Against Server" }));
     expect((await screen.findByText("Identical")).style.color).toBe("#5ba32b");
 

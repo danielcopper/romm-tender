@@ -24,6 +24,7 @@ from services.downloads._names import extract_dir_name_for
 if TYPE_CHECKING:
     import logging
 
+    from services.downloads._landing import DownloadLanding
     from services.downloads._state import DownloadsStateBox
     from services.downloads.queue import DownloadQueue
     from services.downloads.unpack import DownloadUnpacker
@@ -61,13 +62,12 @@ class DownloadTransfer:
         self._logger = config.logger
 
     def _post_download_multi_io(
-        self, rom_id, rom_detail, target_path, extract_progress, system, extract_dir_name, reserved_bytes=0
+        self, rom_id, rom_detail, target_path, extract_progress, landing, extract_dir_name, reserved_bytes=0
     ):
-        """Sync helper for :meth:`run` multi-file — extraction + renames in executor.
+        """Sync helper for :meth:`run` multi-file — the extraction, in the executor.
 
-        *extract_dir_name* is the ROM-identity-derived, sanitized base name for
-        the extract directory (``_names.safe_extract_dir_name``) — never a
-        name derived from ``files[0]``. Returns ``(launch_file, error)`` as
+        *extract_dir_name* is the sanitized base name for the extract directory
+        (``_names.safe_extract_dir_name``). Returns ``(launch_file, error)`` as
         ``DownloadUnpacker.unpack_and_record`` does.
         """
         return self._unpacker.finish_multi(
@@ -75,7 +75,7 @@ class DownloadTransfer:
             rom_detail,
             target_path,
             os.path.join(os.path.dirname(target_path), extract_dir_name),
-            system,
+            landing,
             progress_callback=extract_progress,
             reserved_bytes=reserved_bytes,
         )
@@ -86,7 +86,7 @@ class DownloadTransfer:
         rom_detail,
         target_path,
         extract_progress,
-        system,
+        landing,
         extract_dir_name="",
         reserved_bytes=0,
         rel_path=None,
@@ -103,7 +103,7 @@ class DownloadTransfer:
             rom_detail,
             target_path,
             os.path.join(os.path.dirname(target_path), extract_dir_name) if extract_dir_name else None,
-            system,
+            landing,
             progress_callback=extract_progress,
             reserved_bytes=reserved_bytes,
             rel_path=rel_path,
@@ -152,7 +152,16 @@ class DownloadTransfer:
         return (None, False)
 
     async def run(
-        self, rom_id, rom_detail, target_path, system, file_name, control, *, platform_name: str, resume=False
+        self,
+        rom_id,
+        rom_detail,
+        target_path,
+        landing: DownloadLanding,
+        file_name,
+        control,
+        *,
+        platform_name: str,
+        resume=False,
     ):
         """Run one admitted download to its end, and give back what its admission registered.
 
@@ -169,23 +178,12 @@ class DownloadTransfer:
         rom_name = rom_detail.get("name", file_name)
         fetch = plan_fetch(rom_detail, file_name, self._romm_api)
         has_multiple = fetch.zipped
-        # What a failure tears down: the folder this download creates for the
-        # game, whether it unpacks a zip into it or places one file there.
-        creates_folder = has_multiple or lands_as_folder(rom_detail)
-        # Name the extract dir from the ROM's identity, not files[0] (which may be
-        # an arbitrary inner asset for a nested-single folder game). Computed once
-        # here and threaded to both the extraction and the cleanup so the dir a
-        # failure tears down matches the dir extraction created.
         extract_dir_name = extract_dir_name_for(rom_detail, target_path, self._logger)
         progress_callback = self._queue.make_progress_callback(rom_id, rom_name, platform_name, file_name, control)
         on_meta = self._queue.make_on_meta(rom_id, rom_name, platform_name, file_name)
         extract_progress = self._queue.make_progress_callback(
             rom_id, rom_name, platform_name, file_name, phase="extracting"
         )
-        # Tracks the resolved launch path once extraction returns it, so a
-        # failure AFTER the ES-DE collapse rename cleans up the *renamed* dir
-        # (``os.path.dirname(final_path)``) — not just the staging name.
-        final_path: str | None = None
         # The post-IO commit future, declared before the try so the cancel
         # handler can reconcile a race-committed install (#1049). Stays ``None``
         # while waiting on the concurrency semaphore or during the transfer.
@@ -216,7 +214,7 @@ class DownloadTransfer:
                         rom_detail,
                         target_path,
                         extract_progress,
-                        system,
+                        landing,
                         extract_dir_name,
                         self._state.bytes_reserved_by_others(rom_id, self._queue.entries),
                     )
@@ -237,7 +235,7 @@ class DownloadTransfer:
                         rom_detail,
                         target_path,
                         extract_progress,
-                        system,
+                        landing,
                         extract_dir_name,
                         self._state.bytes_reserved_by_others(rom_id, self._queue.entries),
                         _place_in_folder_at(fetch, file_name) if lands_as_folder(rom_detail) else None,
@@ -271,7 +269,7 @@ class DownloadTransfer:
                 self._logger.info(f"Download paused: {rom_name}")
             else:
                 self._queue.mark_cancelled(rom_id)
-                self._unpacker.remove_partial_download(target_path, creates_folder, extract_dir_name, final_path)
+                self._unpacker.remove_partial_tmp_files(target_path)
                 # #1017: emit a terminal frame so the frontend resets the button
                 # out of its downloading state (the global cancel path was silent).
                 await self._queue.report_cancelled(rom_id, rom_name, platform_name, file_name)
@@ -280,7 +278,7 @@ class DownloadTransfer:
 
         except Exception as e:
             self._queue.mark_failed(rom_id, str(e))
-            self._cleanup_failed_download(e, target_path, creates_folder, extract_dir_name, final_path)
+            self._cleanup_failed_download(e, target_path)
             self._logger.error(f"Download failed for {rom_name}: {e}")
             await self._emit("download_failed", failed_frame(rom_id, rom_name, platform_name, str(e)))
 
@@ -288,12 +286,10 @@ class DownloadTransfer:
             self._state.release(rom_id, control)
             self._queue.prune()
 
-    def _cleanup_failed_download(self, error, target_path, has_multiple, extract_dir_name, final_path) -> None:
-        """Remove what a failed download left behind (``DownloadUnpacker.remove_partial_download``)."""
-        # Too little space to unpack keeps the download whole for a retry; nothing
-        # was extracted yet, so there is nothing else to remove.
+    def _cleanup_failed_download(self, error, target_path) -> None:
+        # Too little space to unpack keeps the download whole for a retry.
         if not isinstance(error, NotEnoughSpaceToUnpack):
-            self._unpacker.remove_partial_download(target_path, has_multiple, extract_dir_name, final_path)
+            self._unpacker.remove_partial_tmp_files(target_path)
 
     async def _fetch_unless_whole(
         self, rom_id, fetch: DownloadFetch, file_name, target_path, progress_callback, partial_path, *, resume, on_meta

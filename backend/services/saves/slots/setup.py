@@ -593,7 +593,7 @@ class SetupWizard:
         save_state: RomSaveSyncState,
         device_id: LiveDeviceId,
         saves_dir: str,
-        system: str,
+        system: str | None,
         core_so: str | None,
         default_slot: str | None,
         cleanup_limit: int | None,

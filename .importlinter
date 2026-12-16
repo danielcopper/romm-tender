@@ -177,7 +177,6 @@ modules =
     services.playtime
     services.prune
     services.prune_leases
-    services.ps3_folder_naming
     services.rom_adoption
     services.rom_install_recorder
     services.rom_removal

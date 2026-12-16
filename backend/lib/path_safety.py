@@ -120,8 +120,8 @@ def safe_join(base: str, *parts: str, allow_base: bool = False) -> str:
 
     Legitimate multi-component parts (e.g. the registry ``dc/dc_boot.bin``)
     are allowed as long as the resolved path stays under ``base``. Raises
-    :class:`PathTraversalError` otherwise; returns the resolved absolute
-    path on success.
+    :class:`PathTraversalError` otherwise, and for a part holding a NUL byte;
+    returns the resolved absolute path on success.
 
     ``allow_base`` widens containment from *strictly below* to *at or
     below*, and nothing else — an escape is still refused. It exists for
@@ -135,6 +135,8 @@ def safe_join(base: str, *parts: str, allow_base: bool = False) -> str:
     the base is not a destination, and ``""`` resolving onto it would be a
     write at the directory itself.
     """
+    if any("\x00" in part for part in parts):
+        raise PathTraversalError("path component contains a NUL byte")
     real_base = os.path.realpath(base)
     real_joined = os.path.realpath(os.path.join(base, *parts))
     if allow_base and real_joined == real_base:

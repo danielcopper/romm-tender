@@ -28,6 +28,7 @@ from fakes.fake_platform_systems import FakePlatformSystems, platform_answer
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_settings_persister import FakeSettingsPersister
 from fakes.fake_start_commands import FakeStartCommands
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
@@ -51,7 +52,7 @@ from domain.firmware_wants import (
     FolderVerdict,
 )
 from domain.platform_system import NO_SYSTEM, SWITCHED_OFF
-from domain.retrodeck_folders import GAME_DOWNLOAD, finding_refusal, no_bios_root, switched_off
+from domain.retrodeck_folders import copy_switched_off, finding_refusal, no_bios_root
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
 from domain.tender_folder import DRIVE_NOT_MOUNTED, FOLDER_NOT_CURRENT
@@ -661,7 +662,7 @@ class TestWhileRetroDeckIsSwitchedOff:
 
     @staticmethod
     def _switched_off(tmp_path) -> FakeRetroDeckFolders:
-        return FakeRetroDeckFolders(bios=str(tmp_path / "bios"), download_refusal=switched_off(GAME_DOWNLOAD))
+        return FakeRetroDeckFolders(bios=str(tmp_path / "bios"), copy_refusal=copy_switched_off())
 
     @pytest.mark.asyncio
     async def test_a_row_nothing_declares_could_not_be_established(self, firmware, tmp_path):
@@ -3909,8 +3910,7 @@ def _rom_scoped_surfaces(
             achievements=MagicMock(),
             active_core=active_core,
             path_exists=FakePathExistsReader(),
-            retrodeck_folders=FakeRetroDeckFolders(),
-            platform_systems=platform_systems,
+            tender_folder=FakeTenderFolderPlace(),
             candidate_probe=lambda keys, fs_name: False,
         )
     )

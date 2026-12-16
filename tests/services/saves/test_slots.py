@@ -1652,7 +1652,7 @@ class TestWhetherAGamesSavesSync:
         assert result["available"] is True
         assert result["installed"] is False
         assert result["established"] is True
-        assert reader.calls == [("gba", str(tmp_path / "retrodeck" / "roms" / "gba" / "pokemon.gba"), None)]
+        assert reader.calls == [("gba", str(tmp_path / "home" / "Tender" / "roms" / "gba" / "pokemon.gba"), None)]
         assert fake.call_log == []
 
     @pytest.mark.asyncio

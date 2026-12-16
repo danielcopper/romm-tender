@@ -1,7 +1,8 @@
 /**
  * The desktop client's comparison dialog: what is already on the device beside
- * what the server would send, with the content check on a button and three
- * exits — use what is there, download instead, or cancel. Big Picture's
+ * what the server would send, with the content check on a button; its exits are
+ * download instead, or cancel, and for a copy the search found, use what is
+ * there. Big Picture's
  * `AdoptExistingModal` is the other drawing of the same dialog; the words are
  * both surfaces' (`utils/adoptWording.ts`).
  *
@@ -17,9 +18,9 @@ import {
   DOWNLOAD_INSTEAD_LABEL,
   EXISTING_TITLE,
   GO_BACK_LABEL,
+  USE_THESE_FILES_LABEL,
   ON_THE_SERVER_HEADING,
   ON_THIS_DEVICE_HEADING,
-  adoptButtonLabel,
   existingIntro,
   existingSize,
   incomingSize,
@@ -134,22 +135,21 @@ export const DesktopAdoptExistingDialog: FC<DesktopAdoptExistingDialogProps> = (
         </div>
       ) : (
         <div style={DIALOG_ACTIONS_STYLE}>
-          <button
-            type="button"
-            style={dialogButtonStyle("primary", !occupied.adoptable)}
-            disabled={!occupied.adoptable}
-            onClick={() => onChoice("adopt")}
-          >
-            {adoptButtonLabel(occupied)}
-          </button>
-          <button
-            type="button"
-            style={dialogButtonStyle("secondary", verifying)}
-            disabled={verifying}
-            onClick={() => detach(verify())}
-          >
-            {CHECK_AGAINST_SERVER_LABEL}
-          </button>
+          {candidate && (
+            <>
+              <button type="button" style={dialogButtonStyle("primary")} onClick={() => onChoice("adopt")}>
+                {USE_THESE_FILES_LABEL}
+              </button>
+              <button
+                type="button"
+                style={dialogButtonStyle("secondary", verifying)}
+                disabled={verifying}
+                onClick={() => detach(verify())}
+              >
+                {CHECK_AGAINST_SERVER_LABEL}
+              </button>
+            </>
+          )}
           <button type="button" style={dialogButtonStyle("secondary")} onClick={() => setConfirmingReplace(true)}>
             {DOWNLOAD_INSTEAD_LABEL}
           </button>

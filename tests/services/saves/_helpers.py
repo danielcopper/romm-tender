@@ -16,6 +16,7 @@ from fakes.fake_running_rom_ids import FakeRunningRomIds
 from fakes.fake_save_api import FakeSaveApi
 from fakes.fake_save_location_reader import FakeSaveLocationReader
 from fakes.fake_settings_persister import FakeSettingsPersister
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
@@ -77,6 +78,7 @@ def make_parts(
             saves=str(tmp_path / "saves"),
             roms=str(tmp_path / "retrodeck" / "roms"),
         ),
+        "tender_folder": FakeTenderFolderPlace(str(tmp_path / "home")),
         "active_core": FakeActiveCoreResolver(default=(None, None)),
         # The stock RetroDECK layout: content-sorted under the saves root.
         "save_locations": FakeSaveLocationReader(saves_root=str(tmp_path / "saves")),
@@ -130,18 +132,26 @@ def _uow(svc) -> FakeUnitOfWork:
     return svc._uow_factory.uow
 
 
-def _seed_rom(svc, rom_id: int, *, platform_slug: str = "gba", fs_name: str | None = None) -> None:
+def _seed_rom(
+    svc,
+    rom_id: int,
+    *,
+    platform_slug: str = "gba",
+    fs_name: str | None = None,
+    platform_folder: str | None = None,
+) -> None:
     """Seed a ``Rom`` registry row so per-rom child writes pass the commit-time FK.
 
     ``fs_name`` is the RomM content filename; pass it when the test needs two
     rows to agree (or disagree) on the save identity they project onto.
+    ``platform_folder`` is RomM's folder for the platform, the slug without it.
     """
     with _uow(svc) as uow:
         uow.roms.save(
             Rom.synced(
                 rom_id=rom_id,
                 platform_slug=platform_slug,
-                platform_fs_slug=platform_slug,
+                platform_fs_slug=platform_folder if platform_folder is not None else platform_slug,
                 name=f"rom-{rom_id}",
                 fs_name=fs_name if fs_name is not None else f"rom-{rom_id}",
                 shortcut_app_id=rom_id,
@@ -290,7 +300,15 @@ def _install_rom(svc, tmp_path, rom_id=42, system="gba", file_name="pokemon.gba"
 
 
 def _seed_install(
-    svc, rom_id: int, *, file_path: str, system: str, platform_slug: str, rom_dir: str | None = None, allow_empty=False
+    svc,
+    rom_id: int,
+    *,
+    file_path: str,
+    system: str | None,
+    platform_slug: str,
+    rom_dir: str | None = None,
+    folder: str | None = None,
+    allow_empty=False,
 ) -> None:
     """Seed a ``RomInstall`` with arbitrary fields (for path/system edge-case tests).
 
@@ -307,6 +325,7 @@ def _seed_install(
         system=system,
         installed_at="2026-01-01T00:00:00",
         origin=InstallOrigin.DOWNLOADED,
+        folder=folder,
     )
     with _uow(svc) as uow:
         uow.rom_installs.save(install)

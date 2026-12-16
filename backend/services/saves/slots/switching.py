@@ -379,7 +379,7 @@ class SlotSwitcher:
         self,
         rom_id: int,
         saves_dir: str,
-        system: str,
+        system: str | None,
         save_state: RomSaveSyncState,
         device_id: LiveDeviceId,
         targets: dict[str, dict[str, Any]],

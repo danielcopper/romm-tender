@@ -593,24 +593,18 @@ class Endpoints:
         )
 
     @route
-    async def adopt_existing_rom(self, rom_id, candidate_path=None, collision_choice=None):
-        """Record content already on disk as this ROM's install, without downloading.
+    async def adopt_existing_rom(self, rom_id, candidate_path, collision_choice=None):
+        """Record the copy the search offered at ``candidate_path`` as this ROM's install, without downloading.
 
-        ``candidate_path`` names an entry elsewhere in the platform directory when
-        the user picked one the search offered — it is renamed into place, saves
-        and savestates with it. ``collision_choice`` answers the second dialog
-        (``"overwrite"`` / ``"keep"``) and is null until that dialog has been
-        shown.
+        The copy is renamed into place, saves and savestates with it.
+        ``collision_choice`` answers the second dialog (``"overwrite"`` /
+        ``"keep"``) and is null until that dialog has been shown.
         """
         return await self._services.rom_adoption_service.adopt_existing_rom(rom_id, candidate_path, collision_choice)
 
     @route
-    async def verify_existing_content(self, rom_id, candidate_path=None):
-        """Compare content already on disk against RomM's checksums for this ROM.
-
-        ``candidate_path`` picks the entry to check when the user is deciding
-        about one the search offered; null checks this ROM's own target path.
-        """
+    async def verify_existing_content(self, rom_id, candidate_path):
+        """Compare the copy the search offered at ``candidate_path`` against RomM's checksums for this ROM."""
         return await self._services.rom_adoption_service.verify_existing_content(rom_id, candidate_path)
 
     @route

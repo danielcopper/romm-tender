@@ -8,7 +8,9 @@ under the folder yet, so these stand in for the first one that does.
 
 from __future__ import annotations
 
+import asyncio
 import os
+import threading
 from typing import Any
 
 import pytest
@@ -48,7 +50,8 @@ class _Rig:
         *records: _Records,
         sources: tuple[SourceRomFolders, ...] | None = (),
         cleanup: bool = False,
-        folder_unreachable: Refused | None = None,
+        folder_rule_refusal: Refused | None = None,
+        downloading: bool = False,
     ) -> None:
         self.home = tmp_path / "home"
         self.home.mkdir()
@@ -80,7 +83,8 @@ class _Rig:
                 settings_persister=self.persister,
                 uow_factory=self.uow_factory,
                 uuid_gen=FakeUuidGen(["the-folder-id"]),
-                conflict_rules=_make_conflict_rules(prune_conflicts=conflicts, folder_unreachable=folder_unreachable),
+                conflict_rules=_make_conflict_rules(prune_conflicts=conflicts, folder_rule_refusal=folder_rule_refusal),
+                downloads_unfinished=lambda: downloading,
                 loop=running_loop(),
                 log_debug=lambda msg: None,
             )
@@ -291,7 +295,7 @@ class TestTheFolderRule:
         rig = _Rig(tmp_path)
         rig.on_drive(rig.drive("SD", connected=False))
 
-        assert rig.service.unreachable_refusal() is None
+        assert rig.service.folder_rule_refusal() is None
 
     def test_with_something_recorded_under_an_unreachable_folder_the_rule_refuses_naming_it(self, tmp_path):
         rig = _Rig(tmp_path)
@@ -299,7 +303,7 @@ class TestTheFolderRule:
         rig.on_drive(sd)
         rig.records.folders.add(str(sd / "Tender"))
 
-        refusal = rig.service.unreachable_refusal()
+        refusal = rig.service.folder_rule_refusal()
 
         assert refusal is not None
         assert refusal.reason == "folder_unreachable"
@@ -309,7 +313,7 @@ class TestTheFolderRule:
         rig = _Rig(tmp_path, _Records(str(tmp_path / "home" / "Tender")))
         (rig.home / "Tender").mkdir()
 
-        assert rig.service.unreachable_refusal() is None
+        assert rig.service.folder_rule_refusal() is None
 
 
 class TestAChangeToARecord:
@@ -346,6 +350,44 @@ class TestAChangeToARecord:
             f"but the settings name {rig.home / 'Tender'} as Tender's folder."
         )
         assert refusal.details == {"folder": str(sd / "Tender"), "state": "folder_not_current"}
+
+
+class TestReachingAFolder:
+    def test_the_folder_in_use_is_reached_while_it_is_there(self, tmp_path):
+        rig = _Rig(tmp_path)
+        (rig.home / "Tender").mkdir()
+
+        assert rig.service.reach_refusal(str(rig.home / "Tender")) is None
+
+    @pytest.mark.parametrize("state", ["drive_not_mounted", "folder_missing"])
+    def test_the_folder_in_use_is_not_reached_while_it_cannot_be(self, tmp_path, state):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD", connected=state != "drive_not_mounted")
+        rig.on_drive(sd)
+
+        refusal = rig.service.reach_refusal(str(sd / "Tender"))
+
+        assert refusal is not None
+        assert refusal.reason == "folder_unreachable"
+        assert refusal.details == {"folder": str(sd / "Tender"), "state": state}
+
+    def test_another_folder_that_is_there_is_reached(self, tmp_path):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD")
+        (sd / "Tender").mkdir()
+        (rig.home / "Tender").mkdir()
+
+        assert rig.service.reach_refusal(str(sd / "Tender")) is None
+
+    def test_another_folder_that_is_gone_is_not_reached(self, tmp_path):
+        rig = _Rig(tmp_path)
+        gone = rig.drive("SD", connected=False)
+        (rig.home / "Tender").mkdir()
+
+        refusal = rig.service.reach_refusal(str(gone / "Tender"))
+
+        assert refusal is not None
+        assert refusal.details == {"folder": str(gone / "Tender"), "state": "folder_missing"}
 
 
 class TestARecordUnderAnotherFolder:
@@ -731,6 +773,129 @@ class TestChoosingAPlace:
         assert state["elsewhere"] == [str(sd / "Tender")]
 
 
+class TestChoosingAPlaceWhileADownloadIsUnfinished:
+    async def test_choosing_a_place_is_refused_and_nothing_switches(self, tmp_path):
+        rig = _Rig(tmp_path, downloading=True)
+        sd = rig.drive("SD")
+
+        with pytest.raises(Refused) as refused:
+            await rig.service.choose_tender_place(str(sd))
+
+        assert refused.value.reason == "download_in_progress"
+        assert refused.value.message == (
+            "A download is queued, running or paused. Let it finish or cancel it, then choose the place again."
+        )
+        assert "tender_folder" not in rig.settings
+        assert not (sd / "Tender").exists()
+
+    async def test_going_back_to_the_default_place_is_refused(self, tmp_path):
+        rig = _Rig(tmp_path, downloading=True)
+        sd = rig.drive("SD")
+        rig.on_drive(sd)
+
+        with pytest.raises(Refused) as refused:
+            await rig.service.choose_tender_place(None)
+
+        assert refused.value.reason == "download_in_progress"
+        assert rig.settings["tender_folder"]["place"] == str(sd)
+
+    async def test_using_a_recorded_folder_is_refused(self, tmp_path):
+        sd_folder = tmp_path / "media" / "SD" / "Tender"
+        rig = _Rig(tmp_path, _Records(str(sd_folder)), downloading=True)
+        sd = rig.drive("SD")
+        (sd / "Tender").mkdir()
+
+        with pytest.raises(Refused) as refused:
+            await rig.service.use_recorded_tender_folder(str(sd_folder))
+
+        assert refused.value.reason == "download_in_progress"
+        assert "tender_folder" not in rig.settings
+
+
+class TestTheFolderRuleWhileThePlaceChanges:
+    """A download that starts or resumes while the place changes would land in either folder (#2223 D55)."""
+
+    @staticmethod
+    def _refusal_while_saving(rig: _Rig) -> list[Refused | None]:
+        seen: list[Refused | None] = []
+        save = rig.persister.save_settings
+
+        def saving() -> None:
+            seen.append(rig.service.folder_rule_refusal())
+            save()
+
+        rig.persister.save_settings = saving
+        return seen
+
+    async def test_choosing_a_place_refuses_the_rule_until_the_choice_ends(self, tmp_path):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD")
+        seen = self._refusal_while_saving(rig)
+
+        await rig.service.choose_tender_place(str(sd))
+
+        assert [(refusal.reason, refusal.message) for refusal in seen if refusal is not None] == [
+            ("folder_place_changing", "Tender's folder is being set to another place. Try again in a moment.")
+        ]
+        assert rig.service.folder_rule_refusal() is None
+
+    async def test_using_a_recorded_folder_refuses_the_rule_until_it_ends(self, tmp_path):
+        sd_folder = tmp_path / "media" / "SD" / "Tender"
+        rig = _Rig(tmp_path, _Records(str(sd_folder)))
+        sd = rig.drive("SD")
+        (sd / "Tender").mkdir()
+        seen = self._refusal_while_saving(rig)
+
+        await rig.service.use_recorded_tender_folder(str(sd_folder))
+
+        assert [refusal.reason for refusal in seen if refusal is not None] == ["folder_place_changing"]
+        assert rig.service.folder_rule_refusal() is None
+
+    async def test_a_second_change_while_one_is_under_way_is_refused_and_the_rule_refuses_until_the_first_ends(
+        self, tmp_path
+    ):
+        rig = _Rig(tmp_path)
+        sd = rig.drive("SD")
+        usb = rig.drive("USB")
+        saving = threading.Event()
+        release = threading.Event()
+        save = rig.persister.save_settings
+
+        def held() -> None:
+            saving.set()
+            release.wait(5)
+            save()
+
+        rig.persister.save_settings = held
+        first = asyncio.create_task(rig.service.choose_tender_place(str(sd)))
+        assert await asyncio.to_thread(saving.wait, 5)
+        rig.persister.save_settings = save
+        try:
+            with pytest.raises(Refused) as refused:
+                await rig.service.choose_tender_place(str(usb))
+            during = rig.service.folder_rule_refusal()
+        finally:
+            release.set()
+            await first
+
+        assert (refused.value.reason, refused.value.message) == (
+            "folder_place_changing",
+            "Tender's folder is being set to another place. Try again in a moment.",
+        )
+        assert during is not None
+        assert during.reason == "folder_place_changing"
+        assert rig.settings["tender_folder"]["place"] == str(sd)
+        assert rig.service.folder_rule_refusal() is None
+
+    async def test_a_refused_choice_leaves_the_rule_as_it_was(self, tmp_path):
+        rig = _Rig(tmp_path)
+
+        with pytest.raises(DomainRefused):
+            await rig.service.choose_tender_place("relative/path")
+
+        assert rig.service.folder_rule_refusal() is None
+
+
 class TestWhatIsRecordedElsewhere:
     async def test_after_a_reset_using_that_folder_puts_the_setting_back_and_copies_nothing(self, tmp_path):
         sd_folder = tmp_path / "media" / "SD" / "Tender"
@@ -848,7 +1013,7 @@ class TestWhatIsRecordedElsewhere:
         assert rig.records.forgotten == []
 
     async def test_forgetting_is_not_refused_by_the_folder_rule_it_is_the_way_out_of(self, tmp_path):
-        rig = _Rig(tmp_path, folder_unreachable=Refused("folder_unreachable", "unreachable"))
+        rig = _Rig(tmp_path, folder_rule_refusal=Refused("folder_unreachable", "unreachable"))
         sd = rig.drive("SD", connected=False)
         rig.on_drive(sd)
         rig.records.folders.add(str(sd / "Tender"))

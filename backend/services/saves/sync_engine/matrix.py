@@ -140,7 +140,7 @@ class RomDispatchContext:
     rom_name: str
     save_names: tuple[str, ...]
     saves_dir: str
-    system: str
+    system: str | None
     core_so: str | None
     stop: SyncStop | None = None
     lookup: _RomLookup = field(default_factory=_RomLookup)

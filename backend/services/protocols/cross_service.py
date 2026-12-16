@@ -21,7 +21,7 @@ if TYPE_CHECKING:
     from domain.emulator_choice import ResolvedEmulator
     from domain.emulator_commands import EmulatorOption, LaunchingEmulator
     from domain.emulator_sources import SourcesReading
-    from domain.platform_system import PlatformKeys
+    from domain.platform_system import PlatformKeys, SystemArgument
     from domain.refusal import DomainRefused
     from domain.rom_install import InstallOrigin, RemovalBounds, RomInstall
     from domain.update_release import LatestRelease
@@ -136,14 +136,16 @@ class RomInstallRecorder(Protocol):
         rom_detail: dict[str, Any],
         file_path: str,
         rom_dir: str | None,
-        system: str,
+        system: str | None,
         origin: InstallOrigin,
         cleanup: Callable[[], None],
+        folder: str | None = None,
     ) -> tuple[str | None, str | None]:
         """Persist the install, returning ``(file_path, None)`` or ``(None, error)``.
 
         *cleanup* removes the just-placed artifact when the RomM data fails the
-        aggregate's invariant and nothing is persisted.
+        aggregate's invariant and nothing is persisted. *folder* is the Tender
+        folder an install in the library lies in.
         """
         ...
 
@@ -184,18 +186,19 @@ class DownloadTargetGateFn(Protocol):
     """Decide whether a download may write the content it has computed a path for.
 
     Returns ``None`` when nothing is in the way — the path is free and no file
-    elsewhere in the platform folder looks like this game, what is there is this
-    ROM's own install, or the user chose to replace what they were shown and it
-    has been cleared. Otherwise it raises one of these refusals:
+    in the platform's folder in RetroDECK looks like this game, what is there is
+    this ROM's own install, or the user chose to replace what they were shown
+    and it has been cleared. Otherwise it raises one of these refusals:
 
     - ``target_occupied``, carrying both sides of the comparison;
     - one of the three the candidate search raises: ``adoption_candidates``,
       ``unusable_namesake`` or ``candidate_vanished``;
     - ``invalid_candidate``, for a *candidate_path* outside this game's
-      platform folder;
-    - RetroDECK's folder refusal (``FolderRefused``), where this system's ROM
-      folder may not be used;
-    - ``unsafe_replace_target``, for content to replace outside that folder;
+      platform folder in RetroDECK;
+    - RetroDECK's folder refusal (``FolderRefused``), where a candidate's
+      system's ROM folder may not be used;
+    - ``unsafe_replace_target``, for content to replace outside *bound* or a
+      candidate outside its system's ROM folder;
     - ``rename_collisions``, for names a discarded candidate's saves would take
       that *collision_choice* does not answer;
     - ``replace_failed`` or ``rename_failed``, for a carry of those saves that
@@ -207,13 +210,16 @@ class DownloadTargetGateFn(Protocol):
     renamed or set aside, it returns the partial failure naming them instead.
     No transfer starts unless it returns ``None``.
 
-    *candidate_path* names the entry the user was shown when it sat elsewhere in
-    the folder under another name; with *replace* it is removed and its saves
-    carried to the canonical name, which is what the dialog's second
-    confirmation promises. *collision_choice* answers the collision that carry
+    *candidate_path* names the copy in RetroDECK's ROM folder the user was
+    shown; with *replace* it is removed and its saves carried to where the
+    downloaded copy at *checked_path*, asked about as *system*, reads them,
+    which is what the dialog's second confirmation promises. *collision_choice* answers the collision that carry
     can raise. *resume* suppresses the candidate search: a resume continues a
     decision already taken, and the file the user declined must not refuse the
     transfer they started.
+
+    *bound* is the folder the download lands in, which a replace of what sits
+    at its own paths removes nothing outside of.
 
     *folder_path* is the second path a download claims when the ROM is served
     in both shapes (``domain/served_shape.py``) — a single zip that may be
@@ -240,6 +246,8 @@ class DownloadTargetGateFn(Protocol):
         rom_detail: dict[str, Any],
         checked_path: str,
         *,
+        system: SystemArgument,
+        bound: str,
         replace: bool,
         resume: bool = False,
         candidate_path: str | None = None,
@@ -971,6 +979,15 @@ class ForgetDownloadsUnderProvider(Protocol):
 
 class TenderFolderRecordsRefusalFn(Protocol):
     """Why a change to what is recorded under one Tender folder waits — a ``folder_unreachable`` refusal — or ``None``.
+
+    Looks at the folder, so it is called from a worker thread.
+    """
+
+    def __call__(self, folder: str) -> Refused | None: ...
+
+
+class TenderFolderReachRefusalFn(Protocol):
+    """Why one Tender folder cannot be reached now — a ``folder_unreachable`` refusal — or ``None``.
 
     Looks at the folder, so it is called from a worker thread.
     """

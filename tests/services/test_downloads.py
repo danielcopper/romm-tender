@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, ClassVar, Protocol
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -30,9 +30,10 @@ from fakes.system_time import FakeClock
 from adapters.adoption_move import AdoptionMoveAdapter
 from adapters.download_file import DownloadFileAdapter
 from adapters.rom_files import RomFileAdapter
-from domain.platform_system import NO_SYSTEM, SEVERAL, SWITCHED_OFF, PlatformKeys, PlatformSystem, SystemPair
+from domain.emulator_sources import ALL_SOURCES_SWITCHED_OFF, CATALOGUE_UNAVAILABLE, NO_SOURCE_DETECTED
+from domain.platform_system import NO_SYSTEM, SEVERAL, SWITCHED_OFF, UNASKED, PlatformKeys, PlatformSystem, SystemPair
 from domain.refusal import DomainRefused
-from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused, finding_refusal, switched_off
+from domain.retrodeck_folders import FolderRefused
 from domain.rom import Rom
 from domain.rom_adoption import TargetOccupied
 from domain.rom_file import NoFileOnRomm
@@ -53,6 +54,7 @@ from services.downloads import (
     DownloadUnpacker,
     DownloadUnpackerConfig,
 )
+from services.downloads._landing import DownloadLanding
 from services.downloads._names import safe_extract_dir_name
 from services.downloads._state import DownloadControl
 from services.rom_adoption import RomAdoptionService, RomAdoptionServiceConfig
@@ -71,6 +73,7 @@ def _seed_rom(uow: FakeUnitOfWork, rom_id: int, *, platform_slug: str = "n64") -
             fs_name=f"game_{rom_id}.z64",
             shortcut_app_id=1000 + rom_id,
             synced_at="2026-01-01T00:00:00+00:00",
+            platform_fs_slug=platform_slug,
         )
     )
 
@@ -134,7 +137,7 @@ def _seed_group_member(
                     file_path=f"{folder or ''}/roms/{system}/game_{rom_id}.z64",
                     rom_dir=None,
                     platform_slug=system,
-                    system=system,
+                    system=system if folder is None else None,
                     installed_at="2026-01-01T00:00:00+00:00",
                     origin=InstallOrigin.DOWNLOADED,
                     folder=folder,
@@ -145,15 +148,23 @@ def _seed_group_member(
 def _hops_answering(answer: Any) -> AsyncMock:
     """An executor stand-in whose every hop answers *answer*, but for two questions about this machine.
 
-    Those run inline: the platform's system, and whether a whole download
+    Those run inline: where the download lands, and whether a whole download
     already sits on disk — neither is something a stubbed ROM read can answer.
     """
 
     async def hop(_executor: Any, fn: Any, *args: Any) -> Any:
-        inline = getattr(fn, "__name__", "") in {"_download_platform_io", "kept_download_complete"}
+        inline = getattr(fn, "__name__", "") in {"_landing_io", "kept_download_complete"}
         return fn(*args) if inline else answer
 
     return AsyncMock(side_effect=hop)
+
+
+def _landing(target_path: str, system: Any) -> DownloadLanding:
+    """Where a transfer a test runs directly lands: *target_path*'s folder is the platform's, two up is Tender's."""
+    platform_folder = os.path.dirname(target_path)
+    return DownloadLanding(
+        tender_folder=os.path.dirname(os.path.dirname(platform_folder)), platform_folder=platform_folder, system=system
+    )
 
 
 def _admitted(downloads, rom_id: int) -> DownloadControl:
@@ -182,14 +193,13 @@ class DownloadsHarness:
     service was handed, built over one state box as the composition root
     builds them. ``uow`` is the one :class:`FakeUnitOfWork` every service's
     factory wraps; install records flow through it, and tests inspect
-    ``uow.rom_installs`` after the service has run. ``loop``,
-    ``download_file_store`` and ``retrodeck_folders`` are the ones the download
-    parts were built with. ``core_info`` is the core-info fake the entry in
-    effect is resolved through, so a test can seed ``available_cores``.
-    ``m3u_supported`` answers the ``m3u_support`` seam of the unpacker and the
-    adoption service; a test that simulates a non-m3u platform (Switch/Xbox
-    360) flips it to False. ``accepted_extensions`` answers the unpacker's
-    ``system_extensions`` seam, every system's accept-list alike.
+    ``uow.rom_installs`` after the service has run. ``loop`` and
+    ``download_file_store`` are the ones the download parts were built with;
+    ``tender_folder`` is Tender's folder a download lands in.
+    ``core_info`` is the core-info fake the entry in effect is resolved
+    through, so a test can seed ``available_cores``. ``m3u_supported`` answers
+    the ``m3u_support`` seam of the unpacker and the adoption service; a test
+    that simulates a non-m3u platform (Switch/Xbox 360) flips it to False.
     """
 
     service: DownloadService
@@ -205,9 +215,11 @@ class DownloadsHarness:
     prune_conflicts: PruneConflicts
     loop: asyncio.AbstractEventLoop
     download_file_store: Any
-    retrodeck_folders: FakeRetroDeckFolders
+    tender_folder: str
     m3u_supported: bool = True
-    accepted_extensions: frozenset[str] = frozenset()
+
+    def library(self, platform_folder: str) -> str:
+        return os.path.join(self.tender_folder, "roms", platform_folder)
 
 
 class MakeDownloads(Protocol):
@@ -215,7 +227,6 @@ class MakeDownloads(Protocol):
         self,
         *,
         loop: Any = None,
-        retrodeck_folders: Any = None,
         adoption_folders: Any = None,
         removal_folders: Any = None,
         download_file_store: Any = None,
@@ -226,6 +237,8 @@ class MakeDownloads(Protocol):
         rom_remover: Any = None,
         migration_pending: bool = False,
         unreachable: dict[str, Refused] | None = None,
+        tender_folder: str | None = None,
+        prepare_folder: Any = None,
     ) -> DownloadsHarness: ...
 
 
@@ -245,7 +258,6 @@ async def make_downloads(emit, logger) -> MakeDownloads:
     def build(
         *,
         loop=None,
-        retrodeck_folders=None,
         adoption_folders=None,
         removal_folders=None,
         download_file_store=None,
@@ -256,6 +268,8 @@ async def make_downloads(emit, logger) -> MakeDownloads:
         rom_remover=None,
         migration_pending=False,
         unreachable=None,
+        tender_folder=None,
+        prepare_folder=None,
     ) -> DownloadsHarness:
         romm_api = MagicMock()
         shared_platform_systems = FakePlatformSystems()
@@ -316,7 +330,6 @@ async def make_downloads(emit, logger) -> MakeDownloads:
         download_loop = running if loop is None else loop
         download_emit = fixture_emit if emit is None else emit
         download_store = shared_store if download_file_store is None else download_file_store
-        download_folders = shared_folders if retrodeck_folders is None else retrodeck_folders
         conflict_rules = _make_conflict_rules(prune_conflicts=prune_conflicts, migration_pending=migration_pending)
         state = DownloadsStateBox()
         queue = DownloadQueue(
@@ -330,10 +343,8 @@ async def make_downloads(emit, logger) -> MakeDownloads:
         unpacker = DownloadUnpacker(
             config=DownloadUnpackerConfig(
                 download_file_store=download_store,
-                retrodeck_folders=download_folders,
                 install_recorder=install_recorder,
                 m3u_support=lambda system_name: harness.m3u_supported,
-                system_extensions=lambda system_name, reading=None: harness.accepted_extensions,
                 logger=logger,
             ),
         )
@@ -378,7 +389,7 @@ async def make_downloads(emit, logger) -> MakeDownloads:
                 platform_systems=shared_platform_systems if platform_systems is None else platform_systems,
                 loop=download_loop,
                 logger=logger,
-                retrodeck_folders=download_folders,
+                prepare_folder=(lambda: harness.tender_folder) if prepare_folder is None else prepare_folder,
                 target_gate=adoption.check_download_target if target_gate is None else target_gate,
                 uow_factory=FakeUnitOfWorkFactory(uow),
                 rom_remover=removal.remove_rom_unchecked if rom_remover is None else rom_remover,
@@ -399,7 +410,7 @@ async def make_downloads(emit, logger) -> MakeDownloads:
             prune_conflicts=prune_conflicts,
             loop=download_loop,
             download_file_store=download_store,
-            retrodeck_folders=download_folders,
+            tender_folder=os.path.join(os.path.expanduser("~"), "Tender") if tender_folder is None else tender_folder,
         )
         return harness
 
@@ -413,19 +424,30 @@ def downloads(make_downloads) -> DownloadsHarness:
 
 class TestStartDownload:
     @pytest.mark.asyncio
-    async def test_the_folder_is_asked_with_the_pair_the_platform_named_and_the_transfer_keeps_its_key(
-        self, make_downloads, tmp_path
+    @pytest.mark.parametrize("platform_folder", ["snes", "sfc"])
+    async def test_a_download_lands_in_its_platforms_folder_in_the_library(
+        self, make_downloads, tmp_path, platform_folder
     ):
-        """#2217 D16: the folder is asked by the pair the answer named; the install record will keep its key."""
+        """``<Tender>/roms/<the platform's folder in RomM>/``, so platforms sharing a slug lie apart (#2223 D8).
+
+        The platform's system goes with it for the questions about the game;
+        RetroDECK is never asked for a folder.
+        """
         snes = SystemPair("esde", "snes")
         folders = FakeRetroDeckFolders(roms=str(tmp_path / "retrodeck" / "roms"))
         downloads = make_downloads(
-            retrodeck_folders=folders,
-            removal_folders=FakeRetroDeckFolders(roms=str(tmp_path / "retrodeck" / "roms")),
             platform_systems=FakePlatformSystems({"snes": snes}),
             loop=MagicMock(),
+            tender_folder=str(tmp_path / "Tender"),
         )
-        rom_detail = {"id": 43, "name": "Mario", "fs_name": "mario.sfc", "fs_size_bytes": 1024, "platform_slug": "snes"}
+        rom_detail = {
+            "id": 43,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "snes",
+            "platform_fs_slug": platform_folder,
+        }
         downloads.loop.run_in_executor = _hops_answering(rom_detail)
 
         def _close_coro_task(coro, _name):
@@ -435,27 +457,104 @@ class TestStartDownload:
         downloads.service._tasks.spawn = _close_coro_task
         downloads.download_file_store.disk_free = lambda _path: 500 * 1024 * 1024
 
-        transferred: list[str] = []
+        transferred: list[tuple[str, DownloadLanding]] = []
 
-        def run(rom_id, rom_detail, target_path, system, file_name, control, *, platform_name, resume=False):
-            transferred.append(system)
+        def run(rom_id, rom_detail, target_path, landing, file_name, control, *, platform_name, resume=False):
+            transferred.append((target_path, landing))
             return asyncio.sleep(0)
 
         with patch.object(downloads.transfer, "run", new=run):
             result = await downloads.service.start_download(43)
 
+        library = str(tmp_path / "Tender" / "roms" / platform_folder)
         assert result["success"] is True
-        assert folders.download_asked == [snes]
-        assert transferred == ["snes"]
+        assert transferred == [
+            (
+                os.path.join(library, "mario.sfc"),
+                DownloadLanding(tender_folder=str(tmp_path / "Tender"), platform_folder=library, system=snes),
+            )
+        ]
+        assert folders.copy_asked == []
+
+    @pytest.mark.asyncio
+    async def test_the_gate_asks_with_the_system_the_platform_lands_with(self, make_downloads, tmp_path):
+        snes = SystemPair("esde", "snes")
+        gated: list[tuple[str, object]] = []
+
+        async def gate(rom_detail, checked_path, *, system, **_kwargs):
+            gated.append((checked_path, system))
+
+        downloads = make_downloads(
+            platform_systems=FakePlatformSystems({"sfc": snes}),
+            loop=MagicMock(),
+            tender_folder=str(tmp_path / "Tender"),
+            target_gate=gate,
+        )
+        rom_detail = {
+            "id": 43,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "sfc",
+            "platform_fs_slug": "sfc",
+        }
+        downloads.loop.run_in_executor = _hops_answering(rom_detail)
+
+        def _close_coro_task(coro, _name):
+            coro.close()
+            return MagicMock()
+
+        downloads.service._tasks.spawn = _close_coro_task
+        downloads.download_file_store.disk_free = lambda _path: 500 * 1024 * 1024
+
+        with patch.object(downloads.transfer, "run", new=AsyncMock()):
+            result = await downloads.service.start_download(43, True, "/retrodeck/roms/snes/Mario (Copy).sfc", None)
+
+        assert result["success"] is True
+        assert gated == [(str(tmp_path / "Tender" / "roms" / "sfc" / "mario.sfc"), snes)]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("platform_folder", [None, ""])
+    async def test_a_platform_romm_names_no_folder_for_is_refused_before_anything_is_made(
+        self, make_downloads, tmp_path, platform_folder
+    ):
+        prepared: list[str] = []
+
+        def prepare() -> str:
+            prepared.append("Tender")
+            return str(tmp_path / "Tender")
+
+        downloads = make_downloads(
+            platform_systems=FakePlatformSystems({"snes": SystemPair("esde", "snes")}),
+            loop=MagicMock(),
+            prepare_folder=prepare,
+        )
+        rom_detail = {
+            "id": 43,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "snes",
+            "platform_fs_slug": platform_folder,
+        }
+        downloads.loop.run_in_executor = _hops_answering(rom_detail)
+        transfer = AsyncMock()
+
+        with patch.object(downloads.transfer, "run", new=transfer), pytest.raises(Refused) as refused:
+            await downloads.service.start_download(43)
+
+        assert (refused.value.reason, refused.value.message) == (
+            "platform_folder_unknown",
+            "RomM names no folder for this game's platform, so Tender cannot tell where in its library to put it.",
+        )
+        transfer.assert_not_called()
+        assert prepared == []
+        assert downloads.service.active_download_rom_ids() == set()
 
     @pytest.mark.asyncio
     async def test_starts_download_task(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -468,6 +567,7 @@ class TestStartDownload:
             "fs_name": "zelda.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -524,6 +624,7 @@ class TestStartDownload:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "has_file_on_disk": False,
         }
         downloads.loop.run_in_executor = _hops_answering(rom_detail)
@@ -542,10 +643,6 @@ class TestStartDownload:
     async def test_checks_disk_space(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -558,6 +655,7 @@ class TestStartDownload:
             "fs_name": "zelda.z64",
             "fs_size_bytes": 500 * 1024 * 1024,  # 500MB
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -598,7 +696,7 @@ class TestCancelDownload:
         emits the terminal cancelled frame, and evicts the entry (#149
         downloads-round finding A/B). Previously this was a silent no-op."""
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
         tmp_file = target_path + ".tmp"
@@ -736,6 +834,28 @@ class TestGetDownloadQueue:
         assert result["downloads"][0] == {"rom_id": 1, "rom_name": "Game A", "status": "paused"}
 
 
+class TestAnUnfinishedDownload:
+    def test_none_is_unfinished_with_an_empty_queue(self, downloads):
+        assert downloads.service.has_unfinished_download() is False
+
+    @pytest.mark.parametrize("status", ["queued", "downloading", "extracting", "paused"])
+    def test_a_download_not_ended_is_unfinished(self, downloads, status):
+        downloads.queue.enqueue(1, {"rom_id": 1, "rom_name": "Game A", "status": status})
+
+        assert downloads.service.has_unfinished_download() is True
+
+    @pytest.mark.parametrize("status", ["completed", "failed", "cancelled"])
+    def test_a_download_that_ended_is_not(self, downloads, status):
+        downloads.queue.enqueue(1, {"rom_id": 1, "rom_name": "Game A", "status": status})
+
+        assert downloads.service.has_unfinished_download() is False
+
+    def test_a_start_under_way_before_it_is_queued_is_unfinished(self, downloads):
+        downloads.service._state.claim(1)
+
+        assert downloads.service.has_unfinished_download() is True
+
+
 class TestClearCompletedDownloads:
     @pytest.mark.asyncio
     async def test_evicts_terminal_keeps_active_and_returns_count(self, downloads):
@@ -835,15 +955,17 @@ _SINGLE_DETAIL: dict[str, Any] = {
     "fs_name": "game1.z64",
     "fs_size_bytes": 1024,
     "platform_slug": "n64",
+    "platform_fs_slug": "n64",
     "platform_name": "Nintendo 64",
 }
 _MULTI_DETAIL: dict[str, Any] = {
     "id": 1,
     "name": "Game 1",
-    "fs_name": "Game 1.zip",
+    "fs_name": "Game 1",
     "fs_name_no_ext": "Game 1",
     "fs_size_bytes": 2048,
     "platform_slug": "psx",
+    "platform_fs_slug": "psx",
     "platform_name": "PlayStation",
     "has_multiple_files": True,
     "files": [{"file_name": "a.bin"}, {"file_name": "b.bin"}],
@@ -883,8 +1005,8 @@ class TestOccupiedTargetPreFlight:
         )
         return store
 
-    def _roms_path(self, downloads, system):
-        return os.path.join(downloads.retrodeck_folders.roms, system)
+    def _roms_path(self, downloads, platform_folder):
+        return downloads.library(platform_folder)
 
     @pytest.mark.asyncio
     async def test_single_file_refuses_with_the_comparison(self, downloads):
@@ -1020,14 +1142,19 @@ class TestOccupiedTargetPreFlight:
         roms = tmp_path / "retrodeck" / "roms"
         paths = FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "retrodeck" / "bios"))
         downloads = make_downloads(
-            retrodeck_folders=paths, adoption_folders=paths, removal_folders=paths, loop=MagicMock()
+            adoption_folders=paths,
+            removal_folders=paths,
+            loop=MagicMock(),
+            tender_folder=str(tmp_path / "Tender"),
         )
 
         (roms / "n64").mkdir(parents=True)
         sibling_file = roms / "n64" / "game_2.z64"
         sibling_file.write_bytes(b"the other version")
         # What the user put where rom 1 would download (``_SINGLE``'s fs_name).
-        (roms / "n64" / "game1.z64").write_bytes(b"user's own copy")
+        library = Path(downloads.library("n64"))
+        library.mkdir(parents=True)
+        (library / "game1.z64").write_bytes(b"user's own copy")
 
         _seed_group_member(downloads.uow, 1, group_key=_SUPERSEDE_GROUP, app_id=42, installed=False)
         _seed_group_member(downloads.uow, 2, group_key=_SUPERSEDE_GROUP, app_id=None, installed=False)
@@ -1093,8 +1220,8 @@ class TestResumingAReplaceDownload:
         store.remove_tree = lambda _path: None
         return store
 
-    def _roms(self, downloads, system):
-        return os.path.join(downloads.retrodeck_folders.roms, system)
+    def _roms(self, downloads, platform_folder):
+        return downloads.library(platform_folder)
 
     @pytest.mark.asyncio
     async def test_a_paused_single_file_replace_resumes(self, downloads):
@@ -1162,10 +1289,6 @@ class TestRemoveRom:
     @pytest.mark.asyncio
     async def test_deletes_file_and_clears_state(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1201,10 +1324,6 @@ class TestUninstallAllRoms:
     @pytest.mark.asyncio
     async def test_removes_all_installed(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1229,10 +1348,6 @@ class TestUninstallAllRoms:
     @pytest.mark.asyncio
     async def test_clears_state(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1251,10 +1366,6 @@ class TestUninstallAllRoms:
     @pytest.mark.asyncio
     async def test_handles_missing_files(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1392,10 +1503,6 @@ class TestDiskSpaceMultiFile:
     async def test_multi_file_rom_requires_double_space(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1409,6 +1516,7 @@ class TestDiskSpaceMultiFile:
             "fs_name": "game.zip",
             "fs_size_bytes": file_size,
             "platform_slug": "wiiu",
+            "platform_fs_slug": "wiiu",
             "platform_name": "Wii U",
             "has_multiple_files": True,
         }
@@ -1427,10 +1535,6 @@ class TestDiskSpaceMultiFile:
     async def test_single_file_rom_uses_normal_space_check(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1444,6 +1548,7 @@ class TestDiskSpaceMultiFile:
             "fs_name": "game.z64",
             "fs_size_bytes": file_size,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -1470,10 +1575,6 @@ class TestDiskSpaceMultiFile:
         """#855: nested-multi (has_multiple_files=False, len(files) > 1) reserves 2x."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1487,6 +1588,7 @@ class TestDiskSpaceMultiFile:
             "fs_name": "game.nsp",
             "fs_size_bytes": file_size,
             "platform_slug": "switch",
+            "platform_fs_slug": "switch",
             "platform_name": "Nintendo Switch",
             "has_multiple_files": False,
             "has_nested_single_file": True,
@@ -1515,10 +1617,6 @@ class TestMultiFileRomDeletion:
         """Multi-file ROM with rom_dir should delete the entire directory."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1549,10 +1647,6 @@ class TestMultiFileRomDeletion:
         """uninstall_all_roms should delete multi-file ROM directories."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -1622,7 +1716,7 @@ class TestMaybeGenerateM3u:
         assert not (tmp_path / "Game.m3u").exists()
 
     def test_single_cue_generates_game_named_m3u(self, downloads, tmp_path):
-        """Single-disc bin/cue generates a game-named M3U so the dir collapses in ES-DE."""
+        """Single-disc bin/cue generates a game-named M3U."""
         (tmp_path / "disc1.cue").write_text("FILE disc1.bin BINARY")
         (tmp_path / "disc1.bin").write_bytes(b"\x00" * 1000)
 
@@ -1672,25 +1766,7 @@ class TestMaybeGenerateM3u:
 
         assert not (tmp_path / "Game.m3u").exists()
 
-    def test_folder_boot_layout_suppresses_m3u(self, downloads, tmp_path):
-        """#1212: a folder-boot dump (PS3) never gets a playlist, even on an
-        .m3u-supported platform with disc-suffixed payload files that would
-        otherwise warrant one — it launches the game directory directly."""
-        eboot = tmp_path / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
-        eboot.parent.mkdir(parents=True)
-        eboot.write_bytes(b"\x00" * 16)
-        # Two disc-suffixed payload files that WOULD trigger needs_m3u without the gate.
-        (tmp_path / "PS3_GAME" / "USRDIR" / "part1.iso").write_bytes(b"\x00" * 100)
-        (tmp_path / "PS3_GAME" / "USRDIR" / "part2.iso").write_bytes(b"\x00" * 100)
-
-        rom_detail = {"fs_name_no_ext": "MyGame", "name": "MyGame"}
-        downloads.unpacker.generate_m3u(str(tmp_path), rom_detail, True)
-
-        assert not (tmp_path / "MyGame.m3u").exists()
-        assert list(tmp_path.rglob("*.m3u")) == []
-
-    def test_genuine_multi_disc_still_generates_when_not_folder_boot(self, downloads, tmp_path):
-        """The folder-boot gate does not suppress a genuine multi-disc set (no marker)."""
+    def test_genuine_multi_disc_generates_a_playlist(self, downloads, tmp_path):
         (tmp_path / "Game (Disc 1).chd").write_bytes(b"\x00" * 100)
         (tmp_path / "Game (Disc 2).chd").write_bytes(b"\x00" * 100)
 
@@ -1698,67 +1774,6 @@ class TestMaybeGenerateM3u:
         downloads.unpacker.generate_m3u(str(tmp_path), rom_detail, True)
 
         assert (tmp_path / "Game.m3u").exists()
-
-
-class TestMaybeHealPs3Sfb:
-    """``DownloadUnpacker.heal_ps3_sfb`` restores a folder-boot dump's mis-suffixed disc SFB (#1212)."""
-
-    def _seed_ps3_layout(self, tmp_path):
-        """Lay down a PS3 folder-boot layout; return the game root (holds PS3_GAME)."""
-        eboot = tmp_path / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
-        eboot.parent.mkdir(parents=True)
-        eboot.write_bytes(b"\x00" * 16)
-        return tmp_path
-
-    def test_heals_txt_suffixed_sfb(self, downloads, tmp_path):
-        root = self._seed_ps3_layout(tmp_path)
-        (root / "PS3_DISC.SFB.txt").write_bytes(b"SFB-BYTES")
-
-        downloads.unpacker.heal_ps3_sfb(str(root))
-
-        sfb = root / "PS3_DISC.SFB"
-        assert sfb.exists()
-        assert sfb.read_bytes() == b"SFB-BYTES"
-        # The original .txt is preserved (copy, not move).
-        assert (root / "PS3_DISC.SFB.txt").exists()
-
-    def test_heals_at_one_level_deeper_root(self, downloads, tmp_path):
-        # An extract that nests PS3_GAME one level below the extract dir: the SFB
-        # heals at the inner game root, not the extract dir.
-        inner = tmp_path / "MyGame"
-        eboot = inner / "PS3_GAME" / "USRDIR" / "EBOOT.BIN"
-        eboot.parent.mkdir(parents=True)
-        eboot.write_bytes(b"\x00" * 16)
-        (inner / "PS3_DISC.SFB.txt").write_bytes(b"SFB")
-
-        downloads.unpacker.heal_ps3_sfb(str(tmp_path))
-
-        assert (inner / "PS3_DISC.SFB").exists()
-
-    def test_existing_sfb_is_not_overwritten(self, downloads, tmp_path):
-        root = self._seed_ps3_layout(tmp_path)
-        (root / "PS3_DISC.SFB").write_bytes(b"REAL")
-        (root / "PS3_DISC.SFB.txt").write_bytes(b"WRONG")
-
-        downloads.unpacker.heal_ps3_sfb(str(root))
-
-        assert (root / "PS3_DISC.SFB").read_bytes() == b"REAL"
-
-    def test_no_sfb_txt_does_nothing(self, downloads, tmp_path):
-        root = self._seed_ps3_layout(tmp_path)
-
-        downloads.unpacker.heal_ps3_sfb(str(root))
-
-        assert not (root / "PS3_DISC.SFB").exists()
-
-    def test_non_folder_boot_layout_does_nothing(self, downloads, tmp_path):
-        # A stray PS3_DISC.SFB.txt without the folder-boot marker is left untouched.
-        (tmp_path / "PS3_DISC.SFB.txt").write_bytes(b"SFB")
-        (tmp_path / "game.iso").write_bytes(b"\x00" * 100)
-
-        downloads.unpacker.heal_ps3_sfb(str(tmp_path))
-
-        assert not (tmp_path / "PS3_DISC.SFB").exists()
 
 
 class TestDoDownloadSingleFile:
@@ -1769,16 +1784,12 @@ class TestDoDownloadSingleFile:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -1787,6 +1798,7 @@ class TestDoDownloadSingleFile:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -1800,7 +1812,13 @@ class TestDoDownloadSingleFile:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="Nintendo 64",
             )
 
         # File ends up at target_path (not .tmp)
@@ -1813,10 +1831,10 @@ class TestDoDownloadSingleFile:
         assert installed.file_path == target_path
         # Single-file ROM owns no dedicated folder.
         assert installed.rom_dir is None
-        assert installed.system == "n64"
+        assert installed.system is None
         assert installed.platform_slug == "n64"
         assert installed.installed_at
-        assert (installed.origin, installed.folder) == (InstallOrigin.DOWNLOADED, None)
+        assert (installed.origin, installed.folder) == (InstallOrigin.DOWNLOADED, str(tmp_path / "Tender"))
         # download_complete event emitted
         emit_calls = [c for c in emit.call_args_list if c[0][0] == "download_complete"]
         assert len(emit_calls) == 1
@@ -1833,17 +1851,19 @@ class TestDoDownloadSingleFile:
         """A download writes nothing about the start: the next start asks with the install (#2221 D7)."""
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
-        rom_detail = {"id": 42, "name": "Zelda", "fs_name": "zelda.z64", "platform_slug": "n64", "platform_name": "N64"}
+        rom_detail = {
+            "id": 42,
+            "name": "Zelda",
+            "fs_name": "zelda.z64",
+            "platform_slug": "n64",
+            "platform_fs_slug": "n64",
+            "platform_name": "N64",
+        }
 
         def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
             with open(dest, "wb") as f:
@@ -1854,7 +1874,13 @@ class TestDoDownloadSingleFile:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="N64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="N64",
             )
 
         with downloads.uow as uow:
@@ -1868,14 +1894,9 @@ class TestDoDownloadSingleFile:
         is no shortcut to reflect; the next sync creates it and records the value."""
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "metroid.z64")
         rom_detail = {
@@ -1883,6 +1904,7 @@ class TestDoDownloadSingleFile:
             "name": "Metroid",
             "fs_name": "metroid.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "N64",
         }
 
@@ -1905,7 +1927,13 @@ class TestDoDownloadSingleFile:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                7, rom_detail, target_path, "n64", "metroid.z64", _admitted(downloads, 7), platform_name="N64"
+                7,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "metroid.z64",
+                _admitted(downloads, 7),
+                platform_name="N64",
             )
 
         with downloads.uow as uow:
@@ -1915,7 +1943,7 @@ class TestDoDownloadSingleFile:
 
 
 class TestASystemFolderLinkedToAnotherDrive:
-    """A system folder linked out of RetroDECK's ROM folder is the bound its games land in and are removed from."""
+    """A system folder linked out of RetroDECK's ROM folder is the bound its games are removed from."""
 
     @staticmethod
     def _link(make_downloads, tmp_path, system: str) -> tuple[DownloadsHarness, Path]:
@@ -1926,90 +1954,35 @@ class TestASystemFolderLinkedToAnotherDrive:
         (roms / system).symlink_to(drive)
         # The resolver answers the system's folder resolved, as the adapter does.
         folders = FakeRetroDeckFolders(roms=str(roms), system_dirs={system: os.path.realpath(drive)})
-        downloads = make_downloads(retrodeck_folders=folders, removal_folders=folders)
+        downloads = make_downloads(removal_folders=folders)
         return downloads, Path(os.path.realpath(drive))
 
     @pytest.mark.asyncio
-    async def test_a_single_file_download_lands_there_and_its_uninstall_removes_it_there(
-        self, make_downloads, tmp_path
-    ):
-        from unittest.mock import patch
-
+    async def test_a_single_file_install_is_removed_there(self, make_downloads, tmp_path):
         downloads, drive = self._link(make_downloads, tmp_path, "n64")
-        target_path = str(drive / "zelda.z64")
-        rom_detail = {
-            "id": 42,
-            "name": "Zelda",
-            "fs_name": "zelda.z64",
-            "platform_slug": "n64",
-            "platform_name": "Nintendo 64",
-            "has_multiple_files": False,
-        }
+        game = drive / "zelda.z64"
+        game.write_bytes(b"\x00" * 512)
+        _seed_install(downloads.uow, 42, file_path=str(game))
 
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            with open(dest, "wb") as f:
-                f.write(b"\x00" * 512)
-
-        _seed_rom(downloads.uow, 42)
-        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
-        with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
-            await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
-            )
-
-        assert os.path.exists(target_path)
         result = await downloads.removal.remove_rom(42)
 
         assert result["success"] is True
-        assert not os.path.exists(target_path)
+        assert not game.exists()
         assert drive.is_dir()
 
     @pytest.mark.asyncio
-    async def test_a_multi_file_download_extracts_there_and_its_uninstall_removes_it_there(
-        self, make_downloads, tmp_path
-    ):
-        import zipfile as zf
-        from unittest.mock import patch
-
+    async def test_a_folder_install_is_removed_there(self, make_downloads, tmp_path):
         downloads, drive = self._link(make_downloads, tmp_path, "psx")
-        target_path = str(drive / "FF7.zip")
-        archive = tmp_path / "source.zip"
-        with zf.ZipFile(str(archive), "w") as z:
-            z.writestr("disc1.cue", "FILE disc1.bin BINARY")
-            z.writestr("disc1.bin", b"\x00" * 100)
-            z.writestr("disc2.cue", "FILE disc2.bin BINARY")
-            z.writestr("disc2.bin", b"\x00" * 100)
-        zip_bytes = archive.read_bytes()
-        rom_detail = {
-            "id": 55,
-            "name": "Final Fantasy VII",
-            "fs_name": "FF7.zip",
-            "fs_name_no_ext": "FF7",
-            "platform_slug": "psx",
-            "platform_name": "PlayStation",
-            "has_multiple_files": True,
-        }
+        folder = drive / "FF7.m3u"
+        folder.mkdir()
+        (folder / "FF7.m3u").write_text("disc1.cue\n")
+        (folder / "disc1.cue").write_text("FILE")
+        _seed_install(downloads.uow, 55, file_path=str(folder / "FF7.m3u"), rom_dir=str(folder), system="psx")
 
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            with open(dest, "wb") as f:
-                f.write(zip_bytes)
-
-        _seed_rom(downloads.uow, 55, platform_slug="psx")
-        downloads.queue.enqueue(55, {"rom_id": 55, "status": "downloading", "progress": 0})
-        with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
-            await downloads.transfer.run(
-                55, rom_detail, target_path, "psx", "FF7.zip", _admitted(downloads, 55), platform_name="PlayStation"
-            )
-
-        installed = downloads.uow.rom_installs.get(55)
-        assert installed is not None
-        assert installed.rom_dir == str(drive / "FF7.m3u")
-        assert (installed.origin, installed.folder) == (InstallOrigin.DOWNLOADED, None)
-        assert (drive / "FF7.m3u" / "disc1.cue").exists()
         result = await downloads.removal.remove_rom(55)
 
         assert result["success"] is True
-        assert not (drive / "FF7.m3u").exists()
+        assert not folder.exists()
         assert drive.is_dir()
 
 
@@ -2022,16 +1995,12 @@ class TestDoDownloadMultiFile:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "FF7.zip")
 
@@ -2047,9 +2016,10 @@ class TestDoDownloadMultiFile:
         rom_detail = {
             "id": 55,
             "name": "Final Fantasy VII",
-            "fs_name": "FF7.zip",
+            "fs_name": "FF7",
             "fs_name_no_ext": "FF7",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -2063,26 +2033,25 @@ class TestDoDownloadMultiFile:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                55, rom_detail, target_path, "psx", "FF7.zip", _admitted(downloads, 55), platform_name="PlayStation"
+                55,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "FF7.zip",
+                _admitted(downloads, 55),
+                platform_name="PlayStation",
             )
 
-        # ES-DE collapse: the extract dir is renamed after the auto-generated
-        # M3U (incl. extension) so ES-DE shows one game entry, not a folder.
-        extract_dir = roms_dir / "FF7.m3u"
+        # A game RomM holds as a folder lies in a folder named exactly as RomM's (#2223 D42).
+        extract_dir = roms_dir / "FF7"
         assert extract_dir.is_dir()
         assert (extract_dir / "disc1.cue").exists()
         assert (extract_dir / "disc2.cue").exists()
-        # The pre-rename staging dir must not linger.
-        assert not (roms_dir / "FF7").exists()
-        # .zip.tmp is cleaned up
-        assert not os.path.exists(target_path + ".zip.tmp")
-        # RomInstall record has rom_dir pointing at the renamed dir.
+        assert sorted(path.name for path in roms_dir.iterdir()) == ["FF7"]
         installed = downloads.uow.rom_installs.get(55)
         assert installed is not None
         assert installed.rom_dir == str(extract_dir)
-        # Launch file detection: M3U generated from 2 cue files, so prefer M3U > CUE
-        # (M3U auto-generated by _maybe_generate_m3u). The launch file lives
-        # inside the renamed dir.
+        # Launch file detection: M3U generated from 2 cue files, so prefer M3U > CUE.
         assert installed.file_path == str(extract_dir / "FF7.m3u")
         # download_complete names the detected launch file.
         emit_calls = [c for c in emit.call_args_list if c[0][0] == "download_complete"]
@@ -2105,16 +2074,12 @@ class TestDoDownloadMultiFile:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "switch"
+        roms_dir = tmp_path / "Tender" / "roms" / "switch"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Zelda.nsp")
 
@@ -2129,9 +2094,10 @@ class TestDoDownloadMultiFile:
         rom_detail = {
             "id": 99,
             "name": "Zelda",
-            "fs_name": "Zelda.nsp",
+            "fs_name": "Zelda",
             "fs_name_no_ext": "Zelda",
             "platform_slug": "switch",
+            "platform_fs_slug": "switch",
             "platform_name": "Nintendo Switch",
             "has_multiple_files": False,
             "has_nested_single_file": True,
@@ -2154,31 +2120,22 @@ class TestDoDownloadMultiFile:
                 99,
                 rom_detail,
                 target_path,
-                "switch",
+                _landing(target_path, "switch"),
                 "Zelda.nsp",
                 _admitted(downloads, 99),
                 platform_name="Nintendo Switch",
             )
 
-        # ZIP is extracted into a per-game folder (not written verbatim into one
-        # .nsp). ES-DE collapse renames the dir after the launch file (the root
-        # Zelda.nsp), so the folder is "Zelda.nsp/", not the staging "Zelda/".
-        extract_dir = roms_dir / "Zelda.nsp"
+        # ZIP is extracted into a per-game folder named as RomM's, not written
+        # verbatim into one .nsp.
+        extract_dir = roms_dir / "Zelda"
         assert extract_dir.is_dir()
         assert (extract_dir / "Zelda.nsp").exists()
         assert (extract_dir / "update" / "Zelda_update.nsp").exists()
         assert (extract_dir / "dlc" / "Zelda_dlc.nsp").exists()
-        # The pre-rename staging dir must not linger.
-        assert not (roms_dir / "Zelda").exists()
-        # The verbatim single-file artifact must NOT exist. The renamed extract
-        # dir lands at roms_dir/Zelda.nsp (named after the launch file), so that
-        # path exists but as a directory — never a flat verbatim .nsp file.
-        assert not os.path.isfile(target_path)
-        assert os.path.isdir(target_path)
-        # .zip.tmp is cleaned up
+        assert not os.path.exists(target_path)
         assert not os.path.exists(target_path + ".zip.tmp")
-        # RomInstall record registers rom_dir (renamed extract path), and the
-        # launch file_path points inside it — not a flat file written verbatim.
+        # The launch file_path points inside the folder — not a flat file written verbatim.
         installed = downloads.uow.rom_installs.get(99)
         assert installed is not None
         assert installed.rom_dir == str(extract_dir)
@@ -2187,39 +2144,27 @@ class TestDoDownloadMultiFile:
 
     @pytest.mark.asyncio
     async def test_nested_multi_file_cleanup_removes_extract_dir(self, make_downloads, tmp_path, emit):
-        """#855: a nested-multi download failure must remove the extract dir.
-
-        The partial-download cleanup keys on the same multi-file gate, so a
-        ZIP-extraction failure for a nested-multi ROM must tear down the
-        per-game folder (the 2x-reservation multi-file branch), not leave it.
-        """
+        """#855: a nested-multi download whose unpack fails removes the folder it created."""
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "switch"
+        roms_dir = tmp_path / "Tender" / "roms" / "switch"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Zelda.nsp")
-
-        # Pre-seed an extract dir as if extraction had partially happened.
         extract_dir = roms_dir / "Zelda"
-        extract_dir.mkdir()
-        (extract_dir / "Zelda.nsp").write_bytes(b"\x00" * 100)
 
         rom_detail = {
             "id": 99,
             "name": "Zelda",
-            "fs_name": "Zelda.nsp",
+            "fs_name": "Zelda",
             "fs_name_no_ext": "Zelda",
             "platform_slug": "switch",
+            "platform_fs_slug": "switch",
             "platform_name": "Nintendo Switch",
             "has_multiple_files": False,
             "has_nested_single_file": True,
@@ -2229,8 +2174,9 @@ class TestDoDownloadMultiFile:
             ],
         }
 
-        def fake_download(_rom_id, _filename, _dest, _progress_callback=None, *, resume=False, on_meta=None):
-            raise OSError("network died mid-download")
+        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(b"not a zip file")
 
         downloads.queue.enqueue(99, {"rom_id": 99, "status": "downloading", "progress": 0})
 
@@ -2239,13 +2185,12 @@ class TestDoDownloadMultiFile:
                 99,
                 rom_detail,
                 target_path,
-                "switch",
+                _landing(target_path, "switch"),
                 "Zelda.nsp",
                 _admitted(downloads, 99),
                 platform_name="Nintendo Switch",
             )
 
-        # Failure path keyed on the multi-file gate → extract dir torn down.
         assert not extract_dir.exists()
         assert downloads.queue.entries[99]["status"] == "failed"
 
@@ -2256,24 +2201,19 @@ class TestDoDownloadMultiFile:
 
         For ``has_nested_single_file`` ROMs ``resolve_local_file_name`` returns
         ``files[0].file_name`` — an arbitrary inner asset ("AttackoftheDwarfGekko.dbm",
-        a music file). Deriving the extract dir from it named the whole install
-        after that asset and corrupted the folder-boot launch target. The dir must
-        come from ``fs_name_no_ext`` ("Metal Gear Solid 4") instead.
+        a music file). The dir comes from the ROM's folder name ("Metal Gear
+        Solid 4") instead.
         """
         import zipfile as zf
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "ps3"
+        roms_dir = tmp_path / "Tender" / "roms" / "ps3"
         roms_dir.mkdir(parents=True)
         # target_path is derived from files[0] (the nested-single filename) — for a
         # multi-file ROM it only ever names the transient .zip.tmp, never the dir.
@@ -2294,6 +2234,7 @@ class TestDoDownloadMultiFile:
             "fs_name": "Metal Gear Solid 4",
             "fs_name_no_ext": "Metal Gear Solid 4",
             "platform_slug": "ps3",
+            "platform_fs_slug": "ps3",
             "platform_name": "PlayStation 3",
             "has_multiple_files": False,
             "has_nested_single_file": True,
@@ -2316,21 +2257,18 @@ class TestDoDownloadMultiFile:
                 4778,
                 rom_detail,
                 target_path,
-                "ps3",
+                _landing(target_path, "ps3"),
                 "AttackoftheDwarfGekko.dbm",
                 _admitted(downloads, 4778),
                 platform_name="PlayStation 3",
             )
 
         # The extract dir carries the ROM identity, NOT the files[0] asset name,
-        # named as ES-DE scans a PS3 game kept as a folder (#2195 D11).
-        extract_dir = roms_dir / "Metal Gear Solid 4.ps3"
+        # and a PS3 game lies as ``<Game>/`` like every folder game (#2223 D35).
+        extract_dir = roms_dir / "Metal Gear Solid 4"
         assert extract_dir.is_dir()
         assert (extract_dir / "PS3_GAME" / "USRDIR" / "EBOOT.BIN").exists()
-        # The files[0]-derived dir must NEVER exist.
-        assert not (roms_dir / "AttackoftheDwarfGekko").exists()
-        # EBOOT.BIN is nested, so no ES-DE collapse rename — the dir keeps the
-        # identity name and the launch file points inside it.
+        assert sorted(path.name for path in roms_dir.iterdir()) == ["Metal Gear Solid 4"]
         installed = downloads.uow.rom_installs.get(4778)
         assert installed is not None
         assert installed.rom_dir == str(extract_dir)
@@ -2338,85 +2276,52 @@ class TestDoDownloadMultiFile:
         assert downloads.queue.entries[4778]["status"] == "completed"
 
     @pytest.mark.asyncio
-    async def test_a_ps3_folder_named_with_a_suffix_the_accept_list_carries_keeps_its_name(
-        self, make_downloads, tmp_path
-    ):
-        """``.PS3`` is on ps3's accept-list beside ``.ps3``, so ES-DE already scans the folder (#2195 D3, D11)."""
-        import zipfile as zf
-        from unittest.mock import patch
-
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
+    async def test_a_folder_game_is_named_exactly_as_romm_names_its_folder(self, make_downloads, tmp_path):
+        roms_dir, installed = await self._download_folder_game(
+            make_downloads,
+            tmp_path,
+            {"Game v1.1 (Disc 1).cue": b"FILE", "Game v1.1 (Disc 1).bin": b"\x00" * 8},
+            fs_name="Game v1.1",
+            fs_name_no_ext="Game v1",
+            platform="psx",
         )
-        downloads.accepted_extensions = frozenset({".ps3", ".PS3", ".ps3dir", ".PS3DIR"})
-        roms_dir = tmp_path / "retrodeck" / "roms" / "ps3"
-        roms_dir.mkdir(parents=True)
-        target_path = str(roms_dir / "MyGame.PS3.zip")
 
-        zip_content_path = tmp_path / "source_ps3.zip"
-        with zf.ZipFile(str(zip_content_path), "w") as z:
-            z.writestr("PS3_GAME/USRDIR/EBOOT.BIN", b"\x00" * 100)
-            z.writestr("PS3_DISC.SFB", b"\x00" * 10)
-        zip_bytes = zip_content_path.read_bytes()
-        rom_detail = {
-            "id": 77,
-            "name": "My Game",
-            "fs_name": "MyGame.PS3.zip",
-            "fs_name_no_ext": "MyGame.PS3",
-            "platform_slug": "ps3",
-            "platform_name": "PlayStation 3",
-            "has_multiple_files": True,
-        }
-
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            with open(dest, "wb") as f:
-                f.write(zip_bytes)
-
-        _seed_rom(downloads.uow, 77, platform_slug="ps3")
-        downloads.queue.enqueue(77, {"rom_id": 77, "status": "downloading", "progress": 0})
-
-        with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
-            await downloads.transfer.run(
-                77,
-                rom_detail,
-                target_path,
-                "ps3",
-                "MyGame.PS3.zip",
-                _admitted(downloads, 77),
-                platform_name="PlayStation 3",
-            )
-
-        kept = roms_dir / "MyGame.PS3"
-        installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
-        assert installed.rom_dir == str(kept)
-        assert installed.file_path == str(kept / "PS3_GAME" / "USRDIR" / "EBOOT.BIN")
-        assert not (roms_dir / "MyGame.PS3.ps3").exists()
+        assert installed.rom_dir == str(roms_dir / "Game v1.1")
+        assert sorted(path.name for path in roms_dir.iterdir()) == ["Game v1.1"]
 
-    async def _download_ps3_zip(
-        self, make_downloads, tmp_path, members: dict[str, bytes], *, store=None, staging_taken: bool = False
+    @pytest.mark.asyncio
+    async def test_a_ps3_game_folder_one_level_deeper_stays_where_it_lies(self, make_downloads, tmp_path):
+        """No folder is lifted out of a game's own; the launch file is found where it lies (#2223 D50)."""
+        roms_dir, installed = await self._download_folder_game(
+            make_downloads,
+            tmp_path,
+            {"Inner/PS3_GAME/USRDIR/EBOOT.BIN": b"\x00" * 100, "Inner/PS3_DISC.SFB.txt": b"disc notes"},
+            fs_name="MyGame",
+            fs_name_no_ext="MyGame",
+            platform="ps3",
+        )
+
+        placed = roms_dir / "MyGame"
+        assert installed is not None
+        assert installed.rom_dir == str(placed)
+        assert installed.file_path == str(placed / "Inner" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN")
+        assert sorted(path.name for path in roms_dir.iterdir()) == ["MyGame"]
+        assert (placed / "Inner" / "PS3_DISC.SFB.txt").read_bytes() == b"disc notes"
+        assert list(placed.rglob("PS3_DISC.SFB")) == []
+
+    async def _download_folder_game(
+        self, make_downloads, tmp_path, members: dict[str, bytes], *, fs_name: str, fs_name_no_ext: str, platform: str
     ):
-        """Download a ps3 zip holding *members* through the real unpack, and answer the roms folder and the install."""
+        """Download a game RomM holds as a folder, holding *members*, and answer its platform's folder and install."""
         import zipfile as zf
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
-            download_file_store=store,
-        )
-        downloads.accepted_extensions = frozenset({".ps3", ".PS3", ".ps3dir", ".PS3DIR"})
-        roms_dir = tmp_path / "retrodeck" / "roms" / "ps3"
+        downloads = make_downloads(tender_folder=str(tmp_path / "Tender"))
+        roms_dir = tmp_path / "Tender" / "roms" / platform
         roms_dir.mkdir(parents=True)
-        if staging_taken:
-            (roms_dir / "MyGame.tender-lift").mkdir()
-        target_path = str(roms_dir / "MyGame.zip")
-        zip_content_path = tmp_path / "source_ps3.zip"
+        target_path = str(roms_dir / fs_name)
+        zip_content_path = tmp_path / "source.zip"
         with zf.ZipFile(str(zip_content_path), "w") as z:
             for name, data in members.items():
                 z.writestr(name, data)
@@ -2424,10 +2329,13 @@ class TestDoDownloadMultiFile:
         rom_detail = {
             "id": 78,
             "name": "My Game",
-            "fs_name": "MyGame.zip",
-            "fs_name_no_ext": "MyGame",
-            "platform_slug": "ps3",
-            "platform_name": "PlayStation 3",
+            "fs_name": fs_name,
+            "fs_name_no_ext": fs_name_no_ext,
+            "platform_slug": platform,
+            "platform_fs_slug": platform,
+            "platform_name": platform,
+            "has_simple_single_file": False,
+            "has_nested_single_file": False,
             "has_multiple_files": True,
         }
 
@@ -2435,113 +2343,37 @@ class TestDoDownloadMultiFile:
             with open(dest, "wb") as f:
                 f.write(zip_bytes)
 
-        _seed_rom(downloads.uow, 78, platform_slug="ps3")
+        _seed_rom(downloads.uow, 78, platform_slug=platform)
         downloads.queue.enqueue(78, {"rom_id": 78, "status": "downloading", "progress": 0})
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
                 78,
                 rom_detail,
                 target_path,
-                "ps3",
-                "MyGame.zip",
+                _landing(target_path, platform),
+                fs_name,
                 _admitted(downloads, 78),
-                platform_name="PlayStation 3",
+                platform_name=platform,
             )
         return roms_dir, downloads.uow.rom_installs.get(78)
 
     @pytest.mark.asyncio
-    async def test_a_ps3_game_folder_one_level_deeper_is_placed_as_the_ps3_folder_itself(
-        self, make_downloads, tmp_path
-    ):
-        """ES-DE, the resolver and RPCS3 look at ``<game>.ps3`` itself (#2195 D39)."""
-        roms_dir, installed = await self._download_ps3_zip(
-            make_downloads,
-            tmp_path,
-            {
-                "Inner/PS3_GAME/USRDIR/EBOOT.BIN": b"\x00" * 100,
-                "Inner/PS3_DISC.SFB": b"\x00" * 10,
-            },
-        )
-
-        placed = roms_dir / "MyGame.ps3"
-        assert installed is not None
-        assert installed.rom_dir == str(placed)
-        assert installed.file_path == str(placed / "PS3_GAME" / "USRDIR" / "EBOOT.BIN")
-        assert (placed / "PS3_DISC.SFB").exists()
-        assert sorted(path.name for path in roms_dir.iterdir()) == ["MyGame.ps3"]
-
-    @pytest.mark.asyncio
-    async def test_a_ps3_game_folder_with_anything_beside_it_is_left_where_it_is(self, make_downloads, tmp_path):
-        """Nothing beside the game folder is deleted or left outside the install (#2195 D39)."""
-        roms_dir, installed = await self._download_ps3_zip(
-            make_downloads,
-            tmp_path,
-            {
-                "Inner/PS3_GAME/USRDIR/EBOOT.BIN": b"\x00" * 100,
-                "readme.txt": b"kept",
-            },
-        )
-
-        placed = roms_dir / "MyGame.ps3"
-        assert installed is not None
-        assert installed.rom_dir == str(placed)
-        assert installed.file_path == str(placed / "Inner" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN")
-        assert (placed / "readme.txt").read_bytes() == b"kept"
-
-    @pytest.mark.asyncio
-    async def test_a_ps3_game_folder_whose_staging_name_is_taken_is_left_where_it_is(self, make_downloads, tmp_path):
-        """Nothing is moved over another folder (#2195 D39)."""
-        roms_dir, installed = await self._download_ps3_zip(
-            make_downloads, tmp_path, {"Inner/PS3_GAME/USRDIR/EBOOT.BIN": b"\x00" * 100}, staging_taken=True
-        )
-
-        placed = roms_dir / "MyGame.ps3"
-        assert installed is not None
-        assert installed.file_path == str(placed / "Inner" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN")
-        assert list((roms_dir / "MyGame.tender-lift").iterdir()) == []
-
-    @pytest.mark.asyncio
-    async def test_a_ps3_lift_that_fails_part_way_leaves_no_staging_folder_behind(self, make_downloads, tmp_path):
-        class RefusingStore(DownloadFileAdapter):
-            def remove_empty_dir(self, path: str) -> None:
-                raise PermissionError(path)
-
-        roms_dir, installed = await self._download_ps3_zip(
-            make_downloads, tmp_path, {"Inner/PS3_GAME/USRDIR/EBOOT.BIN": b"\x00" * 100}, store=RefusingStore()
-        )
-
-        assert installed is None
-        assert sorted(path.name for path in roms_dir.iterdir()) == []
-
-    @pytest.mark.asyncio
     async def test_nested_multi_file_cleanup_targets_identity_dir_not_files_zero(self, make_downloads, tmp_path, emit):
         """#1292: a failed folder-game download tears down the identity-named
-        extract dir, not a ``files[0]``-derived stale name.
-
-        The extract dir is created and cleaned up from the SAME
-        ROM-identity base name, so a failure never orphans the real dir while
-        removing a phantom one.
+        folder it created, and leaves nothing under a ``files[0]``-derived name.
         """
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "ps3"
+        roms_dir = tmp_path / "Tender" / "roms" / "ps3"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "AttackoftheDwarfGekko.dbm")
-
-        # Pre-seed the identity-named extract dir as if extraction had partially run.
         extract_dir = roms_dir / "Metal Gear Solid 4"
-        extract_dir.mkdir()
-        (extract_dir / "PS3_GAME").mkdir()
 
         rom_detail = {
             "id": 4778,
@@ -2549,6 +2381,7 @@ class TestDoDownloadMultiFile:
             "fs_name": "Metal Gear Solid 4",
             "fs_name_no_ext": "Metal Gear Solid 4",
             "platform_slug": "ps3",
+            "platform_fs_slug": "ps3",
             "platform_name": "PlayStation 3",
             "has_multiple_files": False,
             "has_nested_single_file": True,
@@ -2558,8 +2391,9 @@ class TestDoDownloadMultiFile:
             ],
         }
 
-        def fake_download(_rom_id, _filename, _dest, _progress_callback=None, *, resume=False, on_meta=None):
-            raise OSError("network died mid-download")
+        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(b"not a zip file")
 
         downloads.queue.enqueue(4778, {"rom_id": 4778, "status": "downloading", "progress": 0})
 
@@ -2568,15 +2402,14 @@ class TestDoDownloadMultiFile:
                 4778,
                 rom_detail,
                 target_path,
-                "ps3",
+                _landing(target_path, "ps3"),
                 "AttackoftheDwarfGekko.dbm",
                 _admitted(downloads, 4778),
                 platform_name="PlayStation 3",
             )
 
-        # The identity-named dir is torn down; the files[0]-derived name was never
-        # the target, so nothing orphans.
         assert not extract_dir.exists()
+        assert os.listdir(roms_dir) == []
         assert downloads.queue.entries[4778]["status"] == "failed"
 
     @pytest.mark.asyncio
@@ -2618,10 +2451,6 @@ class TestDoDownloadMultiFile:
 
         fake = FakeDownloadFileStore()
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             download_file_store=fake,
         )
 
@@ -2636,9 +2465,10 @@ class TestDoDownloadMultiFile:
         rom_detail = {
             "id": 55,
             "name": "Final Fantasy VII",
-            "fs_name": "FF7.zip",
+            "fs_name": "FF7",
             "fs_name_no_ext": "FF7",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -2666,7 +2496,13 @@ class TestDoDownloadMultiFile:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                55, rom_detail, target_path, "psx", "FF7.zip", _admitted(downloads, 55), platform_name="PlayStation"
+                55,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "FF7.zip",
+                _admitted(downloads, 55),
+                platform_name="PlayStation",
             )
 
         # Drain the spawned emits marshaled onto the loop.
@@ -2693,95 +2529,22 @@ class TestDoDownloadMultiFile:
         assert downloads.queue.entries[55]["status"] == "completed"
 
 
-class TestADownloadUnderWay:
-    """A download that started lands where it started; only a finding of RetroDECK's stops its extraction."""
-
-    @staticmethod
-    async def _run(make_downloads, tmp_path, folders: FakeRetroDeckFolders) -> str:
-        from unittest.mock import patch
-
-        from fakes.fake_download_file_store import FakeDownloadFileStore
-
-        roms_base = str(tmp_path / "retrodeck" / "roms")
-        target_path = os.path.join(roms_base, "psx", "FF7.zip")
-        fake = FakeDownloadFileStore()
-        fake.make_dirs(roms_base)
-        fake.set_zip_members(target_path + ".zip.tmp", {"disc1.bin": b"\x00" * 6, "disc2.bin": b"\x00" * 4})
-        downloads = make_downloads(retrodeck_folders=folders, download_file_store=fake)
-        rom_detail = {
-            "id": 55,
-            "name": "Final Fantasy VII",
-            "fs_name": "FF7.zip",
-            "fs_name_no_ext": "FF7",
-            "platform_slug": "psx",
-            "platform_name": "PlayStation",
-            "has_multiple_files": True,
-        }
-
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            fake.files[dest] = b"ZIPDATA"
-
-        _seed_rom(downloads.uow, 55, platform_slug="psx")
-        downloads.queue.enqueue(
-            55,
-            {
-                "rom_id": 55,
-                "rom_name": "Final Fantasy VII",
-                "platform_name": "PlayStation",
-                "file_name": "FF7.zip",
-                "status": "downloading",
-                "progress": 0,
-                "bytes_downloaded": 0,
-                "total_bytes": 0,
-                "resumable": False,
-            },
-        )
-        with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
-            await downloads.transfer.run(
-                55, rom_detail, target_path, "psx", "FF7.zip", _admitted(downloads, 55), platform_name="PlayStation"
-            )
-        await asyncio.sleep(0)
-        return downloads.queue.entries[55]["status"]
-
-    @pytest.mark.asyncio
-    async def test_retrodeck_switched_off_after_the_start_still_lets_it_finish(self, make_downloads, tmp_path):
-        folders = FakeRetroDeckFolders(
-            roms=str(tmp_path / "retrodeck" / "roms"), download_refusal=switched_off(GAME_DOWNLOAD)
-        )
-
-        assert await self._run(make_downloads, tmp_path, folders) == "completed"
-
-    @pytest.mark.asyncio
-    async def test_a_finding_that_makes_its_folders_defaults_stops_the_extraction(self, make_downloads, tmp_path):
-        folders = FakeRetroDeckFolders(
-            roms=str(tmp_path / "retrodeck" / "roms"), refusal=finding_refusal("marker-invalid", {})
-        )
-
-        assert await self._run(make_downloads, tmp_path, folders) == "failed"
-
-
 class TestDoDownloadBundledM3uPlatformGate:
-    """#1111: a RomM-bundled .m3u must not drive launch/collapse on non-m3u systems.
+    """#1111: a RomM-bundled .m3u must not be the launch file on non-m3u systems.
 
-    RomM zips a platform-blind ``.m3u`` into every multi-file game. On a system
-    whose emulator can't read a playlist (Switch, Xbox 360), ES-DE does not list
-    ``.m3u`` as a supported extension, so the ``<Game>.m3u/`` folder never
-    collapses and the launch points at an unusable file. The fix gates both the
-    launch-file pick and the collapse-dir name on ``m3u_support(system)``.
+    RomM zips a platform-blind ``.m3u`` into every multi-file game. A system
+    whose emulator can't read a playlist (Switch, Xbox 360) does not list
+    ``.m3u`` as a supported extension, so the launch-file pick is gated on
+    ``m3u_support(system)``.
     """
 
     @pytest.mark.asyncio
     async def test_bundled_m3u_ignored_on_non_m3u_platform(self, make_downloads, tmp_path, emit):
-        """Switch ZIP with a bundled .m3u + real .nsp, m3u unsupported → launch
-        is the .nsp and the collapse dir is ``<Game>.nsp/``, NOT ``<Game>.m3u/``."""
+        """Switch ZIP with a bundled .m3u + real .nsp, m3u unsupported → launch is the .nsp."""
         import zipfile as zf
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -2789,7 +2552,7 @@ class TestDoDownloadBundledM3uPlatformGate:
         # Switch does not list .m3u in ES-DE's es_systems.xml.
         downloads.m3u_supported = False
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "switch"
+        roms_dir = tmp_path / "Tender" / "roms" / "switch"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Zelda.nsp")
 
@@ -2803,9 +2566,10 @@ class TestDoDownloadBundledM3uPlatformGate:
         rom_detail = {
             "id": 111,
             "name": "Zelda",
-            "fs_name": "Zelda.nsp",
+            "fs_name": "Zelda",
             "fs_name_no_ext": "Zelda",
             "platform_slug": "switch",
+            "platform_fs_slug": "switch",
             "platform_name": "Nintendo Switch",
             "has_multiple_files": True,
         }
@@ -2822,16 +2586,15 @@ class TestDoDownloadBundledM3uPlatformGate:
                 111,
                 rom_detail,
                 target_path,
-                "switch",
+                _landing(target_path, "switch"),
                 "Zelda.nsp",
                 _admitted(downloads, 111),
                 platform_name="Nintendo Switch",
             )
 
-        # Collapse dir is named after the real launch file, not the bundled m3u.
-        nsp_dir = roms_dir / "Zelda.nsp"
+        nsp_dir = roms_dir / "Zelda"
         assert nsp_dir.is_dir()
-        assert not (roms_dir / "Zelda.m3u").exists()
+        assert sorted(path.name for path in roms_dir.iterdir()) == ["Zelda"]
         # The bundled .m3u is left inert on disk (no destructive op), but is NOT
         # the launch file.
         installed = downloads.uow.rom_installs.get(111)
@@ -2843,16 +2606,11 @@ class TestDoDownloadBundledM3uPlatformGate:
 
     @pytest.mark.asyncio
     async def test_disc_platform_still_generates_and_uses_m3u(self, make_downloads, tmp_path, emit):
-        """Mirror positive: a disc system (m3u supported) still generates/keeps
-        the m3u and names the collapse dir ``<Game>.m3u/``."""
+        """Mirror positive: a disc system (m3u supported) still generates and launches the m3u."""
         import zipfile as zf
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -2860,7 +2618,7 @@ class TestDoDownloadBundledM3uPlatformGate:
         # psx lists .m3u in ES-DE's es_systems.xml.
         downloads.m3u_supported = True
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "FF7.zip")
 
@@ -2875,9 +2633,10 @@ class TestDoDownloadBundledM3uPlatformGate:
         rom_detail = {
             "id": 112,
             "name": "Final Fantasy VII",
-            "fs_name": "FF7.zip",
+            "fs_name": "FF7",
             "fs_name_no_ext": "FF7",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -2891,374 +2650,22 @@ class TestDoDownloadBundledM3uPlatformGate:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                112, rom_detail, target_path, "psx", "FF7.zip", _admitted(downloads, 112), platform_name="PlayStation"
+                112,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "FF7.zip",
+                _admitted(downloads, 112),
+                platform_name="PlayStation",
             )
 
-        m3u_dir = roms_dir / "FF7.m3u"
+        m3u_dir = roms_dir / "FF7"
         assert m3u_dir.is_dir()
         installed = downloads.uow.rom_installs.get(112)
         assert installed is not None
         assert installed.rom_dir == str(m3u_dir)
         assert installed.file_path == str(m3u_dir / "FF7.m3u")
         assert downloads.queue.entries[112]["status"] == "completed"
-
-
-class TestEsDeCollapseRename:
-    """Tests for the ES-DE directory-collapse rename on new multi-file downloads (#943)."""
-
-    def _wire_paths(self, make_downloads, tmp_path):
-        return make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
-            removal_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-            ),
-        )
-
-    async def _run_multi(self, make_downloads, tmp_path, *, rom_id, platform, archive_name, zip_members, rom_detail):
-        import zipfile as zf
-        from unittest.mock import patch
-
-        downloads = self._wire_paths(make_downloads, tmp_path)
-        roms_dir = tmp_path / "retrodeck" / "roms" / platform
-        roms_dir.mkdir(parents=True, exist_ok=True)
-        target_path = str(roms_dir / archive_name)
-
-        zip_content_path = tmp_path / f"source_{rom_id}.zip"
-        with zf.ZipFile(str(zip_content_path), "w") as z:
-            for name, data in zip_members.items():
-                z.writestr(name, data)
-        zip_bytes = zip_content_path.read_bytes()
-
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            with open(dest, "wb") as f:
-                f.write(zip_bytes)
-
-        _seed_rom(downloads.uow, rom_id, platform_slug=platform)
-        downloads.queue.enqueue(rom_id, {"rom_id": rom_id, "status": "downloading", "progress": 0})
-
-        with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
-            await downloads.transfer.run(
-                rom_id,
-                rom_detail,
-                target_path,
-                platform,
-                archive_name,
-                _admitted(downloads, rom_id),
-                platform_name=rom_detail["platform_name"],
-            )
-        return downloads, roms_dir
-
-    @pytest.mark.asyncio
-    async def test_explicit_m3u_dir_named_after_launch_file(self, make_downloads, tmp_path):
-        """A multi-file ZIP shipping its own .m3u → dir renamed to '<name>.m3u/'."""
-        downloads, roms_dir = await self._run_multi(
-            make_downloads,
-            tmp_path,
-            rom_id=70,
-            platform="psx",
-            archive_name="FF7.zip",
-            zip_members={
-                "FF7.m3u": "disc1.cue\ndisc2.cue\n",
-                "disc1.cue": "FILE disc1.bin BINARY",
-                "disc1.bin": b"\x00" * 100,
-                "disc2.cue": "FILE disc2.bin BINARY",
-                "disc2.bin": b"\x00" * 100,
-            },
-            rom_detail={
-                "id": 70,
-                "name": "Final Fantasy VII",
-                "fs_name": "FF7.zip",
-                "fs_name_no_ext": "FF7",
-                "platform_slug": "psx",
-                "platform_name": "PlayStation",
-                "has_multiple_files": True,
-            },
-        )
-        extract_dir = roms_dir / "FF7.m3u"
-        assert extract_dir.is_dir()
-        assert not (roms_dir / "FF7").exists()
-        installed = downloads.uow.rom_installs.get(70)
-        assert installed is not None
-        assert os.path.basename(installed.rom_dir) == "FF7.m3u"
-        assert installed.file_path == str(extract_dir / "FF7.m3u")
-        assert installed.file_path.endswith(".m3u")
-
-    @pytest.mark.asyncio
-    async def test_auto_generated_m3u_names_dir(self, make_downloads, tmp_path):
-        """No .m3u in the ZIP but multiple disc files → dir named after the generated <name>.m3u."""
-        downloads, roms_dir = await self._run_multi(
-            make_downloads,
-            tmp_path,
-            rom_id=71,
-            platform="psx",
-            archive_name="Chrono Cross.zip",
-            zip_members={
-                "disc1.cue": "FILE disc1.bin BINARY",
-                "disc1.bin": b"\x00" * 100,
-                "disc2.cue": "FILE disc2.bin BINARY",
-                "disc2.bin": b"\x00" * 100,
-            },
-            rom_detail={
-                "id": 71,
-                "name": "Chrono Cross",
-                "fs_name": "Chrono Cross.zip",
-                "fs_name_no_ext": "Chrono Cross",
-                "platform_slug": "psx",
-                "platform_name": "PlayStation",
-                "has_multiple_files": True,
-            },
-        )
-        extract_dir = roms_dir / "Chrono Cross.m3u"
-        assert extract_dir.is_dir()
-        assert not (roms_dir / "Chrono Cross").exists()
-        installed = downloads.uow.rom_installs.get(71)
-        assert installed is not None
-        assert os.path.basename(installed.rom_dir) == "Chrono Cross.m3u"
-        assert installed.file_path == str(extract_dir / "Chrono Cross.m3u")
-
-    @pytest.mark.asyncio
-    async def test_single_cue_dir_named_after_generated_m3u(self, make_downloads, tmp_path):
-        """A single .cue auto-generates a game-named M3U → dir renamed to '<name>.m3u/'.
-
-        The generically-named ``disc1.cue`` would make a ``disc1.cue/`` folder,
-        so single-disc bin/cue gets a ``<fs_name_no_ext>.m3u`` playlist (the
-        launch file, since M3U outranks CUE). ES-DE then collapses the dir to a
-        single game-named entry.
-        """
-        downloads, roms_dir = await self._run_multi(
-            make_downloads,
-            tmp_path,
-            rom_id=72,
-            platform="psx",
-            archive_name="Metal Gear Solid.zip",
-            zip_members={
-                "disc1.cue": "FILE disc1.bin BINARY",
-                "disc1.bin": b"\x00" * 200,
-            },
-            rom_detail={
-                "id": 72,
-                "name": "Metal Gear Solid",
-                "fs_name": "Metal Gear Solid.zip",
-                "fs_name_no_ext": "Metal Gear Solid",
-                "platform_slug": "psx",
-                "platform_name": "PlayStation",
-                "has_multiple_files": True,
-            },
-        )
-        extract_dir = roms_dir / "Metal Gear Solid.m3u"
-        assert extract_dir.is_dir()
-        assert not (roms_dir / "Metal Gear Solid").exists()
-        # The generated playlist references the original cue.
-        assert (extract_dir / "Metal Gear Solid.m3u").read_text().strip() == "disc1.cue"
-        installed = downloads.uow.rom_installs.get(72)
-        assert installed is not None
-        assert os.path.basename(installed.rom_dir) == "Metal Gear Solid.m3u"
-        assert installed.file_path == str(extract_dir / "Metal Gear Solid.m3u")
-        assert installed.file_path.endswith(".m3u")
-
-    @pytest.mark.asyncio
-    async def test_nested_launch_file_keeps_staging_dir_name(self, make_downloads, tmp_path):
-        """Launch file nested in a subdir (WiiU loadiine) → no rename, staging name kept."""
-        downloads, roms_dir = await self._run_multi(
-            make_downloads,
-            tmp_path,
-            rom_id=75,
-            platform="wiiu",
-            archive_name="Loadiine Game.zip",
-            zip_members={
-                "code/Game.rpx": b"\x00" * 200,
-                "content/data.bin": b"\x00" * 50,
-                "meta/meta.xml": b"<xml/>",
-            },
-            rom_detail={
-                "id": 75,
-                "name": "Loadiine Game",
-                "fs_name": "Loadiine Game.zip",
-                "fs_name_no_ext": "Loadiine Game",
-                "platform_slug": "wiiu",
-                "platform_name": "Wii U",
-                "has_multiple_files": True,
-            },
-        )
-        # The launch file (.rpx) is nested under code/, so ES-DE would not
-        # collapse the dir anyway — the staging name is kept unchanged.
-        extract_dir = roms_dir / "Loadiine Game"
-        assert extract_dir.is_dir()
-        installed = downloads.uow.rom_installs.get(75)
-        assert installed is not None
-        assert installed.rom_dir == str(extract_dir)
-        assert installed.file_path == str(extract_dir / "code" / "Game.rpx")
-
-    @pytest.mark.asyncio
-    async def test_single_file_rom_no_rename(self, make_downloads, tmp_path):
-        """Single-file ROM: no extract dir, no rename — rom_dir stays None."""
-        from unittest.mock import patch
-
-        downloads = self._wire_paths(make_downloads, tmp_path)
-        roms_dir = tmp_path / "retrodeck" / "roms" / "gba"
-        roms_dir.mkdir(parents=True)
-        target_path = str(roms_dir / "Game.gba")
-
-        rom_detail = {
-            "id": 73,
-            "name": "Game",
-            "fs_name": "Game.gba",
-            "platform_slug": "gba",
-            "platform_name": "Game Boy Advance",
-            "has_multiple_files": False,
-            "files": [{"file_name": "Game.gba"}],
-        }
-
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            with open(dest, "wb") as f:
-                f.write(b"\x00" * 100)
-
-        _seed_rom(downloads.uow, 73, platform_slug="gba")
-        downloads.queue.enqueue(73, {"rom_id": 73, "status": "downloading", "progress": 0})
-
-        with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
-            await downloads.transfer.run(
-                73,
-                rom_detail,
-                target_path,
-                "gba",
-                "Game.gba",
-                _admitted(downloads, 73),
-                platform_name="Game Boy Advance",
-            )
-
-        installed = downloads.uow.rom_installs.get(73)
-        assert installed is not None
-        assert installed.rom_dir is None
-        assert installed.file_path == target_path
-        # No extra directory was created for a flat single-file ROM.
-        assert os.path.isfile(target_path)
-
-    @pytest.mark.asyncio
-    async def test_collision_skips_rename_and_keeps_staging_dir(self, make_downloads, tmp_path, caplog):
-        """Pre-existing rename target → rename skipped, no clobber, install under the staging name."""
-        import zipfile as zf
-        from unittest.mock import patch
-
-        downloads = self._wire_paths(make_downloads, tmp_path)
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
-        roms_dir.mkdir(parents=True)
-        target_path = str(roms_dir / "FF8.zip")
-
-        # Pre-existing dir at the rename target with a sentinel file that must survive.
-        collision_dir = roms_dir / "FF8.m3u"
-        collision_dir.mkdir()
-        (collision_dir / "PREEXISTING.txt").write_text("do not clobber")
-
-        zip_content_path = tmp_path / "source_collision.zip"
-        with zf.ZipFile(str(zip_content_path), "w") as z:
-            z.writestr("disc1.cue", "FILE disc1.bin BINARY")
-            z.writestr("disc1.bin", b"\x00" * 100)
-            z.writestr("disc2.cue", "FILE disc2.bin BINARY")
-            z.writestr("disc2.bin", b"\x00" * 100)
-        zip_bytes = zip_content_path.read_bytes()
-
-        rom_detail = {
-            "id": 74,
-            "name": "Final Fantasy VIII",
-            "fs_name": "FF8.zip",
-            "fs_name_no_ext": "FF8",
-            "platform_slug": "psx",
-            "platform_name": "PlayStation",
-            "has_multiple_files": True,
-        }
-
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            with open(dest, "wb") as f:
-                f.write(zip_bytes)
-
-        _seed_rom(downloads.uow, 74, platform_slug="psx")
-        downloads.queue.enqueue(74, {"rom_id": 74, "status": "downloading", "progress": 0})
-
-        with (
-            caplog.at_level(logging.WARNING),
-            patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download),
-        ):
-            await downloads.transfer.run(
-                74, rom_detail, target_path, "psx", "FF8.zip", _admitted(downloads, 74), platform_name="PlayStation"
-            )
-
-        # The pre-existing dir is untouched — never clobbered or merged.
-        assert (collision_dir / "PREEXISTING.txt").read_text() == "do not clobber"
-        # The newly-extracted ROM kept the staging name (FF8/), not the target.
-        staging_dir = roms_dir / "FF8"
-        assert staging_dir.is_dir()
-        assert (staging_dir / "FF8.m3u").exists()
-        # Install still recorded, under the staging dir.
-        installed = downloads.uow.rom_installs.get(74)
-        assert installed is not None
-        assert installed.rom_dir == str(staging_dir)
-        assert installed.file_path == str(staging_dir / "FF8.m3u")
-        assert downloads.queue.entries[74]["status"] == "completed"
-        # Observable side effect of the collision guard: a warning was logged.
-        assert any(
-            "ES-DE collapse rename skipped" in rec.message and "already exists" in rec.message for rec in caplog.records
-        )
-
-    @pytest.mark.asyncio
-    async def test_a_ps3_folder_whose_name_is_taken_keeps_its_own(self, make_downloads, tmp_path, caplog):
-        """A ``<game>.ps3`` already there is never clobbered: the new folder keeps its name (#2195 D11)."""
-        import zipfile as zf
-        from unittest.mock import patch
-
-        downloads = self._wire_paths(make_downloads, tmp_path)
-        roms_dir = tmp_path / "retrodeck" / "roms" / "ps3"
-        roms_dir.mkdir(parents=True)
-        target_path = str(roms_dir / "MyGame.zip")
-        taken = roms_dir / "MyGame.ps3"
-        taken.mkdir()
-        (taken / "PREEXISTING.txt").write_text("do not clobber")
-
-        zip_content_path = tmp_path / "source_ps3.zip"
-        with zf.ZipFile(str(zip_content_path), "w") as z:
-            z.writestr("PS3_GAME/USRDIR/EBOOT.BIN", b"\x00" * 100)
-            z.writestr("PS3_DISC.SFB", b"\x00" * 10)
-        zip_bytes = zip_content_path.read_bytes()
-        rom_detail = {
-            "id": 76,
-            "name": "My Game",
-            "fs_name": "MyGame.zip",
-            "fs_name_no_ext": "MyGame",
-            "platform_slug": "ps3",
-            "platform_name": "PlayStation 3",
-            "has_multiple_files": True,
-        }
-
-        def fake_download(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            with open(dest, "wb") as f:
-                f.write(zip_bytes)
-
-        _seed_rom(downloads.uow, 76, platform_slug="ps3")
-        downloads.queue.enqueue(76, {"rom_id": 76, "status": "downloading", "progress": 0})
-
-        with (
-            caplog.at_level(logging.WARNING),
-            patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download),
-        ):
-            await downloads.transfer.run(
-                76,
-                rom_detail,
-                target_path,
-                "ps3",
-                "MyGame.zip",
-                _admitted(downloads, 76),
-                platform_name="PlayStation 3",
-            )
-
-        assert (taken / "PREEXISTING.txt").read_text() == "do not clobber"
-        installed = downloads.uow.rom_installs.get(76)
-        assert installed is not None
-        assert installed.rom_dir == str(roms_dir / "MyGame")
-        assert installed.file_path == str(roms_dir / "MyGame" / "PS3_GAME" / "USRDIR" / "EBOOT.BIN")
-        assert any("PS3 folder rename skipped" in rec.message for rec in caplog.records)
 
 
 class TestDoDownloadNestedSingleFile:
@@ -3270,16 +2677,12 @@ class TestDoDownloadNestedSingleFile:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "gba"
+        roms_dir = tmp_path / "Tender" / "roms" / "gba"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Game.gba")
 
@@ -3288,6 +2691,7 @@ class TestDoDownloadNestedSingleFile:
             "name": "Game",
             "fs_name": "Game.gba",
             "platform_slug": "gba",
+            "platform_fs_slug": "gba",
             "platform_name": "Game Boy Advance",
             "has_simple_single_file": True,
             "has_nested_single_file": False,
@@ -3304,7 +2708,13 @@ class TestDoDownloadNestedSingleFile:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                1, rom_detail, target_path, "gba", "Game.gba", _admitted(downloads, 1), platform_name="Game Boy Advance"
+                1,
+                rom_detail,
+                target_path,
+                _landing(target_path, "gba"),
+                "Game.gba",
+                _admitted(downloads, 1),
+                platform_name="Game Boy Advance",
             )
 
         assert os.path.exists(target_path)
@@ -3315,20 +2725,16 @@ class TestDoDownloadNestedSingleFile:
 
     @pytest.mark.asyncio
     async def test_nested_single_file_lands_in_its_folder(self, make_downloads, tmp_path):
-        """A game RomM holds as a folder with one file lies in its folder, named as a folder download is (#2223 D31)."""
+        """A game RomM holds as a folder with one file lies in its folder, named as RomM's (#2223 D31, D42)."""
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "dc"
+        roms_dir = tmp_path / "Tender" / "roms" / "dc"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "My Game.chd")
 
@@ -3337,6 +2743,7 @@ class TestDoDownloadNestedSingleFile:
             "name": "My Game",
             "fs_name": "My Game",
             "platform_slug": "dc",
+            "platform_fs_slug": "dc",
             "platform_name": "Dreamcast",
             "has_nested_single_file": True,
             "has_multiple_files": False,
@@ -3352,15 +2759,19 @@ class TestDoDownloadNestedSingleFile:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                7, rom_detail, target_path, "dc", "My Game.chd", _admitted(downloads, 7), platform_name="Dreamcast"
+                7,
+                rom_detail,
+                target_path,
+                _landing(target_path, "dc"),
+                "My Game.chd",
+                _admitted(downloads, 7),
+                platform_name="Dreamcast",
             )
 
         installed = downloads.uow.rom_installs.get(7)
         assert installed is not None
-        # The folder takes the ES-DE name every folder download takes: the
-        # launch file's, extension included.
-        assert installed.rom_dir == str(roms_dir / "My Game.chd")
-        assert installed.file_path == str(roms_dir / "My Game.chd" / "My Game.chd")
+        assert installed.rom_dir == str(roms_dir / "My Game")
+        assert installed.file_path == str(roms_dir / "My Game" / "My Game.chd")
         assert os.path.isfile(installed.file_path)
         assert not os.path.exists(target_path + ".tmp")
 
@@ -3369,10 +2780,6 @@ class TestDoDownloadNestedSingleFile:
         """start_download: nested-single-file enters the queue with the resolved filename."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3385,6 +2792,7 @@ class TestDoDownloadNestedSingleFile:
             "fs_name": "Resident Evil",
             "fs_size_bytes": 1024,
             "platform_slug": "dc",
+            "platform_fs_slug": "dc",
             "platform_name": "Dreamcast",
             "has_nested_single_file": True,
             "has_multiple_files": False,
@@ -3410,10 +2818,6 @@ class TestDoDownloadNestedSingleFile:
         """Defensive: empty files list falls back to fs_name and logs a warning."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3426,6 +2830,7 @@ class TestDoDownloadNestedSingleFile:
             "fs_name": "My Game",
             "fs_size_bytes": 1024,
             "platform_slug": "dc",
+            "platform_fs_slug": "dc",
             "platform_name": "Dreamcast",
             "has_nested_single_file": True,
             "has_multiple_files": False,
@@ -3453,10 +2858,6 @@ class TestDoDownloadNestedSingleFile:
         """Defensive: missing files key falls back to fs_name and logs a warning."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3469,6 +2870,7 @@ class TestDoDownloadNestedSingleFile:
             "fs_name": "My Game",
             "fs_size_bytes": 1024,
             "platform_slug": "dc",
+            "platform_fs_slug": "dc",
             "platform_name": "Dreamcast",
             "has_nested_single_file": True,
             "has_multiple_files": False,
@@ -3496,10 +2898,6 @@ class TestDoDownloadNestedSingleFile:
         """Defensive: path traversal in files[0].file_name is sanitized via os.path.basename."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3512,6 +2910,7 @@ class TestDoDownloadNestedSingleFile:
             "fs_name": "Evil",
             "fs_size_bytes": 1024,
             "platform_slug": "dc",
+            "platform_fs_slug": "dc",
             "platform_name": "Dreamcast",
             "has_nested_single_file": True,
             "has_multiple_files": False,
@@ -3541,10 +2940,6 @@ class TestPathTraversalDeleteRomFiles:
     @pytest.mark.asyncio
     async def test_rejects_rom_dir_outside_roms_base(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3576,10 +2971,6 @@ class TestPathTraversalDeleteRomFiles:
     @pytest.mark.asyncio
     async def test_rejects_file_path_outside_roms_base(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3611,10 +3002,6 @@ class TestPathTraversalFsName:
     async def test_fs_name_traversal_sanitized(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3627,6 +3014,7 @@ class TestPathTraversalFsName:
             "fs_name": "../../../etc/passwd",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -3655,10 +3043,6 @@ class TestPathTraversalFsName:
         resolve to the platform dir's parent (the roms root)."""
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -3671,6 +3055,7 @@ class TestPathTraversalFsName:
             "fs_name": "..",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -3691,26 +3076,20 @@ class TestPathTraversalFsName:
 
 
 class TestPathTraversalPlatformSlug:
-    """#967: an unmapped server platform slug must not escape the ROM folder."""
+    """#967: a server platform folder must not escape the library."""
 
+    @pytest.mark.parametrize("platform_folder", ["../../etc", "n6\x004"])
     @pytest.mark.asyncio
-    async def test_traversal_slug_rejected_before_make_dirs(self, make_downloads, tmp_path):
-        roms_root = tmp_path / "retrodeck" / "roms"
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(roms_root),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+    async def test_traversal_slug_rejected_before_make_dirs(self, make_downloads, tmp_path, platform_folder):
+        downloads = make_downloads(tender_folder=str(tmp_path / "Tender"))
 
         rom_detail = {
             "id": 77,
             "name": "Evil ROM",
             "fs_name": "game.z64",
             "fs_size_bytes": 1024,
-            # The fake answers a platform as its own system, so the slug reaches
-            # the folder question as a system name.
-            "platform_slug": "../../etc",
+            "platform_slug": "n64",
+            "platform_fs_slug": platform_folder,
             "platform_name": "Nintendo 64",
         }
 
@@ -3723,12 +3102,11 @@ class TestPathTraversalPlatformSlug:
         coro = downloads.service.start_download(77)
         with (
             patch.object(downloads.romm_api, "get_rom", return_value=rom_detail),
-            pytest.raises(FolderRefused) as refused,
+            pytest.raises(Refused) as refused,
         ):
             await coro
 
-        # A slug that is no ES-DE system has no folder the resolver names.
-        assert refused.value.reason == "no_rom_folder"
+        assert refused.value.reason == "path_traversal"
         # Rejected before any make_dirs.
         assert made_dirs == []
         # No directory created outside the roms root.
@@ -3738,8 +3116,43 @@ class TestPathTraversalPlatformSlug:
         assert 77 not in downloads.state.in_progress
 
 
+class TestATenderFolderOutOfReach:
+    @pytest.mark.asyncio
+    async def test_a_download_is_refused_with_the_folders_reason_before_anything_is_made(self, make_downloads):
+        """While Tender's folder cannot be reached, a download is refused naming why (#2737)."""
+        unreachable = Refused("folder_unreachable", "Tender's folder is on a drive that is not connected.")
+
+        def prepare() -> str:
+            raise unreachable
+
+        downloads = make_downloads(prepare_folder=prepare)
+        made_dirs: list[str] = []
+        downloads.download_file_store.make_dirs = lambda p: made_dirs.append(p)
+        rom_detail = {
+            "id": 81,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "snes",
+            "platform_fs_slug": "snes",
+        }
+
+        from unittest.mock import patch
+
+        with (
+            patch.object(downloads.romm_api, "get_rom", return_value=rom_detail),
+            pytest.raises(Refused) as refused,
+        ):
+            await downloads.service.start_download(81)
+
+        assert refused.value is unreachable
+        assert made_dirs == []
+        assert 81 not in downloads.queue.entries
+        assert 81 not in downloads.state.in_progress
+
+
 class TestAPlatformWithNoSystemDownloadsNothing:
-    """A platform RetroDECK has no switched-on system for is refused before anything is fetched."""
+    """A platform no source in effect names a switched-on system for is refused before anything is fetched."""
 
     @pytest.mark.parametrize(
         ("state", "system", "reason"),
@@ -3757,6 +3170,7 @@ class TestAPlatformWithNoSystemDownloadsNothing:
             "fs_name": "halo.iso",
             "fs_size_bytes": 1024,
             "platform_slug": "xbox-360",
+            "platform_fs_slug": "xbox-360",
         }
 
         from unittest.mock import patch
@@ -3779,43 +3193,83 @@ class TestAPlatformWithNoSystemDownloadsNothing:
         assert 78 not in downloads.queue.entries
         assert 78 not in downloads.state.in_progress
 
+    @pytest.mark.parametrize(
+        ("unasked", "reason"),
+        [
+            (NO_SOURCE_DETECTED, "no_source"),
+            (ALL_SOURCES_SWITCHED_OFF, "switched_off"),
+            (CATALOGUE_UNAVAILABLE, "unavailable"),
+        ],
+    )
     @pytest.mark.asyncio
-    async def test_a_platform_of_several_systems_downloads_into_none_of_them(self, make_downloads):
-        """#2225 D8: Tender picks none of several systems, and a download lands in one system's folder."""
-        pairs = (SystemPair("romm", "sms"), SystemPair("folder", "sms"))
-        named = (SystemPair("esde", "mark3"), SystemPair("esde", "mastersystem"))
-        platform = PlatformSystem(
-            SEVERAL, PlatformKeys("sms"), "Master System", source=RETRODECK_SOURCE, named=named, asked=pairs
-        )
-        downloads = make_downloads(platform_systems=FakePlatformSystems(answers={"sms": platform}))
-        made_dirs: list[str] = []
-        downloads.download_file_store.make_dirs = lambda p: made_dirs.append(p)
+    async def test_with_no_source_asked_it_is_refused_naming_no_retrodeck_folder(self, make_downloads, unasked, reason):
+        platform = platform_answer(UNASKED, "xbox-360", name="Xbox 360", source=None, unasked=unasked)
+        downloads = make_downloads(platform_systems=FakePlatformSystems(answers={"xbox-360": platform}))
         rom_detail = {
-            "id": 79,
-            "name": "Alex Kidd",
-            "fs_name": "alex.sms",
+            "id": 78,
+            "name": "Halo",
+            "fs_name": "halo.iso",
             "fs_size_bytes": 1024,
-            "platform_slug": "sms",
+            "platform_slug": "xbox-360",
+            "platform_fs_slug": "xbox-360",
         }
 
         from unittest.mock import patch
 
         with (
             patch.object(downloads.romm_api, "get_rom", return_value=rom_detail),
-            pytest.raises(FolderRefused) as refused,
+            pytest.raises(DomainRefused) as refused,
         ):
-            await downloads.service.start_download(79)
+            await downloads.service.start_download(78)
 
-        assert refused.value.reason == "platform_systems_several"
-        assert refused.value.details == {
-            "source": "retrodeck",
-            "platform": "Master System",
-            "systems": ["mark3", "mastersystem"],
-            "slug": "sms",
-            "folder": None,
+        assert refused.value.reason == reason
+        assert "RetroDECK" not in refused.value.message
+        assert 78 not in downloads.queue.entries
+
+    @pytest.mark.asyncio
+    async def test_a_platform_of_several_systems_downloads_into_its_folder(self, make_downloads, tmp_path):
+        """The library has a folder per platform, so none of several systems needs picking (#2223 D8)."""
+        pairs = (SystemPair("romm", "sms"), SystemPair("folder", "sms"))
+        named = (SystemPair("esde", "mark3"), SystemPair("esde", "mastersystem"))
+        platform = PlatformSystem(
+            SEVERAL, PlatformKeys("sms"), "Master System", source=RETRODECK_SOURCE, named=named, asked=pairs
+        )
+        downloads = make_downloads(
+            platform_systems=FakePlatformSystems(answers={"sms": platform}), tender_folder=str(tmp_path / "Tender")
+        )
+        rom_detail = {
+            "id": 79,
+            "name": "Alex Kidd",
+            "fs_name": "alex.sms",
+            "fs_size_bytes": 1024,
+            "platform_slug": "sms",
+            "platform_fs_slug": "sms",
         }
-        assert made_dirs == []
-        assert 79 not in downloads.queue.entries
+
+        from unittest.mock import patch
+
+        landings: list[DownloadLanding] = []
+
+        def run(rom_id, rom_detail, target_path, landing, file_name, control, *, platform_name, resume=False):
+            landings.append(landing)
+            return asyncio.sleep(0)
+
+        downloads.download_file_store.disk_free = lambda _path: 500 * 1024 * 1024
+        with (
+            patch.object(downloads.romm_api, "get_rom", return_value=rom_detail),
+            patch.object(downloads.transfer, "run", new=run),
+        ):
+            result = await downloads.service.start_download(79)
+            await asyncio.sleep(0)
+
+        assert result["success"] is True
+        assert landings == [
+            DownloadLanding(
+                tender_folder=str(tmp_path / "Tender"),
+                platform_folder=str(tmp_path / "Tender" / "roms" / "sms"),
+                system=pairs,
+            )
+        ]
 
     @pytest.mark.asyncio
     async def test_the_question_is_asked_off_the_loop(self, make_downloads):
@@ -3831,7 +3285,14 @@ class TestAPlatformWithNoSystemDownloadsNothing:
 
         platform_systems.platform_system = recording
         downloads = make_downloads(platform_systems=platform_systems)
-        rom_detail = {"id": 80, "name": "Mario", "fs_name": "mario.sfc", "fs_size_bytes": 1024, "platform_slug": "snes"}
+        rom_detail = {
+            "id": 80,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "snes",
+            "platform_fs_slug": "snes",
+        }
 
         from unittest.mock import patch
 
@@ -3842,29 +3303,35 @@ class TestAPlatformWithNoSystemDownloadsNothing:
         assert threading.main_thread() not in threads
 
     @pytest.mark.asyncio
-    async def test_the_system_is_asked_of_retrodeck_which_a_download_lands_in(self, make_downloads):
+    async def test_the_system_is_asked_of_the_sources_in_effect(self, make_downloads):
         platform_systems = FakePlatformSystems()
         downloads = make_downloads(platform_systems=platform_systems)
-        rom_detail = {"id": 79, "name": "Mario", "fs_name": "mario.sfc", "fs_size_bytes": 1024, "platform_slug": "snes"}
+        rom_detail = {
+            "id": 79,
+            "name": "Mario",
+            "fs_name": "mario.sfc",
+            "fs_size_bytes": 1024,
+            "platform_slug": "snes",
+            "platform_fs_slug": "snes",
+        }
 
         from unittest.mock import patch
 
         with patch.object(downloads.romm_api, "get_rom", return_value=rom_detail):
             await downloads.service.start_download(79)
 
-        assert platform_systems.calls[0] == ("snes", "retrodeck")
+        assert platform_systems.calls[0] == ("snes", None)
 
 
 class TestCleanupPartialDownload:
-    """Tests for DownloadUnpacker.remove_partial_download — all paths."""
+    """Tests for DownloadUnpacker.remove_partial_tmp_files — all paths."""
 
     def test_cleans_tmp_file_single(self, downloads, tmp_path):
         target = str(tmp_path / "game.z64")
         tmp_file = tmp_path / "game.z64.tmp"
         tmp_file.write_text("partial")
 
-        # Single-file: no extract dir, so extract_dir_name is unused ("").
-        downloads.unpacker.remove_partial_download(target, False, "")
+        downloads.unpacker.remove_partial_tmp_files(target)
         assert not tmp_file.exists()
 
     def test_cleans_zip_tmp_multi(self, downloads, tmp_path):
@@ -3872,37 +3339,13 @@ class TestCleanupPartialDownload:
         zip_tmp = tmp_path / "game.zip.zip.tmp"
         zip_tmp.write_text("partial zip")
 
-        downloads.unpacker.remove_partial_download(target, True, "game")
+        downloads.unpacker.remove_partial_tmp_files(target)
         assert not zip_tmp.exists()
-
-    def test_cleans_extract_dir(self, downloads, tmp_path):
-        target = str(tmp_path / "game.zip")
-        extract_dir = tmp_path / "game"
-        extract_dir.mkdir()
-        (extract_dir / "disc1.bin").write_bytes(b"\x00" * 100)
-
-        downloads.unpacker.remove_partial_download(target, True, "game")
-        assert not extract_dir.exists()
 
     def test_cleanup_errors_are_caught(self, downloads, tmp_path):
         """Cleanup should not raise even if files don't exist."""
         target = str(tmp_path / "nonexistent.z64")
-        # Should not raise
-        downloads.unpacker.remove_partial_download(target, False, "")
-        downloads.unpacker.remove_partial_download(target, True, "nonexistent")
-
-    def test_cleans_renamed_extract_dir_via_final_path(self, downloads, tmp_path):
-        """A failure after the ES-DE collapse rename must clean the renamed dir, not just the staging name."""
-        target = str(tmp_path / "game.zip")
-        # The staging dir (the ROM-identity extract_dir_name) no longer exists —
-        # it was renamed. Only the renamed dir, derived from final_path, is on disk.
-        renamed_dir = tmp_path / "game.m3u"
-        renamed_dir.mkdir()
-        (renamed_dir / "game.m3u").write_text("disc1.cue\n")
-        final_path = str(renamed_dir / "game.m3u")
-
-        downloads.unpacker.remove_partial_download(target, True, "game", final_path)
-        assert not renamed_dir.exists()
+        downloads.unpacker.remove_partial_tmp_files(target)
 
 
 class TestResolveSafeExtractDirName:
@@ -3954,16 +3397,12 @@ class TestDoDownloadCancelled:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -3972,6 +3411,7 @@ class TestDoDownloadCancelled:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -3982,12 +3422,19 @@ class TestDoDownloadCancelled:
         downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
 
         control = _admitted(downloads, 42)
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download_cancel),
             pytest.raises(asyncio.CancelledError),
         ):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", control, platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                landing,
+                "zelda.z64",
+                control,
+                platform_name="Nintendo 64",
             )
 
         # A cancel is an explicit discard: the entry is evicted, not left as a
@@ -4005,16 +3452,12 @@ class TestDoDownloadZipFailure:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "game.zip")
 
@@ -4023,6 +3466,7 @@ class TestDoDownloadZipFailure:
             "name": "Bad ZIP Game",
             "fs_name": "game.zip",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -4036,7 +3480,13 @@ class TestDoDownloadZipFailure:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                66, rom_detail, target_path, "psx", "game.zip", _admitted(downloads, 66), platform_name="PlayStation"
+                66,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "game.zip",
+                _admitted(downloads, 66),
+                platform_name="PlayStation",
             )
 
         assert downloads.queue.entries[66]["status"] == "failed"
@@ -4053,16 +3503,12 @@ class TestDoDownloadPostDecodeTraversal:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Evil.zip")
 
@@ -4086,6 +3532,7 @@ class TestDoDownloadPostDecodeTraversal:
             "fs_name": "Evil.zip",
             "fs_name_no_ext": "Evil",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -4095,12 +3542,18 @@ class TestDoDownloadPostDecodeTraversal:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                88, rom_detail, target_path, "psx", "Evil.zip", _admitted(downloads, 88), platform_name="PlayStation"
+                88,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "Evil.zip",
+                _admitted(downloads, 88),
+                platform_name="PlayStation",
             )
 
         # The traversal target must NOT exist anywhere outside the extraction dir.
         assert not (roms_dir / "evil.sh").exists()
-        assert not (tmp_path / "retrodeck" / "roms" / "evil.sh").exists()
+        assert not (tmp_path / "Tender" / "roms" / "evil.sh").exists()
         assert not (tmp_path / "evil.sh").exists()
         # Already-extracted members are cleaned up — no half-installed ROM dir.
         assert not (roms_dir / "Evil").exists()
@@ -4126,16 +3579,12 @@ class TestDoDownloadPostDecodeTraversal:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "switch"
+        roms_dir = tmp_path / "Tender" / "roms" / "switch"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Game.nsp")
 
@@ -4156,6 +3605,7 @@ class TestDoDownloadPostDecodeTraversal:
             "fs_name": "Game.nsp",
             "fs_name_no_ext": "Game",
             "platform_slug": "switch",
+            "platform_fs_slug": "switch",
             "platform_name": "Nintendo Switch",
             "has_multiple_files": True,
         }
@@ -4168,7 +3618,7 @@ class TestDoDownloadPostDecodeTraversal:
                 91,
                 rom_detail,
                 target_path,
-                "switch",
+                _landing(target_path, "switch"),
                 "Game.nsp",
                 _admitted(downloads, 91),
                 platform_name="Nintendo Switch",
@@ -4194,16 +3644,12 @@ class TestDoDownloadFailureEmit:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -4212,6 +3658,7 @@ class TestDoDownloadFailureEmit:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -4223,7 +3670,13 @@ class TestDoDownloadFailureEmit:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="Nintendo 64",
             )
 
         # download_failed event emitted with the expected payload shape
@@ -4253,14 +3706,9 @@ class TestDoDownloadInvariantFailure:
     async def test_single_file_invariant_failure_cleans_up_and_persists_nothing(self, make_downloads, tmp_path, emit):
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -4269,6 +3717,7 @@ class TestDoDownloadInvariantFailure:
             "name": "Bad ROM",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -4282,7 +3731,13 @@ class TestDoDownloadInvariantFailure:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                0, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 0), platform_name="Nintendo 64"
+                0,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 0),
+                platform_name="Nintendo 64",
             )
 
         # Download reported as failed via the canonical failure path.
@@ -4302,14 +3757,9 @@ class TestDoDownloadInvariantFailure:
         import zipfile as zf
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "FF7.zip")
 
@@ -4322,9 +3772,10 @@ class TestDoDownloadInvariantFailure:
         rom_detail = {
             "id": 0,
             "name": "Bad Multi ROM",
-            "fs_name": "FF7.zip",
+            "fs_name": "FF7",
             "fs_name_no_ext": "FF7",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -4337,7 +3788,13 @@ class TestDoDownloadInvariantFailure:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                0, rom_detail, target_path, "psx", "FF7.zip", _admitted(downloads, 0), platform_name="PlayStation"
+                0,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "FF7.zip",
+                _admitted(downloads, 0),
+                platform_name="PlayStation",
             )
 
         assert downloads.queue.entries[0]["status"] == "failed"
@@ -4360,10 +3817,6 @@ class TestStartDownloadReDownload:
     async def test_re_download_after_completed(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -4376,6 +3829,7 @@ class TestStartDownloadReDownload:
             "fs_name": "zelda.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -4449,10 +3903,6 @@ class TestUninstallAllRomsMixedResults:
     @pytest.mark.asyncio
     async def test_mixed_success_and_failure(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -4491,10 +3941,6 @@ class TestRemoveRomFileAlreadyGone:
     @pytest.mark.asyncio
     async def test_file_already_gone_cleans_state(self, make_downloads, tmp_path):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -4522,16 +3968,12 @@ class TestUrlEncodedFilenameRename:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Vagrant Story (USA).zip")
 
@@ -4545,9 +3987,10 @@ class TestUrlEncodedFilenameRename:
         rom_detail = {
             "id": 99,
             "name": "Vagrant Story (USA)",
-            "fs_name": "Vagrant Story (USA).zip",
+            "fs_name": "Vagrant Story (USA)",
             "fs_name_no_ext": "Vagrant Story (USA)",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -4564,14 +4007,13 @@ class TestUrlEncodedFilenameRename:
                 99,
                 rom_detail,
                 target_path,
-                "psx",
+                _landing(target_path, "psx"),
                 "Vagrant Story (USA).zip",
                 _admitted(downloads, 99),
                 platform_name="PlayStation",
             )
 
-        # ES-DE collapse renames the dir after the decoded .m3u launch file.
-        extract_dir = roms_dir / "Vagrant Story (USA).m3u"
+        extract_dir = roms_dir / "Vagrant Story (USA)"
         # URL-encoded filenames should be decoded
         assert (extract_dir / "Vagrant Story (USA).m3u").exists()
         assert (extract_dir / "Vagrant Story (USA) (Disc 1).chd").exists()
@@ -4585,16 +4027,12 @@ class TestUrlEncodedFilenameRename:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
         )
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "FF7.zip")
 
@@ -4609,9 +4047,10 @@ class TestUrlEncodedFilenameRename:
         rom_detail = {
             "id": 55,
             "name": "Final Fantasy VII",
-            "fs_name": "FF7.zip",
+            "fs_name": "FF7",
             "fs_name_no_ext": "FF7",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -4625,11 +4064,16 @@ class TestUrlEncodedFilenameRename:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                55, rom_detail, target_path, "psx", "FF7.zip", _admitted(downloads, 55), platform_name="PlayStation"
+                55,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "FF7.zip",
+                _admitted(downloads, 55),
+                platform_name="PlayStation",
             )
 
-        # ES-DE collapse renames the dir after the auto-generated FF7.m3u.
-        extract_dir = roms_dir / "FF7.m3u"
+        extract_dir = roms_dir / "FF7"
         # Normal filenames should be unchanged
         assert (extract_dir / "disc1.cue").exists()
         assert (extract_dir / "disc1.bin").exists()
@@ -4714,10 +4158,6 @@ class TestStartDownloadSpawnFailure:
     async def test_spawn_failure_propagates_and_releases_the_flag(self, make_downloads, tmp_path):
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            ),
             removal_folders=FakeRetroDeckFolders(
                 roms=str(tmp_path / "retrodeck" / "roms"),
             ),
@@ -4730,6 +4170,7 @@ class TestStartDownloadSpawnFailure:
             "fs_name": "zelda.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -5134,12 +4575,10 @@ class TestProgressPhase:
 
 
 class TestCleanupPartialDownloadFailureInjection:
-    """Tests for DownloadUnpacker.remove_partial_download — adapter raises mid-cleanup.
+    """Tests for DownloadUnpacker.remove_partial_tmp_files — adapter raises mid-cleanup.
 
     The cleanup loop must swallow per-path OSError so one failing
-    remove never blocks the others, AND the multi-file remove_tree
-    branch must swallow its own failure the same way (logged as a
-    warning, no re-raise).
+    remove never blocks the others.
     """
 
     def test_remove_failures_are_logged_and_other_paths_still_removed(self, make_downloads, caplog, logger):
@@ -5157,7 +4596,7 @@ class TestCleanupPartialDownloadFailureInjection:
         downloads = make_downloads(download_file_store=fake)
 
         with caplog.at_level(logging.WARNING, logger=logger.name):
-            downloads.unpacker.remove_partial_download(target, False, "")
+            downloads.unpacker.remove_partial_tmp_files(target)
 
         # The failing transient is still in the fake (remove raised); the
         # other transient was successfully removed.
@@ -5168,30 +4607,6 @@ class TestCleanupPartialDownloadFailureInjection:
         assert target in fake.files
         # Warning mentions the failing path.
         assert any("Cleanup failed for" in rec.message and (target + TMP_EXT) in rec.message for rec in caplog.records)
-
-    def test_remove_tree_failure_is_logged_and_swallowed(self, make_downloads, caplog, logger):
-        from fakes.fake_download_file_store import FakeDownloadFileStore
-
-        fake = FakeDownloadFileStore()
-        target = "/roms/psx/game.zip"
-        extract_dir = "/roms/psx/game"
-        fake.make_dirs(extract_dir)
-        fake.files[os.path.join(extract_dir, "disc1.bin")] = b"\x00" * 16
-        # Inject a remove_tree failure for the extract dir; remove on
-        # the three tmp paths is a no-op (paths absent).
-        fake.remove_tree_failures.add(extract_dir)
-        downloads = make_downloads(download_file_store=fake)
-
-        with caplog.at_level(logging.WARNING, logger=logger.name):
-            # Must NOT raise even though remove_tree raises.
-            downloads.unpacker.remove_partial_download(target, True, "game")
-
-        # The dir is still present (remove_tree raised before clearing).
-        assert extract_dir in fake.dirs
-        # Warning mentions the failing directory.
-        assert any(
-            "Cleanup failed for directory" in rec.message and extract_dir in rec.message for rec in caplog.records
-        )
 
 
 class TestStartDownloadInProgressLeak:
@@ -5215,13 +4630,14 @@ class TestStartDownloadInProgressLeak:
     @pytest.mark.asyncio
     async def test_make_dirs_oserror_releases_flag(self, make_downloads, tmp_path):
 
-        downloads = make_downloads(loop=MagicMock(), retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads(loop=MagicMock())
         rom_detail = {
             "id": 42,
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
         downloads.loop.run_in_executor = _hops_answering(rom_detail)
@@ -5248,13 +4664,14 @@ class TestStartDownloadInProgressLeak:
     @pytest.mark.asyncio
     async def test_disk_free_oserror_releases_flag(self, make_downloads, tmp_path):
 
-        downloads = make_downloads(loop=MagicMock(), retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads(loop=MagicMock())
         rom_detail = {
             "id": 43,
             "name": "Mario",
             "fs_name": "mario.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
         downloads.loop.run_in_executor = _hops_answering(rom_detail)
@@ -5278,7 +4695,6 @@ class TestStartDownloadInProgressLeak:
         downloads = make_downloads(
             loop=MagicMock(),
             target_gate=AsyncMock(side_effect=OSError("lstat failed: SD card gone")),
-            retrodeck_folders=self._folders(tmp_path),
         )
         rom_detail = {
             "id": 45,
@@ -5286,6 +4702,7 @@ class TestStartDownloadInProgressLeak:
             "fs_name": "kirby.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
         downloads.loop.run_in_executor = _hops_answering(rom_detail)
@@ -5321,19 +4738,17 @@ class TestStartDownloadInProgressLeak:
 
         # A TypeError from the folder lookup is a bug that stays one, and still
         # releases the flag.
-        paths = FakeRetroDeckFolders(roms="", bios="")
-
-        def broken(_system: str) -> str:
+        def broken() -> str:
             raise TypeError("expected str, bytes or os.PathLike object, not NoneType")
 
-        paths.download_folder = broken  # type: ignore[method-assign]
-        downloads = make_downloads(retrodeck_folders=paths, loop=MagicMock())
+        downloads = make_downloads(prepare_folder=broken, loop=MagicMock())
         rom_detail = {
             "id": 44,
             "name": "DK",
             "fs_name": "dk.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
         downloads.loop.run_in_executor = _hops_answering(rom_detail)
@@ -5489,8 +4904,8 @@ class TestAProgressTickAfterTheDownloadEnded:
         import zipfile as zf
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        downloads = make_downloads()
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "FF9.zip")
         zip_content_path = tmp_path / "source.zip"
@@ -5504,6 +4919,7 @@ class TestAProgressTickAfterTheDownloadEnded:
             "fs_name": "FF9.zip",
             "fs_name_no_ext": "FF9",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
         }
@@ -5518,7 +4934,13 @@ class TestAProgressTickAfterTheDownloadEnded:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                75, rom_detail, target_path, "psx", "FF9.zip", _admitted(downloads, 75), platform_name="PlayStation"
+                75,
+                rom_detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "FF9.zip",
+                _admitted(downloads, 75),
+                platform_name="PlayStation",
             )
         finished_workers.release()
         await self._drain()
@@ -5532,8 +4954,8 @@ class TestAProgressTickAfterTheDownloadEnded:
     async def test_a_failed_download_keeps_its_progress(self, make_downloads, tmp_path, emit, finished_workers):
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        downloads = make_downloads()
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
         rom_detail = {
@@ -5541,6 +4963,7 @@ class TestAProgressTickAfterTheDownloadEnded:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -5553,7 +4976,13 @@ class TestAProgressTickAfterTheDownloadEnded:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="Nintendo 64",
             )
         finished_workers.release()
         await self._drain()
@@ -5567,8 +4996,8 @@ class TestAProgressTickAfterTheDownloadEnded:
     async def test_a_late_resumability_verdict_is_not_applied(self, make_downloads, tmp_path, emit, finished_workers):
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
-        roms_dir = tmp_path / "retrodeck" / "roms" / "gba"
+        downloads = make_downloads()
+        roms_dir = tmp_path / "Tender" / "roms" / "gba"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "Game.gba")
         rom_detail = {
@@ -5576,6 +5005,7 @@ class TestAProgressTickAfterTheDownloadEnded:
             "name": "Game",
             "fs_name": "Game.gba",
             "platform_slug": "gba",
+            "platform_fs_slug": "gba",
             "platform_name": "Game Boy Advance",
             "has_multiple_files": False,
             "files": [{"file_name": "Game.gba"}],
@@ -5602,7 +5032,7 @@ class TestAProgressTickAfterTheDownloadEnded:
                 73,
                 rom_detail,
                 target_path,
-                "gba",
+                _landing(target_path, "gba"),
                 "Game.gba",
                 _admitted(downloads, 73),
                 platform_name="Game Boy Advance",
@@ -5637,14 +5067,9 @@ class TestDoDownloadRedownloadPreservesExisting:
     async def test_failed_redownload_keeps_preexisting_file(self, make_downloads, tmp_path, emit):
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
         # A pre-existing, fully-installed ROM at the bare target_path.
@@ -5656,6 +5081,7 @@ class TestDoDownloadRedownloadPreservesExisting:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -5667,7 +5093,13 @@ class TestDoDownloadRedownloadPreservesExisting:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="Nintendo 64",
             )
 
         # The pre-existing install must SURVIVE — this was the data-loss bug.
@@ -5675,6 +5107,287 @@ class TestDoDownloadRedownloadPreservesExisting:
         with open(target_path, "rb") as f:
             assert f.read() == b"REAL INSTALLED ROM DATA"
         assert downloads.queue.entries[42]["status"] == "failed"
+
+
+class TestARedownloadOfAnInstalledFolderGameKeepsItsFolder:
+    """A re-download into the folder an installed game already lies in removes nothing of it when it ends unfinished."""
+
+    _DETAIL: ClassVar[dict[str, Any]] = {
+        "id": 42,
+        "name": "Game",
+        "fs_name": "Game",
+        "fs_name_no_ext": "Game",
+        "platform_slug": "psx",
+        "platform_fs_slug": "psx",
+        "platform_name": "PlayStation",
+        "has_multiple_files": True,
+    }
+    _INSTALLED: ClassVar[dict[str, bytes]] = {
+        "Game (Disc 1).chd": b"DISC1",
+        "Game.m3u": b"Game (Disc 1).chd\n",
+        "Game.srm": b"SAVE BESIDE CONTENT",
+    }
+
+    @pytest.fixture
+    def game(self, tmp_path):
+        folder = tmp_path / "Tender" / "roms" / "psx" / "Game"
+        folder.mkdir(parents=True)
+        for name, data in self._INSTALLED.items():
+            (folder / name).write_bytes(data)
+        return folder
+
+    def _left(self, game) -> dict[str, bytes]:
+        return {name: (game / name).read_bytes() for name in sorted(os.listdir(game))}
+
+    async def _run(self, downloads, game, transfer) -> None:
+        from unittest.mock import patch
+
+        target_path = str(game.parent / "Game.zip")
+        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
+        with patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer):
+            await downloads.transfer.run(
+                42,
+                self._DETAIL,
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.zip",
+                _admitted(downloads, 42),
+                platform_name="PlayStation",
+            )
+
+    async def test_a_failed_transfer_keeps_it(self, make_downloads, game):
+        downloads = make_downloads()
+
+        def transfer(*_args, **_kwargs):
+            raise OSError("network died mid-redownload")
+
+        await self._run(downloads, game, transfer)
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert self._left(game) == self._INSTALLED
+
+    async def test_a_cancelled_transfer_keeps_it(self, make_downloads, game):
+        downloads = make_downloads()
+
+        def transfer(*_args, **_kwargs):
+            raise asyncio.CancelledError()
+
+        with pytest.raises(asyncio.CancelledError):
+            await self._run(downloads, game, transfer)
+
+        assert self._left(game) == self._INSTALLED
+
+    async def test_a_failed_unpack_keeps_it(self, make_downloads, game):
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+        intact = _zip_bytes({"Other.bin": b"ABCD" * 64})
+        payload = intact.replace(b"ABCDABCD", b"ABCEABCD", 1)
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(payload)
+
+        await self._run(downloads, game, transfer)
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert {name: data for name, data in self._left(game).items() if name in self._INSTALLED} == self._INSTALLED
+
+    async def test_a_refused_install_record_keeps_it(self, make_downloads, game):
+        from unittest.mock import patch
+
+        downloads = make_downloads()
+        payload = _zip_bytes({"Game (Disc 1).chd": b"NEW DISC1"})
+        target_path = str(game.parent / "Game.zip")
+        downloads.queue.enqueue(0, {"rom_id": 0, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(payload)
+
+        with patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer):
+            await downloads.transfer.run(
+                0,
+                {**self._DETAIL, "id": 0},
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.zip",
+                _admitted(downloads, 0),
+                platform_name="PlayStation",
+            )
+
+        assert downloads.queue.entries[0]["status"] == "failed"
+        assert self._left(game)["Game.srm"] == self._INSTALLED["Game.srm"]
+
+    async def test_a_failed_placing_of_its_one_file_keeps_it(self, make_downloads, tmp_path):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "gc"
+        game = platform / "Game"
+        game.mkdir(parents=True)
+        installed = {"Game.rvz": b"INSTALLED RVZ", "Game.sav": b"SAVE BESIDE CONTENT"}
+        for name, data in installed.items():
+            (game / name).write_bytes(data)
+        detail = _folder_game(
+            _rom_file(11, "Game.rvz", "game", 1000), _rom_file(12, "soundtrack/01.flac", "soundtrack", 40), nested=True
+        )
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 1, platform_slug="gc")
+        downloads.queue.enqueue(1, {"rom_id": 1, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None, file_ids=None):
+            with open(dest, "wb") as f:
+                f.write(b"new-rvz")
+
+        with (
+            patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer),
+            patch.object(downloads.unpacker._download_file_store, "rename", side_effect=OSError("card pulled")),
+        ):
+            await downloads.transfer.run(
+                1,
+                detail,
+                str(game),
+                _landing(str(game), "gc"),
+                "Game",
+                _admitted(downloads, 1),
+                platform_name="GameCube",
+            )
+
+        assert downloads.queue.entries[1]["status"] == "failed"
+        assert {name: (game / name).read_bytes() for name in installed} == installed
+
+
+class TestAFailedDownloadRemovesTheFolderItCreated:
+    _DETAIL: ClassVar[dict[str, Any]] = {
+        "id": 42,
+        "name": "Game",
+        "fs_name": "Game",
+        "fs_name_no_ext": "Game",
+        "platform_slug": "psx",
+        "platform_fs_slug": "psx",
+        "platform_name": "PlayStation",
+        "has_multiple_files": True,
+    }
+
+    async def _run(self, downloads, platform, payload: bytes) -> None:
+        from unittest.mock import patch
+
+        target_path = str(platform / "Game.zip")
+        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(payload)
+
+        with patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer):
+            await downloads.transfer.run(
+                42,
+                self._DETAIL,
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.zip",
+                _admitted(downloads, 42),
+                platform_name="PlayStation",
+            )
+
+    async def test_an_install_record_that_cannot_be_written_takes_the_folder_with_it(self, make_downloads, tmp_path):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+
+        with patch.object(
+            downloads.uow.rom_installs, "save", side_effect=sqlite3.OperationalError("database is locked")
+        ):
+            await self._run(downloads, platform, _zip_bytes({"Game (Disc 1).chd": b"DISC1"}))
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert os.listdir(platform) == []
+
+    async def test_a_record_that_cannot_be_written_takes_the_folder_its_one_file_was_placed_in(
+        self, make_downloads, tmp_path
+    ):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        target_path = str(platform / "Game.iso")
+        detail = {
+            **self._DETAIL,
+            "has_multiple_files": False,
+            "has_nested_single_file": True,
+            "files": [{"file_name": "Game.iso", "file_path": "psx/Game", "file_size_bytes": 4}],
+        }
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
+
+        def transfer(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            with open(dest, "wb") as f:
+                f.write(b"DISC")
+
+        with (
+            patch.object(downloads.romm_api, "download_rom_content", side_effect=transfer),
+            patch.object(
+                downloads.uow.rom_installs, "save", side_effect=sqlite3.OperationalError("database is locked")
+            ),
+        ):
+            await downloads.transfer.run(
+                42,
+                detail,
+                target_path,
+                _landing(target_path, "psx"),
+                "Game.iso",
+                _admitted(downloads, 42),
+                platform_name="PlayStation",
+            )
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert os.listdir(platform) == []
+
+    async def test_a_failure_after_the_install_is_recorded_keeps_the_folder_and_its_record(
+        self, make_downloads, tmp_path
+    ):
+        from unittest.mock import AsyncMock, patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+
+        with patch.object(
+            downloads.transfer, "_finalize_download_complete", AsyncMock(side_effect=RuntimeError("frame lost"))
+        ):
+            await self._run(downloads, platform, _zip_bytes({"Game (Disc 1).chd": b"DISC1"}))
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        assert (platform / "Game" / "Game (Disc 1).chd").read_bytes() == b"DISC1"
+        installed = downloads.uow.rom_installs.get(42)
+        assert installed is not None
+        assert installed.rom_dir == str(platform / "Game")
+
+    async def test_a_folder_that_cannot_be_removed_is_logged_and_the_download_still_fails(
+        self, make_downloads, tmp_path, caplog, logger
+    ):
+        from unittest.mock import patch
+
+        platform = tmp_path / "Tender" / "roms" / "psx"
+        platform.mkdir(parents=True)
+        downloads = make_downloads()
+        _seed_rom(downloads.uow, 42, platform_slug="psx")
+
+        with (
+            patch.object(downloads.unpacker._download_file_store, "remove_tree", side_effect=OSError("busy")),
+            caplog.at_level(logging.WARNING, logger=logger.name),
+        ):
+            await self._run(downloads, platform, b"not a zip file")
+
+        assert downloads.queue.entries[42]["status"] == "failed"
+        extract_dir = str(platform / "Game")
+        assert any(
+            "Cleanup failed for directory" in rec.message and extract_dir in rec.message for rec in caplog.records
+        )
 
 
 class TestDoDownloadCancelReconcile:
@@ -5694,14 +5407,9 @@ class TestDoDownloadCancelReconcile:
         import threading
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -5710,6 +5418,7 @@ class TestDoDownloadCancelReconcile:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -5751,7 +5460,7 @@ class TestDoDownloadCancelReconcile:
                     42,
                     rom_detail,
                     target_path,
-                    "n64",
+                    _landing(target_path, "n64"),
                     "zelda.z64",
                     _admitted(downloads, 42),
                     platform_name="Nintendo 64",
@@ -5781,14 +5490,9 @@ class TestDoDownloadCancelReconcile:
         import threading
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "psx"
+        roms_dir = tmp_path / "Tender" / "roms" / "psx"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "game.zip")
         file_name = "game.zip"
@@ -5798,8 +5502,9 @@ class TestDoDownloadCancelReconcile:
         rom_detail = {
             "id": 77,
             "name": "Game",
-            "fs_name": "game.zip",
+            "fs_name": "game",
             "platform_slug": "psx",
+            "platform_fs_slug": "psx",
             "platform_name": "PlayStation",
             "has_multiple_files": True,
             "files": [{"file_name": "a.bin"}, {"file_name": "b.bin"}],
@@ -5854,7 +5559,13 @@ class TestDoDownloadCancelReconcile:
         ):
             task = asyncio.ensure_future(
                 downloads.transfer.run(
-                    77, rom_detail, target_path, "psx", file_name, _admitted(downloads, 77), platform_name="PlayStation"
+                    77,
+                    rom_detail,
+                    target_path,
+                    _landing(target_path, "psx"),
+                    file_name,
+                    _admitted(downloads, 77),
+                    platform_name="PlayStation",
                 )
             )
             while not started.is_set():
@@ -5878,16 +5589,17 @@ class TestDoDownloadCancelReconcile:
         import threading
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        downloads = make_downloads()
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
-        rom_detail = {"id": 42, "name": "Zelda", "fs_name": "zelda.z64", "platform_slug": "n64"}
+        rom_detail = {
+            "id": 42,
+            "name": "Zelda",
+            "fs_name": "zelda.z64",
+            "platform_slug": "n64",
+            "platform_fs_slug": "n64",
+        }
         _seed_rom(downloads.uow, 42)
         downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
 
@@ -5913,7 +5625,7 @@ class TestDoDownloadCancelReconcile:
                     42,
                     rom_detail,
                     target_path,
-                    "n64",
+                    _landing(target_path, "n64"),
                     "zelda.z64",
                     _admitted(downloads, 42),
                     platform_name="Nintendo 64",
@@ -5938,14 +5650,9 @@ class TestDoDownloadCancelEmitsEvent:
     async def test_cancel_emits_cancelled_progress_event(self, make_downloads, tmp_path, emit):
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -5954,6 +5661,7 @@ class TestDoDownloadCancelEmitsEvent:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -5973,12 +5681,19 @@ class TestDoDownloadCancelEmitsEvent:
         )
 
         control = _admitted(downloads, 42)
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download_cancel),
             pytest.raises(asyncio.CancelledError),
         ):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", control, platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                landing,
+                "zelda.z64",
+                control,
+                platform_name="Nintendo 64",
             )
 
         # A terminal cancelled frame reached the frontend (was silent before #1017).
@@ -6009,7 +5724,7 @@ class TestConcurrencyReservation:
     @pytest.mark.asyncio
     async def test_reservation_blocks_sibling_that_fits_alone(self, make_downloads, tmp_path):
 
-        downloads = make_downloads(loop=MagicMock(), retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads(loop=MagicMock())
 
         # Each ROM is 400MB (+100MB buffer = 500MB required). Free space is
         # 900MB: one fits, two do not (1000MB required, but only 900 free once
@@ -6023,6 +5738,7 @@ class TestConcurrencyReservation:
                 "fs_name": f"game{rom_id}.z64",
                 "fs_size_bytes": file_size,
                 "platform_slug": "n64",
+                "platform_fs_slug": "n64",
                 "platform_name": "Nintendo 64",
             }
 
@@ -6054,14 +5770,9 @@ class TestConcurrencyReservation:
     async def test_reservation_released_after_download(self, make_downloads, tmp_path, emit):
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -6070,6 +5781,7 @@ class TestConcurrencyReservation:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -6084,7 +5796,13 @@ class TestConcurrencyReservation:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="Nintendo 64",
             )
 
         assert downloads.queue.entries[42]["status"] == "completed"
@@ -6095,14 +5813,9 @@ class TestConcurrencyReservation:
     async def test_third_download_emits_queued_while_two_run(self, make_downloads, tmp_path, emit):
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
 
         # Hold the semaphore so it is fully locked, forcing the third download to
@@ -6118,6 +5831,7 @@ class TestConcurrencyReservation:
             "fs_name": "third.z64",
             "fs_size_bytes": 1000,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -6135,7 +5849,13 @@ class TestConcurrencyReservation:
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             task = asyncio.ensure_future(
                 downloads.transfer.run(
-                    3, rom_detail, target_path, "n64", "third.z64", _admitted(downloads, 3), platform_name="Nintendo 64"
+                    3,
+                    rom_detail,
+                    target_path,
+                    _landing(target_path, "n64"),
+                    "third.z64",
+                    _admitted(downloads, 3),
+                    platform_name="Nintendo 64",
                 )
             )
             # Let it reach the semaphore wait.
@@ -6214,14 +5934,9 @@ class TestCooperativeCancel:
         """
         from unittest.mock import patch
 
-        downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"),
-                bios=str(tmp_path / "retrodeck" / "bios"),
-            )
-        )
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -6230,6 +5945,7 @@ class TestCooperativeCancel:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -6250,12 +5966,19 @@ class TestCooperativeCancel:
 
         downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
 
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_transfer),
             pytest.raises(asyncio.CancelledError),
         ):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", token, platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                landing,
+                "zelda.z64",
+                token,
+                platform_name="Nintendo 64",
             )
 
         # The loop stopped near tick 3/4 — nowhere near 500. The transfer
@@ -6347,9 +6070,9 @@ class TestPauseResume:
     async def test_pause_sets_status_and_keeps_tmp(self, make_downloads, tmp_path, emit):
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -6358,6 +6081,7 @@ class TestPauseResume:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -6384,12 +6108,19 @@ class TestPauseResume:
             },
         )
 
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_pause),
             pytest.raises(asyncio.CancelledError),
         ):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", control, platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                landing,
+                "zelda.z64",
+                control,
+                platform_name="Nintendo 64",
             )
 
         # Status flips to "paused" and the partial .tmp is KEPT for resume.
@@ -6408,8 +6139,8 @@ class TestPauseResume:
         """Contrast with pause: a cancel deletes the partial .tmp (no resume)."""
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        downloads = make_downloads()
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -6418,6 +6149,7 @@ class TestPauseResume:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -6432,12 +6164,19 @@ class TestPauseResume:
 
         downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
 
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_cancel),
             pytest.raises(asyncio.CancelledError),
         ):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", control, platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                landing,
+                "zelda.z64",
+                control,
+                platform_name="Nintendo 64",
             )
 
         # Cancel evicts its entry (#149 downloads-round) and deletes the partial
@@ -6450,9 +6189,9 @@ class TestPauseResume:
         """The adapter's on_meta(True) callback flips resumable and emits it live."""
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -6461,6 +6200,7 @@ class TestPauseResume:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -6486,7 +6226,13 @@ class TestPauseResume:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="Nintendo 64",
             )
 
         # on_meta flipped the queue entry's resumable flag...
@@ -6502,9 +6248,9 @@ class TestPauseResume:
         """on_meta(False) leaves resumable False (mod_zip / Cloudflare path)."""
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
 
@@ -6513,6 +6259,7 @@ class TestPauseResume:
             "name": "Zelda",
             "fs_name": "zelda.z64",
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
             "has_multiple_files": False,
         }
@@ -6538,7 +6285,13 @@ class TestPauseResume:
 
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
+                42,
+                rom_detail,
+                target_path,
+                _landing(target_path, "n64"),
+                "zelda.z64",
+                _admitted(downloads, 42),
+                platform_name="Nintendo 64",
             )
 
         assert downloads.queue.entries[42]["resumable"] is False
@@ -6547,9 +6300,9 @@ class TestPauseResume:
     async def test_resume_rebegins_with_resume_true(self, make_downloads, tmp_path):
         """resume_download calls the transfer with resume=True (appends, not restarts)."""
 
-        downloads = make_downloads(loop=MagicMock(), retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads(loop=MagicMock())
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         # A partial .tmp left by the paused download.
         with open(str(roms_dir / "zelda.z64") + TMP_EXT, "wb") as f:
@@ -6561,6 +6314,7 @@ class TestPauseResume:
             "fs_name": "zelda.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -6601,9 +6355,9 @@ class TestPauseResume:
         """End-to-end: the resumed transfer reaches download_rom_content with resume=True."""
         from unittest.mock import patch
 
-        downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
+        downloads = make_downloads()
 
-        roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        roms_dir = tmp_path / "Tender" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
         with open(target_path + TMP_EXT, "wb") as f:
@@ -6615,6 +6369,7 @@ class TestPauseResume:
             "fs_name": "zelda.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
 
@@ -6741,6 +6496,7 @@ def _stage_download_prologue(downloads, rom_id: int = 1) -> list[Any]:
             "fs_name": f"game_{rom_id}.z64",
             "fs_size_bytes": 1024,
             "platform_slug": "n64",
+            "platform_fs_slug": "n64",
             "platform_name": "Nintendo 64",
         }
     )
@@ -7339,6 +7095,7 @@ def _single_zip_detail(payload: bytes, *, rom_id: int = 77, system: str = "satur
         "fs_name_no_ext": "Game",
         "fs_size_bytes": len(payload),
         "platform_slug": system,
+        "platform_fs_slug": system,
         "platform_name": system,
         **extra,
     }
@@ -7349,14 +7106,11 @@ class TestASingleZipHoldingADisc:
 
     @pytest.fixture
     def roms(self, tmp_path):
-        return tmp_path / "retrodeck" / "roms"
+        return tmp_path / "Tender" / "roms"
 
     @pytest.fixture
-    def downloads(self, make_downloads, roms, tmp_path):
-        return make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "bios")),
-            removal_folders=FakeRetroDeckFolders(roms=str(roms)),
-        )
+    def downloads(self, make_downloads, tmp_path):
+        return make_downloads(tender_folder=str(tmp_path / "Tender"))
 
     async def _download(self, downloads, roms, members, *, system="saturn", rom_id=77, **extra):
         from unittest.mock import patch
@@ -7378,7 +7132,7 @@ class TestASingleZipHoldingADisc:
                 rom_id,
                 detail,
                 target,
-                system,
+                _landing(target, system),
                 "Game.zip",
                 _admitted(downloads, rom_id),
                 platform_name=detail["platform_name"],
@@ -7388,7 +7142,7 @@ class TestASingleZipHoldingADisc:
     async def test_a_cue_with_its_tracks_is_unpacked_into_its_own_folder(self, downloads, roms):
         target, _detail, _fetched = await self._download(downloads, roms, _SATURN_SET)
 
-        folder = roms / "saturn" / "Game.m3u"
+        folder = roms / "saturn" / "Game"
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
         assert installed.rom_dir == str(folder)
@@ -7406,14 +7160,14 @@ class TestASingleZipHoldingADisc:
 
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
-        assert installed.file_path == str(roms / "saturn" / "Game.cue" / "Game.cue")
-        assert installed.rom_dir == str(roms / "saturn" / "Game.cue")
+        assert installed.file_path == str(roms / "saturn" / "Game" / "Game.cue")
+        assert installed.rom_dir == str(roms / "saturn" / "Game")
 
     @pytest.mark.parametrize("image", ["Game.rvz", "Game.wbfs"])
     async def test_a_wii_image_is_unpacked_the_same_way(self, downloads, roms, image):
         target, _detail, _fetched = await self._download(downloads, roms, {image: b"\x00" * 400}, system="wii")
 
-        folder = roms / "wii" / image
+        folder = roms / "wii" / "Game"
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
         assert installed.file_path == str(folder / image)
@@ -7468,7 +7222,7 @@ class TestASingleZipHoldingADisc:
                 77,
                 detail,
                 target,
-                "saturn",
+                _landing(target, "saturn"),
                 "Game.zip",
                 _admitted(downloads, 77),
                 platform_name=detail["platform_name"],
@@ -7479,12 +7233,12 @@ class TestASingleZipHoldingADisc:
         assert installed.file_path == target
         assert installed.rom_dir is None
 
-    async def test_a_set_in_a_wrapper_folder_unpacks_flat_and_collapses(self, downloads, roms):
+    async def test_a_set_in_a_wrapper_folder_unpacks_flat(self, downloads, roms):
         wrapped = {f"Game/{name}": data for name, data in _SATURN_SET.items()}
 
         target, _detail, _fetched = await self._download(downloads, roms, wrapped)
 
-        folder = roms / "saturn" / "Game.m3u"
+        folder = roms / "saturn" / "Game"
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
         assert installed.rom_dir == str(folder)
@@ -7494,10 +7248,10 @@ class TestASingleZipHoldingADisc:
         assert not (folder / "Game").exists()
         assert not os.path.exists(target)
 
-    async def test_an_rvz_in_a_wrapper_folder_launches_from_the_collapsed_folder(self, downloads, roms):
+    async def test_an_rvz_in_a_wrapper_folder_launches_from_the_unwrapped_folder(self, downloads, roms):
         await self._download(downloads, roms, {"Game/Game.rvz": b"\x00" * 400}, system="wii")
 
-        folder = roms / "wii" / "Game.rvz"
+        folder = roms / "wii" / "Game"
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
         assert installed.rom_dir == str(folder)
@@ -7509,7 +7263,7 @@ class TestASingleZipHoldingADisc:
 
         await self._download(downloads, roms, members)
 
-        folder = roms / "saturn" / "Game.m3u"
+        folder = roms / "saturn" / "Game"
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
         assert installed.rom_dir == str(folder)
@@ -7529,7 +7283,7 @@ class TestASingleZipHoldingADisc:
 
         await self._download(downloads, roms, members)
 
-        folder = roms / "saturn" / "Game.m3u"
+        folder = roms / "saturn" / "Game"
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
         assert installed.file_path == str(folder / "Game.m3u")
@@ -7568,7 +7322,7 @@ class TestASingleZipHoldingADisc:
 
     async def test_uninstalling_it_removes_the_whole_folder(self, downloads, roms):
         await self._download(downloads, roms, _SATURN_SET)
-        folder = roms / "saturn" / "Game.m3u"
+        folder = roms / "saturn" / "Game"
         assert folder.is_dir()
 
         result = await downloads.removal.remove_rom(77)
@@ -7619,16 +7373,13 @@ class TestTooLittleSpaceToUnpack:
 
     @pytest.fixture
     def roms(self, tmp_path):
-        roms = tmp_path / "retrodeck" / "roms"
+        roms = tmp_path / "Tender" / "roms"
         (roms / "saturn").mkdir(parents=True)
         return roms
 
     @pytest.fixture
     def downloads(self, make_downloads, roms, tmp_path):
-        return make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "bios")),
-            removal_folders=FakeRetroDeckFolders(roms=str(roms)),
-        )
+        return make_downloads(tender_folder=str(tmp_path / "Tender"))
 
     async def _run(self, downloads, detail, target, payload, emit):
         from unittest.mock import patch
@@ -7644,7 +7395,7 @@ class TestTooLittleSpaceToUnpack:
                 detail["id"],
                 detail,
                 target,
-                "saturn",
+                _landing(target, "saturn"),
                 os.path.basename(target),
                 _admitted(downloads, detail["id"]),
                 platform_name=detail["platform_name"],
@@ -7657,7 +7408,7 @@ class TestTooLittleSpaceToUnpack:
         payload = _zip_bytes(_SATURN_SET)
         detail = _single_zip_detail(payload)
         if multi:
-            detail = {**detail, "has_multiple_files": True}
+            detail = {**detail, "fs_name": "Game", "has_multiple_files": True}
         target = str(roms / "saturn" / "Game.zip")
         kept = target + (ZIP_TMP_EXT if multi else TMP_EXT)
         _seed_rom(downloads.uow, 77, platform_slug="saturn")
@@ -7677,7 +7428,7 @@ class TestTooLittleSpaceToUnpack:
         fetched.assert_not_called()
         installed = downloads.uow.rom_installs.get(77)
         assert installed is not None
-        assert installed.rom_dir == str(roms / "saturn" / "Game.m3u")
+        assert installed.rom_dir == str(roms / "saturn" / "Game")
         assert not os.path.exists(kept)
 
     async def test_what_another_download_claimed_is_not_free_for_the_unpack(self, downloads, roms, emit):
@@ -7779,9 +7530,7 @@ class TestTooLittleSpaceToUnpack:
         from services.downloads.unpack import DownloadUnpacker
 
         folders = FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "bios"))
-        downloads = make_downloads(
-            retrodeck_folders=folders, adoption_folders=folders, removal_folders=FakeRetroDeckFolders(roms=str(roms))
-        )
+        downloads = make_downloads(adoption_folders=folders, removal_folders=FakeRetroDeckFolders(roms=str(roms)))
         payload = _zip_bytes(_SATURN_SET)
         detail = _single_zip_detail(payload)
         _seed_rom(downloads.uow, 77, platform_slug="saturn")
@@ -7817,7 +7566,7 @@ class TestTooLittleSpaceToUnpack:
                 77,
                 detail,
                 target,
-                "saturn",
+                _landing(target, "saturn"),
                 "Game.zip",
                 _admitted(downloads, 77),
                 resume=True,
@@ -7854,11 +7603,7 @@ class TestTooLittleSpaceToUnpack:
         assert (Path(installed.rom_dir) / "Game (Track 2).bin").exists()
 
     async def test_the_retrys_pre_flight_counts_only_what_the_unpack_needs(self, make_downloads, roms, tmp_path):
-        downloads = make_downloads(
-            loop=MagicMock(),
-            retrodeck_folders=FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "bios")),
-            removal_folders=FakeRetroDeckFolders(roms=str(roms)),
-        )
+        downloads = make_downloads(loop=MagicMock(), tender_folder=str(tmp_path / "Tender"))
         payload = _zip_bytes(_SATURN_SET)
         listing = [
             {
@@ -7885,9 +7630,7 @@ class TestTheSpaceCheckBeforeTheDownload:
 
     @pytest.fixture
     def downloads(self, make_downloads, tmp_path):
-        return make_downloads(
-            loop=MagicMock(), retrodeck_folders=FakeRetroDeckFolders(roms=str(tmp_path / "roms"), bios=str(tmp_path))
-        )
+        return make_downloads(loop=MagicMock())
 
     def _start(self, downloads, tmp_path, detail):
         _stage_download_prologue(downloads, rom_id=77)
@@ -7943,7 +7686,7 @@ class TestABadChecksumFailsTheUnpack:
         from unittest.mock import patch
 
         roms = tmp_path / "retrodeck" / "roms"
-        downloads = make_downloads(retrodeck_folders=FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "bios")))
+        downloads = make_downloads()
         (roms / "saturn").mkdir(parents=True)
         intact = _zip_bytes({"Game.cue": b"FILE", "Game.bin": b"ABCD" * 64})
         payload = intact.replace(b"ABCDABCD", b"ABCEABCD", 1)
@@ -7963,7 +7706,7 @@ class TestABadChecksumFailsTheUnpack:
                 77,
                 detail,
                 target,
-                "saturn",
+                _landing(target, "saturn"),
                 "Game.zip",
                 _admitted(downloads, 77),
                 platform_name=detail["platform_name"],
@@ -7984,14 +7727,21 @@ class TestAnEarlierUnpackedCopyIsTheSameGame:
 
     @pytest.fixture
     def downloads(self, make_downloads, tmp_path):
-        return make_downloads(loop=MagicMock(), retrodeck_folders=self._folders(tmp_path))
+        folders = self._folders(tmp_path)
+        return make_downloads(
+            loop=MagicMock(),
+            adoption_folders=folders,
+            tender_folder=str(tmp_path / "Tender"),
+        )
 
     def _stage(self, downloads, tmp_path, detail):
-        roms = tmp_path / "roms"
+        """Answer the platform's folder in the library; RetroDECK's, which the search looks in, is made too."""
         _stage_download_prologue(downloads, rom_id=77)
         downloads.loop.run_in_executor = _hops_answering(detail)
-        (roms / "saturn").mkdir(parents=True)
-        return roms / "saturn"
+        (tmp_path / "roms" / "saturn").mkdir(parents=True)
+        library = Path(downloads.library("saturn"))
+        library.mkdir(parents=True)
+        return library
 
     async def test_its_folder_at_the_extract_path_is_the_target_occupied(self, downloads, tmp_path):
         platform_dir = self._stage(downloads, tmp_path, _single_zip_detail(b"zip"))
@@ -8002,7 +7752,6 @@ class TestAnEarlierUnpackedCopyIsTheSameGame:
             await downloads.service.start_download(77)
 
         assert refused.value.details["existing"]["path"] == str(platform_dir / "Game")
-        assert refused.value.details["adoptable"] is True
 
     async def test_beside_its_zip_the_folder_gets_a_dialog_of_its_own(self, downloads, tmp_path):
         platform_dir = self._stage(downloads, tmp_path, _single_zip_detail(b"zip"))
@@ -8020,7 +7769,11 @@ class TestAnEarlierUnpackedCopyIsTheSameGame:
 
     async def test_a_zip_that_appeared_during_a_pause_gets_its_own_dialog_on_resume(self, make_downloads, tmp_path):
         folders = self._folders(tmp_path)
-        downloads = make_downloads(loop=MagicMock(), retrodeck_folders=folders, adoption_folders=folders)
+        downloads = make_downloads(
+            loop=MagicMock(),
+            adoption_folders=folders,
+            tender_folder=str(tmp_path / "Tender"),
+        )
         platform_dir = self._stage(downloads, tmp_path, _single_zip_detail(b"zip"))
         folder = platform_dir / "Game"
         folder.mkdir()
@@ -8038,7 +7791,11 @@ class TestAnEarlierUnpackedCopyIsTheSameGame:
 
     async def test_a_resume_still_covers_the_zip_the_start_confirmed(self, make_downloads, tmp_path):
         folders = self._folders(tmp_path)
-        downloads = make_downloads(loop=MagicMock(), retrodeck_folders=folders, adoption_folders=folders)
+        downloads = make_downloads(
+            loop=MagicMock(),
+            adoption_folders=folders,
+            tender_folder=str(tmp_path / "Tender"),
+        )
         platform_dir = self._stage(downloads, tmp_path, _single_zip_detail(b"zip"))
         (platform_dir / "Game.zip").write_bytes(b"the user's zip")
         zip_path = str(platform_dir / "Game.zip")
@@ -8050,9 +7807,9 @@ class TestAnEarlierUnpackedCopyIsTheSameGame:
         assert resumed["success"] is True
         assert (platform_dir / "Game.zip").read_bytes() == b"the user's zip"
 
-    async def test_its_collapsed_folder_is_an_adoption_candidate(self, downloads, tmp_path):
-        platform_dir = self._stage(downloads, tmp_path, _single_zip_detail(b"zip"))
-        (platform_dir / "Game.m3u").mkdir()
+    async def test_its_collapsed_folder_in_retrodecks_folder_is_an_adoption_candidate(self, downloads, tmp_path):
+        self._stage(downloads, tmp_path, _single_zip_detail(b"zip"))
+        (tmp_path / "roms" / "saturn" / "Game.m3u").mkdir()
 
         with pytest.raises(DomainRefused) as refused:
             await downloads.service.start_download(77)
@@ -8061,8 +7818,8 @@ class TestAnEarlierUnpackedCopyIsTheSameGame:
 
     async def test_a_zip_listed_as_a_cartridge_still_calls_a_folder_the_wrong_shape(self, downloads, tmp_path):
         listing = [{"file_name": "Game.zip", "archive_members": [{"name": "Game.gba", "size": 64}]}]
-        platform_dir = self._stage(downloads, tmp_path, _single_zip_detail(b"zip", files=listing))
-        (platform_dir / "Game.m3u").mkdir()
+        self._stage(downloads, tmp_path, _single_zip_detail(b"zip", files=listing))
+        (tmp_path / "roms" / "saturn" / "Game.m3u").mkdir()
 
         with pytest.raises(DomainRefused) as refused:
             await downloads.service.start_download(77)
@@ -8129,6 +7886,7 @@ def _folder_game(*files: dict[str, Any], simple=False, nested=False, multiple=Fa
         "fs_name_no_ext": "Game",
         "full_path": "gc/Game",
         "platform_slug": "gc",
+        "platform_fs_slug": "gc",
         "fs_size_bytes": sum(entry["file_size_bytes"] for entry in files),
         "has_simple_single_file": simple,
         "has_nested_single_file": nested,
@@ -8153,16 +7911,13 @@ class TestADownloadFetchesTheGamesOwnFiles:
 
     @pytest.fixture
     def roms(self, tmp_path):
-        roms = tmp_path / "retrodeck" / "roms"
+        roms = tmp_path / "Tender" / "roms"
         (roms / "gc").mkdir(parents=True)
         return roms
 
     @pytest.fixture
     def downloads(self, make_downloads, roms, tmp_path):
-        return make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "bios")),
-            removal_folders=FakeRetroDeckFolders(roms=str(roms)),
-        )
+        return make_downloads(tender_folder=str(tmp_path / "Tender"))
 
     @staticmethod
     async def _run(downloads, detail, roms, payload: bytes) -> list[Any]:
@@ -8181,7 +7936,13 @@ class TestADownloadFetchesTheGamesOwnFiles:
         downloads.queue.enqueue(1, {"rom_id": 1, "status": "downloading", "progress": 0})
         with patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download):
             await downloads.transfer.run(
-                1, detail, str(roms / "gc" / "Game"), "gc", "Game", _admitted(downloads, 1), platform_name="GameCube"
+                1,
+                detail,
+                str(roms / "gc" / "Game"),
+                _landing(str(roms / "gc" / "Game"), "gc"),
+                "Game",
+                _admitted(downloads, 1),
+                platform_name="GameCube",
             )
         return asked
 
@@ -8199,9 +7960,9 @@ class TestADownloadFetchesTheGamesOwnFiles:
         installed = downloads.uow.rom_installs.get(1)
         assert installed is not None
         # RomM serves the one remaining file as itself; it lies in the game's
-        # folder all the same (D31), which takes the ES-DE name.
-        assert installed.rom_dir == str(roms / "gc" / "Game.rvz")
-        assert installed.file_path == str(roms / "gc" / "Game.rvz" / "Game.rvz")
+        # folder all the same (D31).
+        assert installed.rom_dir == str(roms / "gc" / "Game")
+        assert installed.file_path == str(roms / "gc" / "Game" / "Game.rvz")
         assert Path(installed.file_path).read_bytes() == b"rvz-bytes"
         assert not list((roms / "gc").rglob("*.flac"))
 
@@ -8299,7 +8060,6 @@ class TestTheRequestThatWouldBeTooLong:
     @pytest.fixture
     def downloads(self, make_downloads, roms, tmp_path):
         harness = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(roms=str(roms), bios=str(tmp_path / "bios")),
             removal_folders=FakeRetroDeckFolders(roms=str(roms)),
         )
         harness.romm_api.rom_content_url = lambda rom_id, name, file_ids=None: "https://romm.example/" + "x" * 9000
@@ -8396,9 +8156,6 @@ class TestTheSizesADownloadCounts:
     @staticmethod
     def _downloads(make_downloads, tmp_path, *, free_mb: int):
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(
-                roms=str(tmp_path / "retrodeck" / "roms"), bios=str(tmp_path / "retrodeck" / "bios")
-            ),
             removal_folders=FakeRetroDeckFolders(roms=str(tmp_path / "retrodeck" / "roms")),
             loop=MagicMock(),
         )
@@ -8450,7 +8207,6 @@ class TestTheSizeTheGamePageShows:
         from unittest.mock import patch
 
         downloads = make_downloads(
-            retrodeck_folders=FakeRetroDeckFolders(roms=str(tmp_path / "roms"), bios=str(tmp_path / "bios")),
             removal_folders=FakeRetroDeckFolders(roms=str(tmp_path / "roms")),
         )
         patcher = patch.object(downloads.romm_api, "get_rom", return_value=detail)
@@ -8477,7 +8233,7 @@ class TestTheSizeTheGamePageShows:
         assert answer == {"size_bytes": 1000 * 1024 * 1024}
 
     async def test_a_size_romm_does_not_state_is_none(self, make_downloads, tmp_path):
-        detail = {"id": 1, "fs_name": "Game.gba", "platform_slug": "gba", "fs_size_bytes": 0}
+        detail = {"id": 1, "fs_name": "Game.gba", "platform_slug": "gba", "platform_fs_slug": "gba", "fs_size_bytes": 0}
         downloads, patcher = self._downloads(make_downloads, tmp_path, detail)
         try:
             answer = await downloads.service.get_download_size(1)

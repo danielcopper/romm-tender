@@ -60,9 +60,10 @@ async def harness(tmp_path) -> ContractHarness:
 async def seeded_retrodeck(harness: ContractHarness) -> None:
     """A RetroDECK the real resolver detects, with ES-DE's catalogue declaring ``gba``.
 
-    Every folder a download, an adoption or a removal uses is the resolver's
-    answer, so a module that downloads into or removes from RetroDECK's folders
-    uses this fixture (``pytestmark``). Without it the services are told no
-    folder at all, which is the state the folder refusals are tested in.
+    Every folder of RetroDECK's an adoption, a copy search or a removal uses is
+    the resolver's answer, so a module that adopts into or removes from RetroDECK's
+    folders uses this fixture (``pytestmark``); a download lands in Tender's
+    library either way. Without it the services are told no folder at all, which
+    is the state the folder refusals are tested in.
     """
     seed_es_systems(harness)

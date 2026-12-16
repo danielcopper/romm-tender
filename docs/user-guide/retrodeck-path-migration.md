@@ -15,7 +15,7 @@ missing, unreadable or damaged, leaves one of them out, or RetroDECK has not bee
 read is only RetroDECK's usual place, so it detects no move then and moves nothing.
 
 Tender does not move your RetroDECK files — RetroDECK handles that. What Tender migrates are the files _it_ manages:
-downloaded ROMs, BIOS files, and save files that it tracks for sync purposes.
+ROMs it tracks in RetroDECK's folders, BIOS files, and save files that it tracks for sync purposes.
 
 ## Moving Again Before Migrating
 
@@ -57,7 +57,7 @@ Tender updates its internal tracking to point to the new paths and moves any fil
 **Migrate Files** moves nothing while RetroDECK's settings do not tell where its folders are: while its settings file is
 missing, unreadable or damaged, leaves its home, BIOS folder or saves folder out, or RetroDECK has not been set up yet,
 the button answers with the main panel's notice for that, and where Tender could not ask RetroDECK about its folders it
-says **RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.** Without
+says **RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them.** Without
 RetroDECK it says **Moving needs RetroDECK, which is not installed.** The migration stays pending in every case, so you
 can press again once RetroDECK is back in order.
 
@@ -79,7 +79,9 @@ appears with three choices:
 
 The migration covers three categories of files:
 
-- **ROMs** — All ROMs Tender tracks (the ones you downloaded through it)
+- **ROMs** — the ROMs Tender tracks in RetroDECK's ROM folder (those an earlier version downloaded there, and copies you
+  used); games in [Tender's library](where-your-data-lives.md#tenders-folder) stay where they lie, even where Tender's
+  folder lies inside RetroDECK's old home
 - **BIOS files** — Both files Tender downloaded and untracked files that one of your installed emulators asks for (e.g.
   files you placed manually that Tender recognizes). A link to Tender's firmware store moves as a link, and Tender's
   record of it follows the next time it brings its links up to date; the firmware store itself lies in

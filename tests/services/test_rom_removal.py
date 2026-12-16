@@ -1928,7 +1928,7 @@ class _Library:
             file_path=str(file_path),
             rom_dir=None if rom_dir is None else str(rom_dir),
             platform_slug="snes",
-            system=system if not in_library else "snes",
+            system=None if in_library else system,
             installed_at="2025-01-01T00:00:00",
             origin=InstallOrigin.DOWNLOADED,
             folder=(folder or str(self.tender)) if in_library else None,

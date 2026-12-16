@@ -82,6 +82,15 @@ describe("which game pages a platform's change reaches", () => {
     page.unwire();
   });
 
+  it("re-reads the BIOS answer of every page when Tender's folder moves", async () => {
+    const page = pageOn("snes", "snes");
+
+    await dataChanged({ type: "tender_folder" });
+
+    expect(vi.mocked(backend.getBiosStatus)).toHaveBeenCalledWith(ROM_ID);
+    page.unwire();
+  });
+
   it("re-reads the core of a page on the platform whose pick changed", async () => {
     const page = pageOn("snes", "snes-hacks");
 

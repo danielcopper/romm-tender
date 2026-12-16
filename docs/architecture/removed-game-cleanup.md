@@ -328,9 +328,9 @@ exists to refuse.
 
 ### Which folder bounds a game's files, and when RetroDECK cannot say
 
-An installed game's safe root is its **system's own ROM folder** as the resolver names it, resolved
-(`RetroDeckFolders.rom_folders`), and never RetroDECK's whole ROM root: a system folder linked to another drive is where
-that system's downloads land, and the ROM root would put them outside the bound. The preview measures, the recovery
+An installed game's safe root in RetroDECK's folder is its **system's own ROM folder** as the resolver names it,
+resolved (`RetroDeckFolders.rom_folders`), and never RetroDECK's whole ROM root: a system folder linked to another drive
+is where that system's copies lie, and the ROM root would put them outside the bound. The preview measures, the recovery
 bundle seals and the removal consumes a claim against that same folder
 ([#2285](https://github.com/danielcopper/romm-tender/issues/2285) D1).
 
@@ -349,7 +349,7 @@ What RetroDECK's state does to a run:
   resolver only assumed or gives no path for (a `retrodeck.json` without `saves_path`, a `marker-*` finding, a RetroDECK
   not set up), or detecting the sources or asking about its roots raised: the cleanup does not start at all — the start
   is refused, raising the folder refusal, with the sentence of the finding that explains the root, Tender's own for an
-  assumed root, or **RetroDECK's folders could not be established, so Tender downloads into and removes from none of
+  assumed root, or **RetroDECK's folders could not be established, so Tender uses and removes none of the copies in
   them.** Nothing is half done: the saves root is asked at the start too, because the run's save inventory needs it and
   would otherwise refuse midway ([#2244](https://github.com/danielcopper/romm-tender/issues/2244) D3, D5, D13;
   [#2294](https://github.com/danielcopper/romm-tender/issues/2294) D3).

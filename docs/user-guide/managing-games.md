@@ -316,15 +316,18 @@ winds down the button says **Stopping** so a second press is never needed. Nothi
 not an undo, and the report afterwards lists exactly what was committed. If a game's backup finished before the run
 stopped, the report says so and names the folder, so a recovery bundle that removed nothing is never a mystery.
 
-A version's downloaded files are deleted only inside the ROM folder RetroDECK names for the game's system, the bound an
-[uninstall](#uninstalling-roms) keeps. Where there is none — RetroDECK not installed, or naming no ROM folder — the run
-still goes ahead: it removes shortcuts, and the records of games without a download record. A game with one keeps it,
-its files on disk or not, so Tender still knows its files may be there, and the report names it with the uninstall's
-sentence. The record stays until RetroDECK is back; the next cleanup then removes it with its files. Where only the
-question about one system's folder failed, the games of that system are kept and reported the same way, with the
-sentence below, and every other system's games are removed. While RetroDECK's settings are in doubt, or Tender could not
-ask about its folders ([below](#downloading-roms)), the confirm button starts nothing and answers with the sentence that
-says why.
+A version's downloaded files are deleted only inside the bound an [uninstall](#uninstalling-roms) keeps. For a game in
+Tender's library that is its platform's folder there: while Tender's folder cannot be reached, or your settings name
+another folder, the game is skipped with the reason — its files, saves and shortcut stay — and the next cleanup offers
+it again. For a copy in RetroDECK's folder it is the ROM folder RetroDECK names for the game's system. Where RetroDECK
+names none — not installed, or naming no ROM folder — the run still goes ahead: it removes shortcuts, the games in
+Tender's library, and the records of games without a download record. A game in RetroDECK's folder with a download
+record keeps it, its files on disk or not, so Tender still knows its files may be there, and the report names it with
+the uninstall's sentence. The record stays until RetroDECK is back; the next cleanup then removes it with its files.
+Where only the question about one system's ROM folder failed, that system's games in RetroDECK's folder are kept and
+reported the same way, with the sentence below, and every other system's games are removed. While RetroDECK's settings
+are in doubt, or Tender could not ask about its folders ([below](#downloading-roms)), the confirm button starts nothing
+and answers with the sentence that says why.
 
 If Steam changes before local cleanup can finish, the report can show a **partial** group with the concrete committed
 action and failure message. A confirmed shortcut removal is reconciled to an unbound retained row. If Steam removal
@@ -373,16 +376,21 @@ starts, so a file that left since the last sync starts nothing either, and a not
 its file was moved or renamed, rescan the library in RomM, then sync; a physical game has no file to download. See
 [Versions](#the-switch-version-control) for a game with other versions.
 
-Downloaded ROMs are stored in the folder RetroDECK's frontend, ES-DE, uses for the game's system — with RetroDECK's own
-settings `~/retrodeck/roms/gba/`, or the same folder on the drive you moved RetroDECK to. Tender creates that system's
-folder if it is not there yet, as ES-DE would; it never creates the ROM folder above it.
+Downloaded games lie in **Tender's library**: the `roms/` folder inside [Tender's folder](where-your-data-lives.md), in
+a folder per platform named after the platform's folder on your RomM server — with Tender's folder in its usual place,
+`~/Tender/roms/gba/`, or the same folder on the drive you chose under **Settings › Tender folder**. Two platforms that
+share a slug in RomM, such as `gc` and `gamecube`, get a folder each. A game RomM keeps as one file lies directly in its
+platform's folder; a game RomM keeps as a folder lies in a folder named exactly as RomM's, and a zip Tender unpacks in a
+folder named after the zip. Tender creates the folders it needs. While Tender's folder cannot be reached — its SD card
+or drive is not there — **Download** is refused and says why, and so is **Play** for a game downloaded into it. Games
+already in RetroDECK's ROM folders stay where they are.
 
-**A game's system is your emulator source's answer.** Which system — and so which folder — a platform's games belong to
-is asked of the emulator source, with the platform's slug in RomM and the folder the game lies in on RomM — two folders
-that share a slug, such as `megadrive` and `megadrivejp` under `genesis`, can be two systems; Tender keeps no table of
-platforms of its own. A download, and everything about where one would land, asks RetroDECK; the game's page and the
-platform's page ask the source that answers, which is RetroDECK while it is switched on. Where the platform has no
-system to use, **Download** is refused and the pages say which case holds:
+**A game's system is your emulator source's answer.** Which system a platform's games belong to — and so which emulators
+start them and which BIOS files they need — is asked of the emulator sources, with the platform's slug in RomM and the
+folder the game lies in on RomM — two folders that share a slug, such as `megadrive` and `megadrivejp` under `genesis`,
+can be two systems; Tender keeps no table of platforms of its own. A downloaded game's system is asked again each time,
+so it follows a change of your sources. Where the platform has no system to use, **Download** is refused and the pages
+say which case holds:
 
 - **"Tender cannot match _platform_ to a system yet, so it cannot download its games."** — neither the platform's slug
   nor its folder is one Tender's emulator knowledge knows.
@@ -401,60 +409,71 @@ Where the emulator source's own list of systems could not be read, **Download** 
 broken, so Tender cannot download its games."** or **"_Source_'s emulator list cannot be read yet, so Tender cannot
 download its games."**
 
+Where no emulator source can be asked, **Download** says why: **"No emulator source is installed, so Tender knows no
+system for _platform_ and cannot download its games yet."**, **"Every emulator source is switched off in Settings ›
+Emulator sources, so Tender knows no system for _platform_ and cannot download its games yet."**, or, where asking them
+failed, **"Tender could not ask the emulator sources which system _platform_ is, so it cannot download its games yet."**
+
 Where the platform's slug and folder leave several systems of the source — RetroDECK keeps `mark3` and `mastersystem`
-for the Master System — Tender picks none of them: until downloads land in Tender's own library, **Download** is
-refused, and the pages say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot download its
-games yet."** Where those systems answer alike — the same emulators, the same BIOS files — the pages show their shared
+for the Master System — Tender picks none of them, and a game downloads into its platform's folder in the library all
+the same. Where those systems answer alike — the same emulators, the same BIOS files — the pages show their shared
 emulator list and BIOS table. The platform's games are linked into no frontend folder, and a game's page says under
 **Play**: **"_Source_ has several systems for _platform_ (_systems_), and Tender links its games into none of them."** A
 platform's BIOS downloads are not refused: they land in Tender's firmware store and are linked into none of its systems,
-and the BIOS table says so ([Where downloads go](bios-management.md#where-downloads-go)). A game you already installed
-keeps the system it was downloaded under, and the buttons on its **BIOS** tab fetch and link the files for that system.
+and the BIOS table says so ([Where downloads go](bios-management.md#where-downloads-go)). A game installed in
+RetroDECK's ROM folder keeps the system it was downloaded under, and the buttons on its **BIOS** tab fetch and link the
+files for that system.
 
-**A download needs RetroDECK.** **Download** is refused, saying why, while RetroDECK is not installed (**Downloads need
-RetroDECK, which is not installed.**), while it is switched off in **Settings › Emulator sources** (**Downloads need
-RetroDECK, which is switched off in Settings › Emulator sources.**), or where it names no ROM folder for the game's
-system (**RetroDECK names no ROM folder for _system_, so Tender cannot download this game.**). **Use Existing Files**
-and **Check Against Server** answer the same way. A download already running when you switch RetroDECK off finishes in
-the folder it started in. Where the ROM folder ES-DE uses lies on a drive or SD card that is not there, Tender creates
-nothing and says **RetroDECK's ROM folder _path_ does not exist. If it is on an SD card or another drive, insert it.**
+**A download does not need RetroDECK.** It lands in Tender's library. RetroDECK's folders are asked only by the search
+for a copy of the game already on your device, which finds none where they are refused, and by the removal of a copy you
+chose to download over, which RetroDECK's refusal stops. So RetroDECK not installed, switched off in **Settings ›
+Emulator sources**, or naming no ROM folder for the game's system refuses no download. Using or removing a copy in
+RetroDECK's ROM folder is then refused, saying why: while RetroDECK is not installed (**Using or removing a copy in
+RetroDECK's ROM folder needs RetroDECK, which is not installed.**), while it is switched off (**Using or removing a copy
+in RetroDECK's ROM folder needs RetroDECK, which is switched off in Settings › Emulator sources.**), or where it names
+no ROM folder for the game's system (**RetroDECK names no ROM folder for _system_, so Tender cannot use or remove a copy
+of this game there.**).
 
 **Tender uses no folder of RetroDECK's that is only a guess.** Where RetroDECK's settings file does not say where a
 folder is — the file is missing, cannot be read or is damaged, or it leaves that folder out — the folder Tender would
-use is only where RetroDECK usually puts it, not necessarily where RetroDECK keeps it, so Tender downloads nothing into
-it and removes nothing from it. The main panel then shows a notice about the settings file, or says which folders it
-does not name (**RetroDECK: its settings file _file_ does not name its BIOS folder and saves folder, so Tender uses none
-of them.**). Each folder is judged on its own. Games go to the ROM folder ES-DE uses — the one ES-DE's own settings
-name, or ES-DE's own default where they name none — so they are still downloaded, uninstalled and replaced there, even
-with a damaged RetroDECK settings file. A BIOS folder the file does not name means Tender places and removes no BIOS
-link there, and leaves a BIOS file it downloaded there in older versions where it is, and a saves folder it does not
-name means the [cleanup of versions removed from RomM](#cleaning-up-versions-removed-from-romm) does not start. A button
+use is only where RetroDECK usually puts it, not necessarily where RetroDECK keeps it, so Tender uses and removes
+nothing in it. The main panel then shows a notice about the settings file, or says which folders it does not name
+(**RetroDECK: its settings file _file_ does not name its BIOS folder and saves folder, so Tender uses none of them.**).
+Each folder is judged on its own. RetroDECK's games lie in the ROM folder ES-DE uses — the one ES-DE's own settings
+name, or ES-DE's own default where they name none — so they are still found, uninstalled and replaced there, even with a
+damaged RetroDECK settings file. A BIOS folder the file does not name means Tender places and removes no BIOS link
+there, and leaves a BIOS file it downloaded there in older versions where it is, and a saves folder it does not name
+means the [cleanup of versions removed from RomM](#cleaning-up-versions-removed-from-romm) does not start. A button
 refused this way answers with the sentence the notice shows. While RetroDECK has not been set up yet, it names no folder
-at all, and none of these buttons does anything. A download is also refused, with that notice's sentence, while
-RetroDECK's own folder, as its settings name it, does not exist (an SD card that is not inserted). Games already on your
+at all, and none of these buttons does anything; a download still lands in Tender's library. Games already on your
 device still start, because RetroDECK starts them itself.
 
 **Tender uses none of RetroDECK's folders where it could not ask about them** — finding RetroDECK at all, or asking it
 where its own folder, its ROM folder, its BIOS folder and its saves folder are, failed with an error. Every one of those
-buttons then says **RetroDECK's folders could not be established, so Tender downloads into and removes from none of
-them.**, and no leftover partial download in RetroDECK's folders is removed. A download while RetroDECK is switched off
-says that instead, as it always does. Where only the question for one system's ROM folder failed, the buttons that need
-that folder — **Download**, **Use Existing Files**, **Check Against Server** and replacing a copy — say the same
-sentence for that system's games, and every other button works as usual.
+buttons then says **RetroDECK's folders could not be established, so Tender uses and removes none of the copies in
+them.**, and no leftover partial download in RetroDECK's folders is removed; a download still lands in Tender's library.
+Where only the question for one system's ROM folder failed, the buttons that need that folder — **Use Existing Files**,
+**Check Against Server** and replacing a copy there — say the same sentence for that system's games, and every other
+button works as usual.
 
 **Only one version of a game is kept on disk at a time.** If you tap **Download** on a version while another version of
 the same game (its [sibling group](#versions)) is already on disk, Tender removes the old install first and then
 downloads the new one — no prompt. **Use Existing Files** ([below](#when-the-game-is-already-on-your-device)) removes
-the old install the same way, just before it records the files you are using, unless those files are the old install
-itself. This keeps a multi-version game to a single copy on disk. Your **save files are never touched** by this cleanup,
-so switching back and re-downloading the earlier version rejoins its saves. A version another Steam shortcut of the same
-game is on is left untouched ([The Switch-version control](#the-switch-version-control) says when a game has one).
+the old install the same way, just before it records the files you are using. This keeps a multi-version game to a
+single copy on disk. Your **save files are never touched** by this cleanup, so switching back and re-downloading the
+earlier version rejoins its saves. A version another Steam shortcut of the same game is on is left untouched
+([The Switch-version control](#the-switch-version-control) says when a game has one).
 
 ### When the game is already on your device
 
-A game may already be sitting exactly where a download would write — because you copied ROMs into your RetroDECK folders
-yourself, or because another version of the same game was downloaded to that place. Tender never writes over it.
-Instead, the Play button reads **Use Existing Files**, and pressing it opens a dialog rather than starting a download.
+Something Tender holds no record of may already be sitting exactly where a download would write in Tender's library — a
+file or folder you put there yourself, or one left by a download Tender has since forgotten. Tender never writes over
+it. The Play button still reads **Download**, but pressing it opens a dialog rather than starting a download. Tender
+cannot use what lies in its library yet, so that dialog offers only **Download Instead**, which asks a second time and
+names what will be removed, and **Cancel**.
+
+A copy of the game in RetroDECK's ROM folder is found by the search below and opens the same dialog with all its
+choices.
 
 The dialog shows both sides — what is on your device (name, size, when it last changed) and what the server would send —
 and says plainly whether the two are the same size. The server's side is the size of the files a download brings,
@@ -462,13 +481,12 @@ without the manuals, soundtracks and other extras that stay on the server, while
 with every file the server lists; so a copy Tender downloaded and then forgot shows as missing its extras. From there
 you have three choices:
 
-- **Use These Files** — Tender records what is already there as the installed copy. Nothing is downloaded, nothing is
-  renamed, and no playlist is generated: your files are taken exactly as they are. The game becomes playable
-  immediately. One thing is removed, and only one: if another version of the same game was already on disk somewhere
-  else, that version's files and its install record go — the same one-version-at-a-time cleanup a download does, without
-  a prompt. Your saves are not part of it, and as long as RomM still has that version you can download it again whenever
-  you want it back. If that other version's files are the very ones you are using — the same name in the same place —
-  nothing is removed: the files stay exactly as they are and become this version's install.
+- **Use These Files** — Tender gives what is already there the name your server uses, together with its saves and
+  savestates, and records it as the installed copy. Nothing is downloaded and no playlist is generated. The game becomes
+  playable immediately. One thing is removed, and only one: if another version of the same game was already on disk
+  somewhere else, that version's files and its install record go — the same one-version-at-a-time cleanup a download
+  does, without a prompt. Your saves are not part of it, and as long as RomM still has that version you can download it
+  again whenever you want it back.
 - **Check Against Server** — compares the files on your device against the checksums RomM published for that game. This
   reads every file, so a large game takes a few seconds to a minute; it only ever runs when you press the button. There
   are three possible answers: the files match, they differ (and the dialog names each file on its own line), or they
@@ -495,12 +513,9 @@ Once you use the existing files, they are a normal install in every respect — 
 exactly as it would a downloaded copy. That is the reason for the dialog: the decision is made once, up front, with the
 comparison in front of you.
 
-One case the dialog cannot help with: the folder or file in the way is the wrong shape for the game — a folder where the
-server serves a single file, or the reverse. The dialog says so and only offers replace or cancel.
-
 A disc game your server keeps as a single zip has two right shapes: the zip itself, and the folder unpacking it produces
 (see [Multi-Disc and Multi-File Games](#multi-disc-and-multi-file-games)). So a folder you unpacked yourself, under the
-name the zip unpacks into, is the same game, and the dialog offers to use it. A folder an earlier download unpacked
+name the zip unpacks into, stands where a download would write, as the zip does. A folder an earlier download unpacked
 carries its launch file's name (`<Game>.m3u/`, say) and is found the way any copy under another name is — see
 [When the same game is on your device under a different name](#when-the-same-game-is-on-your-device-under-a-different-name).
 **Check Against Server** compares such a folder against the files your server lists inside the zip; a server that lists
@@ -508,30 +523,30 @@ none (one not rescanned since RomM 4.9.0) cannot confirm it. Only a zip your ser
 its top level (or, for a zip that holds nothing but one folder, at that folder's top level) has the one shape, the zip.
 
 When both are on your device — the zip and an unpacked folder — each gets a dialog of its own, one after the other.
-**Use These Files** in either dialog uses the copy that dialog shows. **Download Instead** in the first one opens the
-second, and nothing is deleted until you have chosen **Download Instead** in both: **Cancel** in the second dialog
-leaves both copies as they are, including the one you already agreed to replace.
+**Download Instead** in the first one opens the second, and nothing is deleted until you have chosen **Download
+Instead** in both: **Cancel** in the second dialog leaves both copies as they are, including the one you already agreed
+to replace.
 
 **Coming soon:** **on the desktop client's game page** the download button behaves the same way: it reads **USE EXISTING
-FILES**, and this dialog — and every other one in this section and the next — opens there with the same choices and the
-same words. Pressing **Escape** or clicking outside a dialog is the same as **Cancel**.
+FILES** where a copy was found, and this dialog — and every other one in this section and the next — opens there with
+the same choices and the same words. Pressing **Escape** or clicking outside a dialog is the same as **Cancel**.
 
 ### When the same game is on your device under a different name
 
 Your copy is rarely named the way your server names it. `Example Quest - Second Journey (U).zip` and
-`Example Quest - Second Journey (USA).zip` are the same game, and a download would land beside your file rather than on
-it — leaving you with two copies of one game.
+`Example Quest - Second Journey (USA).zip` are the same game, and a download would land in Tender's library while your
+file stays where it is — leaving you with two copies of one game.
 
-So Tender has a look around the platform folder — when the game's page opens, and again when you press the button. It
-reads that folder's top level only — never inside your subfolders, and never inside a game folder — keeps whatever your
-emulator accepts as a ROM for that system, skips anything it already has an install record for, and compares names with
-the version tags removed. `Example Quest - Second Journey (Rev 1) (USA).zip` and
+So Tender has a look in the game's system folder in RetroDECK's ROM folder — when the game's page opens, and again when
+you press the button. It reads that folder's top level only — never inside your subfolders, and never inside a game
+folder — keeps whatever your emulator accepts as a ROM for that system, skips anything it already has an install record
+for, and compares names with the version tags removed. `Example Quest - Second Journey (Rev 1) (USA).zip` and
 `Example Quest - Second Journey (U).zip` both reduce to the same game.
 
 **You find out before you press anything.** If your copy is there, the button reads **Use Existing Files** rather than
-Download — the same label it shows for a file sitting at the game's own location. You should never have to start the
-download you were trying to avoid just to be told it was unnecessary. The search runs again when you press, because the
-folder can change while the page is open, and the answer you act on should be the current one.
+Download. You should never have to start the download you were trying to avoid just to be told it was unnecessary. The
+search runs again when you press, because the folder can change while the page is open, and the answer you act on should
+be the current one.
 
 Usually it finds nothing, and the download starts as always. When it finds exactly one file, you get the same comparison
 dialog as above. When it finds several, you get a short list first — strongest match at the top, each row saying what it
@@ -551,8 +566,8 @@ one would leave you with a game you could never uninstall from here.
 
 Either way you are told instead of the download simply starting: **something with this name is here, it cannot be used
 as this game, so downloading leaves you with two copies.** You can go ahead and download anyway, which lands the
-server's copy beside what is already there under the server's own name, or cancel and sort it out yourself. Neither
-choice renames, moves or deletes anything you have.
+server's copy in Tender's library under the server's own name, or cancel and sort it out yourself. Neither choice
+renames, moves or deletes anything you have.
 
 Things that are neither files, folders nor shortcuts are ignored entirely — Tender will not offer you something that
 only looks like a game because it happens to have the right name. The one place it does mention such a thing is when it
@@ -567,17 +582,18 @@ at press time look at the same folder but know different things about it, so the
 there and still be wrong about whether it can be used. Whatever the two disagree about, pressing never quietly downloads
 past something carrying this game's name.
 
-Choosing a file and pressing **Use These Files** does one thing more than before: it **renames your file to the name
-your server uses**, and moves your saves and savestates for that game along with it. That is not tidiness. Uninstalling
-a game deletes the ROM but never the saves — so a game left under your own name would, after an uninstall and a later
-download, be looking for saves under a name nothing ever wrote. Renaming now keeps everything joined up.
+Pressing **Use These Files** on a file you chose **renames it to the name your server uses**, and moves your saves and
+savestates for that game along with it. That is not tidiness. Uninstalling a game deletes the ROM but never the saves —
+so a game left under your own name would, after an uninstall and a later download, be looking for saves under a name
+nothing ever wrote. Renaming now keeps everything joined up.
 
 **Download Instead** on a file you picked from the list deletes that file, exactly as it does for one sitting at the
-game's own location — it asks a second time and names what goes first. Your saves and savestates for it are moved to the
-canonical name rather than left behind, so the freshly downloaded copy finds them. (For a game made of several files,
-and for one your server keeps as a single zip that may be unpacked, they stay where they are: the name they would need
-depends on what is inside the archive, which is not known until it has been downloaded.) Choosing **None of These**
-deletes nothing — you declined every candidate rather than picking one, so the download simply lands beside them.
+game's own location — it asks a second time and names what goes first. Your saves and savestates for it are moved to
+where the copy downloaded into Tender's library looks for them, rather than left behind. (For a game made of several
+files, and for one your server keeps as a single zip that may be unpacked, they stay where they are: the name they would
+need depends on what is inside the archive, which is not known until it has been downloaded.) Choosing **None of These**
+deletes nothing — you declined every candidate rather than picking one, so the download simply lands in Tender's library
+and they stay where they are.
 
 If a name it needs is already taken — you have played both versions and both left saves — a second dialog opens **before
 anything has been moved**, lists everything that collides, and asks once for the whole set. This is the same dialog on
@@ -647,27 +663,25 @@ extraction can't be cancelled, so the cancel/pause controls are replaced by a sp
 flips to **Installed** as usual. A single file that is not unpacked downloads as a bare file and skips this phase
 entirely.
 
-Tender gives the extracted game its own folder and names that folder after the real **launch file** (including the
-extension, e.g. `Example Quest - Second Journey (USA).m3u/` or `Example Quest (USA).iso/`) so that ES-DE collapses it
-into a single game entry instead of showing a folder plus loose files.
+Tender gives the extracted game its own folder, named as RomM names the game's folder, or after the zip without its
+extension for a zip it unpacks — `Example Quest - Second Journey (USA)/`. ES-DE does not scan Tender's library, and
+Tender links no game from it into a frontend yet, so ES-DE does not list it.
 
 **Disc switching only applies to systems whose emulator supports it.** For the disc-swapping consoles — PS1, Saturn,
 Sega CD, PC Engine CD, Dreamcast, GameCube, Wii, and the like — a game with two or more discs, or with one `.cue` disc,
-gets a game-named `.m3u` playlist so you can flip between discs in-game, and the folder is named after that playlist. A
-disc is any disc image Tender recognises: `.cue`, `.gdi`, `.ccd`, `.toc` and `.mds` for a disc made of tracks, and
-`.chd`, `.iso`, `.cdi`, `.gcm`, `.rvz`, `.wbfs`, `.wia`, `.gcz`, `.ciso`, `.cso` and `.pbp` for one in a single file. A
-single disc in any format but `.cue` gets no generated playlist. Tender decides this by reading ES-DE's own per-system
-supported-extension list, so a game only ever gets an `.m3u` on a system where ES-DE (and the emulator behind it)
-actually understands one.
+gets a game-named `.m3u` playlist so you can flip between discs in-game. A disc is any disc image Tender recognises:
+`.cue`, `.gdi`, `.ccd`, `.toc` and `.mds` for a disc made of tracks, and `.chd`, `.iso`, `.cdi`, `.gcm`, `.rvz`,
+`.wbfs`, `.wia`, `.gcz`, `.ciso`, `.cso` and `.pbp` for one in a single file. A single disc in any format but `.cue`
+gets no generated playlist. Tender decides this by reading ES-DE's own per-system supported-extension list, so a game
+only ever gets an `.m3u` on a system where ES-DE (and the emulator behind it) actually understands one.
 
 A disc made of tracks that gets no playlist launches from the file that describes its tracks — the `.cue`, `.gdi`,
 `.ccd`, `.toc` or `.mds` — and never from one of the tracks. A disc dumped with both a `.cue` and a `.ccd` counts as one
 disc.
 
 **Cartridge and folder systems get no playlist.** Switch (`.nsp`), Xbox 360 (`.iso`), and other systems with no disc
-concept collapse to their real game file instead — the folder is named after the cartridge/disc image (`<Game>.nsp/`,
-`<Game>.iso/`) and the game launches straight from it. RomM bundles a generic `.m3u` into every multi-file ZIP, but
-Tender ignores it on these systems rather than launching from a file the emulator can't read.
+concept launch straight from their real game file. RomM bundles a generic `.m3u` into every multi-file ZIP, but Tender
+ignores it on these systems rather than launching from a file the emulator can't read.
 
 A game your server keeps as one file that is not a zip (most `.chd`/`.iso` games on disc-image systems) downloads as a
 bare file with no folder, so it needs no playlist either way.
@@ -684,10 +698,9 @@ again.
 
 !!! note "Known limitation"
 
-    Games installed **before** this version keep their old folder layout, so ES-DE may still show them as a folder plus
-    loose files — or, on cartridge systems, as a stray `.m3u`. A disc game downloaded as a single zip before this version
-    stays a zip, which an emulator that cannot mount a disc from a zip does not start. The fix only affects new downloads;
-    re-download the game to get the single clean ES-DE entry, and an unpacked disc where the zip held one.
+    Games installed **before** this version stay in RetroDECK's ROM folder with their old folder layout. A disc game
+    downloaded as a single zip before this version stays a zip, which an emulator that cannot mount a disc from a zip
+    does not start; re-download the game to get an unpacked disc where the zip held one.
 
 ### When a game does not start with its emulator
 
@@ -774,17 +787,15 @@ where not, why. Every emulator stays choosable meanwhile.
 because installing the package by hand in the emulator is exactly what you would do next. See
 [the troubleshooting entry](troubleshooting.md#the-download-has-to-be-installed-first) for how.
 
-**A PS3 game downloaded as a folder** is named `<game>.ps3`, the name ES-DE expects for a PS3 game kept as a folder. A
-PS3 folder downloaded before this version is renamed so once, when Tender next starts; a folder whose new name is
-already taken keeps its name. Where the download holds the game one folder deeper — `<game>.ps3` holding just one
-folder, with `PS3_GAME` inside that — the inner folder becomes `<game>.ps3` itself; a download already on the device is
-fixed so once, when Tender next starts. Where anything else lies beside that inner folder, nothing is moved.
+**A PS3 game downloaded as a folder** keeps the shape and the name RomM gives it, like every game RomM keeps as a
+folder: no `.ps3` is added and no folder inside it is moved. A `PS3_DISC.SFB` your server holds as `PS3_DISC.SFB.txt`
+stays as it is; RPCS3 cannot mount such a disc, and **Play** says so.
 
 Tender asks about a PS3 game kept as a folder by its `EBOOT.BIN`, and where the answer names the folder RPCS3 mounts as
-the disc — the one holding `PS3_DISC.SFB`, wherever it lies inside `<game>.ps3` — RPCS3 gets that folder. With RPCS3
-Directory or RPCS3 ISO the game's page says the game starts, with the line "ES-DE would not list EBOOT.BIN under this
-name" under **Play**: ES-DE's own game list shows the folder, not the file. With RPCS3 Shortcut, RetroDECK's default,
-the answer names no folder, and **Play** is off with "Tender cannot start RPCS3 Shortcut (Standalone) yet: what it needs
+the disc — the one holding `PS3_DISC.SFB`, wherever it lies inside the game's folder — RPCS3 gets that folder. With
+RPCS3 Directory or RPCS3 ISO the game's page says the game starts, with the line "ES-DE would not list EBOOT.BIN under
+this name" under **Play**: ES-DE would list the folder, not the file. With RPCS3 Shortcut, RetroDECK's default, the
+answer names no folder, and **Play** is off with "Tender cannot start RPCS3 Shortcut (Standalone) yet: what it needs
 from RetroDECK's start is not known yet." Choose RPCS3 Directory in the emulator menu to play it.
 
 ## Picking a Disc for Multi-Disc Games
@@ -862,7 +873,7 @@ without it, **Uninstall** says **Uninstalling needs RetroDECK, which is not inst
 ROM folder, **RetroDECK names no ROM folder, so Tender cannot uninstall this game.** The same holds for such a game
 under **Uninstall all ROM files**, which still removes the games kept in Tender's library, and for replacing a copy
 already on your device. Where finding RetroDECK, or asking it about its folders, failed with an error, they say
-**RetroDECK's folders could not be established, so Tender downloads into and removes from none of them.** Where only the
+**RetroDECK's folders could not be established, so Tender uses and removes none of the copies in them.** Where only the
 question about one system's folder failed, that sentence stops the uninstall of that system's games alone; **Uninstall
 all ROM files** removes every other system's. A file recorded outside its system's folder is never deleted.
 

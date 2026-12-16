@@ -23,9 +23,9 @@ class FakeRetroDeckFolders:
 
     ``refusal`` stands for RetroDECK's folders refused as a whole — reported
     as defaults, or a question about them raised: every question answers it
-    (an ``EveryFolderRefused``). ``download_refusal``
-    stands for RetroDECK being absent or switched off, which only a download
-    asks about. ``rom_root`` answers the uninstall's refusal where ``roms`` is
+    (an ``EveryFolderRefused``). ``copy_refusal``
+    stands for RetroDECK being absent or switched off, which only the copy
+    folder asks about. ``rom_root`` answers the uninstall's refusal where ``roms`` is
     empty. ``system_refusals`` stands for the question about one system's own
     folder failing: that system's folder answers it, and nothing else does.
     """
@@ -39,7 +39,7 @@ class FakeRetroDeckFolders:
         home: str = "",
         system_dirs: dict[str, str] | None = None,
         refusal: FolderRefused | None = None,
-        download_refusal: FolderRefused | None = None,
+        copy_refusal: FolderRefused | None = None,
         system_refusals: dict[str, FolderRefused] | None = None,
     ) -> None:
         self.saves = saves
@@ -48,15 +48,15 @@ class FakeRetroDeckFolders:
         self.home = home
         self.system_dirs = system_dirs if system_dirs is not None else {}
         self.refusal = refusal
-        self.download_refusal = download_refusal
+        self.copy_refusal = copy_refusal
         self.system_refusals = system_refusals if system_refusals is not None else {}
-        # Every system a download's folder was asked for, as the caller named it.
-        self.download_asked: list[SystemArgument] = []
+        # Every system a copy's folder was asked for, as the caller named it.
+        self.copy_asked: list[SystemArgument] = []
 
-    def download_folder(self, system: SystemArgument) -> str | FolderRefused:
-        self.download_asked.append(system)
+    def copy_folder(self, system: SystemArgument) -> str | FolderRefused:
+        self.copy_asked.append(system)
         key = system_key(system) or ""
-        refused = self.refusal or self.download_refusal or self.system_refusals.get(key)
+        refused = self.refusal or self.copy_refusal or self.system_refusals.get(key)
         if refused is not None:
             return refused
         return self._system_dir(key) or no_rom_folder(key)

@@ -6,7 +6,7 @@ exactly two (source, key) pairs: RomM's slug in RomM's source, and the
 platform's folder in RomM as a bare folder name — the same pairs for every
 source and every question, RomM's ids never among them. Each source is asked
 for itself — the answering source by default, or the source a caller names
-(RetroDECK, for a download that lands in its folders) — and answers in its own
+(RetroDECK, for a copy of a game in its ROM folder) — and answers in its own
 systems; what it names is forwarded as it named it, and where it names none,
 no other source stands in for it. What the matches come to is
 :func:`domain.platform_system.matched_state`'s.

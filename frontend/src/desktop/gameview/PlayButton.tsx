@@ -184,8 +184,7 @@ function actionStateFor(action: PressedAction | null, romId: number | null): Act
 
 // The answers belong to the ROM they were read for and mean nothing once it
 // is installed, so a version switch or an install retires them without a
-// write. The two on-disk ones stay two flags because they are two states: an
-// occupied target is compared where it lies, a candidate is renamed into place.
+// write.
 function answersFor(answers: CachedAnswers, romId: number | null, installed: boolean): CachedAnswers {
   return answers.romId !== null && answers.romId === romId && !installed ? answers : NO_ANSWERS;
 }
@@ -275,7 +274,7 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
     [],
   );
 
-  const { targetOccupied, candidatePresent, noFileOnRomm } = answersFor(cachedAnswers, romId, detail.installed);
+  const { candidatePresent, noFileOnRomm } = answersFor(cachedAnswers, romId, detail.installed);
   const noteAnswers = (rid: number, update: Partial<Omit<CachedAnswers, "romId">>) => {
     setCachedAnswers((prev) => {
       const base = prev.romId === rid ? prev : { ...NO_ANSWERS, romId: rid };
@@ -437,7 +436,6 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
             if (busy) setPendingRomId(rid); // NOSONAR(typescript:S2301) — adoptFlow's shared hook takes one boolean
             else clearPendingFor(rid);
           },
-          setTargetOccupied: (occupied) => noteAnswers(rid, { targetOccupied: occupied }),
           setCandidatePresent: (present) => noteAnswers(rid, { candidatePresent: present }),
           onAdopted: () => holdVerdict("play", rid),
         },
@@ -492,7 +490,7 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
       boundVanished,
       noFileOnRomm,
     });
-    const usesExisting = !isOffline && !actionPending && !noFileOnRomm && (targetOccupied || candidatePresent);
+    const usesExisting = !isOffline && !actionPending && !noFileOnRomm && candidatePresent;
     const starting = !isOffline && actionPending;
     let label = "DOWNLOAD";
     if (isOffline) label = "OFFLINE";

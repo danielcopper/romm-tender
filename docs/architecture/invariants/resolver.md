@@ -73,16 +73,18 @@ areas: [the register's index](index.md).
   source — the old "first detected" — and would build a fresh machine, so every save question would run its core's probe
   again. Unseen by the scan: a name reached through `getattr` or `importlib`. Prompt-only: no adapter keeps a handle or
   an answer past the reading it came through (a panel call's per question, a run's for the run)
-- **Every RetroDECK folder Tender downloads into, removes from, bounds a removal by or reads for the move code is the
-  resolver's answer, asked through `adapters/retrodeck_folders.py`** — test + prompt-only
+- **Every RetroDECK folder Tender searches for a game's copy, removes from, bounds a removal by or reads for the move
+  code is the resolver's answer, asked through `adapters/retrodeck_folders.py`** — test + prompt-only
 
   No module reads RetroDECK's settings or builds such a folder from a root — except the move code, which joins `bios`
   and `saves` onto each old home a pending move left — and a root the resolver only assumed (`assumed` in its roots
   answer, `domain/source_roots.py`) or gives no path for is used for nothing, each root judged by its own provenance,
   also under a `marker-*` finding, and a system's folder going with its ROM root; where detecting the sources or the
-  roots question raised, none of those folders is used — except that a download while RetroDECK is switched off says so,
+  roots question raised, none of those folders is used — except that a question while RetroDECK is switched off says so,
   and a raise on a system's own ROM folder refuses only the presses that need that folder; a removal of a game's files
-  in RetroDECK's folder is bounded by its system's own ROM folder, never by the ROM root
+  in RetroDECK's folder is bounded by its system's own ROM folder, never by the ROM root. A game download lands in
+  Tender's library; RetroDECK's folders are asked only by its search for a copy already on the device, which finds none
+  where they are refused, and by the removal of a copy the user chose to download over, which RetroDECK's refusal stops
 
   `tests/domain/test_source_roots.py` (the rule) and `tests/adapters/test_retrodeck_folders.py` (the real resolver over
   tmp homes: every folder its answer, `TestEachRootIsJudgedByItsProvenance` over a settings file without `paths`, one
@@ -91,9 +93,9 @@ areas: [the register's index](index.md).
   `TestWhereAQuestionToTheResolverRaises` and `TestWhereDetectingTheSourcesRaises` refusing every question for a raise
   on the detection or the roots and only its own for a system's folder, and `TestNoModuleReadsRetroDecksSettings` over
   the code's string constants) and `tests/contract/test_retrodeck_folders.py` (under each finding, with a key unset, and
-  where the detection or the roots could not be asked, no press downloads, deletes, cleans up or migrates in a folder
-  that was not read, the cleanup is refused at its start for an assumed saves root, and a `version` alone unreadable
-  refuses no press); the system-folder bound by
+  where the detection or the roots could not be asked, no press deletes, cleans up or migrates in a folder that was not
+  read while a game still downloads into the library, the cleanup is refused at its start for an assumed saves root, and
+  a `version` alone unreadable refuses no press); the system-folder bound by
   `tests/services/test_downloads.py::TestASystemFolderLinkedToAnotherDrive` and the linked-folder and one-system cases
   of `tests/contract/test_prune.py`, with Uninstall all's one-system case in `tests/contract/test_retrodeck_folders.py`
   (`test_where_one_system_s_folder_question_raises_uninstall_all_goes_on_for_every_other_system`). A folder of Tender's
@@ -110,8 +112,8 @@ areas: [the register's index](index.md).
   from the emulator's own settings rather than from `retrodeck.json`, so under the three `marker-*` findings a save
   still syncs where the emulator keeps it, and a place those settings did not name is the save-answer entry's to refuse.
   Unseen by the tests: a folder joined onto a root under another name, and a caller that puts the question to
-  RetroDECK's handle itself. Prompt-only: a new caller that downloads into, removes from or bounds a removal by a
-  RetroDECK folder asks `RetroDeckFolders` and raises the refusal it answers with
+  RetroDECK's handle itself. Prompt-only: a new caller that searches, removes from or bounds a removal by a RetroDECK
+  folder asks `RetroDeckFolders` and raises the refusal it answers with
 
 ## Reading an answer
 
