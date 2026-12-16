@@ -63,6 +63,7 @@ def _seed_install(
     file_path: str,
     rom_dir: str | None = None,
     rom: Rom | None = None,
+    folder: str | None = None,
 ) -> None:
     """Seed the FK-parent Rom THEN its install record, in one commit.
 
@@ -73,9 +74,10 @@ def _seed_install(
         file_path=file_path,
         rom_dir=rom_dir,
         platform_slug="n64",
-        system="n64",
+        system=None if folder is not None else "n64",
         installed_at="2025-01-01T00:00:00",
         origin=InstallOrigin.DOWNLOADED,
+        folder=folder,
     )
     with uow:
         uow.roms.save(rom if rom is not None else _make_rom(rom_id))
@@ -177,6 +179,20 @@ class TestReportMissingInstalls:
         assert _waiting_reports(caplog) == [
             "1 download(s) wait for the pending RetroDECK move: /old/retrodeck/roms/n64/zelda.z64"
         ]
+
+    def test_a_game_in_tenders_library_inside_the_pending_home_is_missing(self, logger, caplog):
+        uow = FakeUnitOfWork()
+        folder = "/old/retrodeck/tender"
+        _seed_install(uow, 1, file_path=f"{folder}/roms/n64/zelda.z64", folder=folder)
+        with uow:
+            uow.kv_config.set("retrodeck_home_path_previous", "/old/retrodeck")
+        service = _make_service(logger=logger, uow=uow)
+
+        with caplog.at_level(logging.INFO):
+            service.report_missing_installs()
+
+        assert _waiting_reports(caplog) == []
+        assert _missing_reports(caplog) == [f"1 download(s) missing on disk: {folder}/roms/n64/zelda.z64"]
 
     def test_an_install_under_a_pending_hop_home_waits_for_the_move(self, logger, caplog):
         """A→B→C chained before migrating leaves ``_previous=A`` and ``_hops=[B]`` (#1042)."""
