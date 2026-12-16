@@ -507,7 +507,7 @@ class TestStartDownload:
         downloads.service._tasks.spawn = _close_coro_task
         downloads.download_file_store.disk_free = lambda _path: 500 * 1024 * 1024
 
-        with patch.object(downloads.transfer, "run", new=lambda *_a, **_k: asyncio.sleep(0)):
+        with patch.object(downloads.transfer, "run", new=AsyncMock()):
             result = await downloads.service.start_download(43, True, "/retrodeck/roms/snes/Mario (Copy).sfc", None)
 
         assert result["success"] is True
@@ -3422,6 +3422,7 @@ class TestDoDownloadCancelled:
         downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
 
         control = _admitted(downloads, 42)
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download_cancel),
             pytest.raises(asyncio.CancelledError),
@@ -3430,7 +3431,7 @@ class TestDoDownloadCancelled:
                 42,
                 rom_detail,
                 target_path,
-                _landing(target_path, "n64"),
+                landing,
                 "zelda.z64",
                 control,
                 platform_name="Nintendo 64",
@@ -5680,6 +5681,7 @@ class TestDoDownloadCancelEmitsEvent:
         )
 
         control = _admitted(downloads, 42)
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_download_cancel),
             pytest.raises(asyncio.CancelledError),
@@ -5688,7 +5690,7 @@ class TestDoDownloadCancelEmitsEvent:
                 42,
                 rom_detail,
                 target_path,
-                _landing(target_path, "n64"),
+                landing,
                 "zelda.z64",
                 control,
                 platform_name="Nintendo 64",
@@ -5964,6 +5966,7 @@ class TestCooperativeCancel:
 
         downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
 
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_transfer),
             pytest.raises(asyncio.CancelledError),
@@ -5972,7 +5975,7 @@ class TestCooperativeCancel:
                 42,
                 rom_detail,
                 target_path,
-                _landing(target_path, "n64"),
+                landing,
                 "zelda.z64",
                 token,
                 platform_name="Nintendo 64",
@@ -6105,6 +6108,7 @@ class TestPauseResume:
             },
         )
 
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_pause),
             pytest.raises(asyncio.CancelledError),
@@ -6113,7 +6117,7 @@ class TestPauseResume:
                 42,
                 rom_detail,
                 target_path,
-                _landing(target_path, "n64"),
+                landing,
                 "zelda.z64",
                 control,
                 platform_name="Nintendo 64",
@@ -6160,6 +6164,7 @@ class TestPauseResume:
 
         downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
 
+        landing = _landing(target_path, "n64")
         with (
             patch.object(downloads.romm_api, "download_rom_content", side_effect=fake_cancel),
             pytest.raises(asyncio.CancelledError),
@@ -6168,7 +6173,7 @@ class TestPauseResume:
                 42,
                 rom_detail,
                 target_path,
-                _landing(target_path, "n64"),
+                landing,
                 "zelda.z64",
                 control,
                 platform_name="Nintendo 64",
