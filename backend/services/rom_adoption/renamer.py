@@ -176,7 +176,7 @@ class AdoptionRenamer:
         return (stopped, tuple(pair for pair in to_move if pair.target in moved), backed_up)
 
     def discarded_save_pairs(
-        self, rom_id: int, source_path: str, *, landing: str, system: SystemArgument, folder: bool
+        self, rom_id: int, source_path: str, *, landing: str, system: SystemArgument, lands_as_folder: bool
     ) -> tuple[RenamePair, ...]:
         """The save and savestate pairs a discarded candidate leaves behind, ROM excluded.
 
@@ -185,7 +185,7 @@ class AdoptionRenamer:
         resolver places the saves of the download landing at *landing*, asked
         with the download's *system* for both ends.
 
-        Empty where the download lands as a *folder*, or may unpack into one,
+        Empty where the download lands as a folder, or may unpack into one,
         and that is a limit rather than an oversight. A directory ROM's saves
         are named after the launch file *inside* it, and the launch file the
         download will produce sits in an archive that has not been fetched yet —
@@ -194,19 +194,13 @@ class AdoptionRenamer:
         name nothing reads, which is worse than leaving them where they are:
         untouched, and still findable.
         """
-        if folder:
+        if lands_as_folder:
             self._logger.info(
                 f"Leaving rom {rom_id}'s saves under their current names: the downloaded directory's "
                 f"launch file is not known until it is extracted"
             )
             return ()
-        pairs = rename_pairs(
-            rom_source=source_path,
-            rom_target=landing,
-            stem_source=_stem(source_path),
-            stem_target=_stem(landing),
-            companions=self._companions(rom_id, system, source_path, source_path, landing),
-        )
+        pairs = self._pairs(rom_id, system, source_path, landing, source_path, landing)
         return tuple(pair for pair in pairs if pair.kind != ROM)
 
     def rename_plan(self, rom_id: int, target: Target, source_path: str) -> tuple[RenamePair, ...]:
@@ -218,12 +212,23 @@ class AdoptionRenamer:
         the case where the save *directory* moves and the save *filenames* stay.
         """
         launch_source, launch_target = self._launch_paths(target, source_path)
+        return self._pairs(rom_id, target.system, source_path, target.path, launch_source, launch_target)
+
+    def _pairs(
+        self,
+        rom_id: int,
+        system: SystemArgument,
+        rom_source: str,
+        rom_target: str,
+        launch_source: str,
+        launch_target: str,
+    ) -> tuple[RenamePair, ...]:
         return rename_pairs(
-            rom_source=source_path,
-            rom_target=target.path,
+            rom_source=rom_source,
+            rom_target=rom_target,
             stem_source=_stem(launch_source),
             stem_target=_stem(launch_target),
-            companions=self._companions(rom_id, target.system, source_path, launch_source, launch_target),
+            companions=self._companions(rom_id, system, rom_source, launch_source, launch_target),
         )
 
     def _replace_occupied(self, colliding: tuple[RenamePair, ...]) -> tuple[AdoptionIncomplete | None, tuple[str, ...]]:

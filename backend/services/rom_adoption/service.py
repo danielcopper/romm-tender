@@ -488,7 +488,7 @@ class RomAdoptionService:
                 source_path,
                 landing=landing,
                 system=system,
-                folder=target.is_multi or DIR in served_shapes(rom_detail),
+                lands_as_folder=DIR in served_shapes(rom_detail),
             ),
             collision_choice,
         )
