@@ -63,9 +63,9 @@ reads and binds, and the other areas: [the register's index](index.md).
   over one shared matcher; the file-I/O rule below is a different hazard with its own seam list and its own failure
   message, and neither entry is evidence about the other). PlatformSystems' seams include `installed_system`, with the
   services' `_installed_system`; DiscResolver's `enumerate_discs` / `resolve_for_install` ask the game's system through
-  it before they walk the install directory. A seam reached as a bound method, through a helper, a local alias or a
-  nested `def`/`lambda`, inside a UoW opened through a factory attribute not ending in `uow_factory`, a `__call__`-only
-  seam, and a seam whose implementation later grows a UoW open slip past it
+  it. A seam reached as a bound method, through a helper, a local alias or a nested `def`/`lambda`, inside a UoW opened
+  through a factory attribute not ending in `uow_factory`, a `__call__`-only seam other than `InstalledSystemFn`, and a
+  seam whose implementation later grows a UoW open slip past it
 - **No file-I/O seam is called while a UoW is open — a Unit of Work wraps database reads and writes, never file or
   server I/O** — check — (GLOSSARY.md → Unit of Work, ADR-0006). `scripts/check_uow_seam_nesting.py`, second seam family
   (`IO_SEAM_METHODS`). The list is **the seams this checker can see and has been told about, never an inventory of the
@@ -133,13 +133,13 @@ reads and binds, and the other areas: [the register's index](index.md).
   `check_read_only_module.py` records for its own gate), and the hand-maintained list itself, which cannot notice a seam
   whose implementation _grows_ a file read later. Matching only attribute calls is deliberate: the pure
   `domain.disc_selection.enumerate_discs` shares a name with the seam and does no I/O — it is safe because its call site
-  imports it bare, not because of the name. The call-shaped blind spot is shared with the deadlock rule and only this
-  family closes it: for each `__call__`-only seam the list carries the attribute it is bound to — by convention rather
-  than by construction, and only while such a name means one thing, which is exactly what keeps `_list_files` out. Which
-  entries are call-shaped, and which of those also carry a twin under their implementation's own method name, is in the
-  script's module docstring. The deadlock rule's own call-shaped seams stay open. One `# pragma: no uow-check` covers
-  both families — it suppresses the line, and no seam is in both lists, so where a line does name two seams it silences
-  both
+  imports it bare, not because of the name. The call-shaped blind spot is shared with the deadlock rule, and this family
+  closes it for every such seam it lists: for each `__call__`-only seam the list carries the attribute it is bound to —
+  by convention rather than by construction, and only while such a name means one thing, which is exactly what keeps
+  `_list_files` out. Which entries are call-shaped, and which of those also carry a twin under their implementation's
+  own method name, is in the script's module docstring. The deadlock rule's own call-shaped seams stay open, except
+  `InstalledSystemFn`'s. One `# pragma: no uow-check` covers both families — it suppresses the line, and no seam is in
+  both lists, so where a line does name two seams it silences both
 - **Services never call clocks / sleep / uuid / random directly (inject the Protocol)** — check —
   `scripts/check_cosmic_call_bans.sh`
 - **No module in `services/`, `bootstrap/`, `adapters/`, `domain/`, `host/`, `lib/` or `models/` crosses the ~1000-LOC

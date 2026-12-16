@@ -804,6 +804,27 @@ class TestMainEntryPoint:
         assert "never file or server I/O" in out
         assert "UoW-opening seam" not in out
 
+    def test_main_names_the_disc_resolver_among_the_uow_opening_seams(
+        self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys
+    ):
+        services_dir = tmp_path / "backend" / "services"
+        services_dir.mkdir(parents=True)
+        (services_dir / "bad.py").write_text(
+            "class S:\n"
+            "    def go(self, install):\n"
+            "        with self._uow_factory() as uow:\n"
+            "            return self._disc_resolver.enumerate_discs(install)\n",
+            encoding="utf-8",
+        )
+        monkeypatch.setattr(check, "REPO_ROOT", tmp_path)
+        monkeypatch.setattr(check, "SERVICES_DIR", services_dir)
+
+        rc = check.main([])
+        assert rc == 1
+        out = capsys.readouterr().out
+        assert "ERROR: a UoW-opening seam (ActiveCoreResolver / PlatformSystems / DiscResolver / uow_factory)" in out
+        assert "file-I/O seam" not in out
+
     def test_main_summarises_both_rules_when_both_fire(self, monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys):
         services_dir = tmp_path / "backend" / "services"
         services_dir.mkdir(parents=True)

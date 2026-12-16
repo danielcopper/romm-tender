@@ -66,40 +66,43 @@ spots apply to **both** families:
 * Both seam lists are hand-maintained. A seam whose implementation *grows* a
   UoW open or a file read later is not detected until someone adds its name.
 
-One blind spot is **shared by both families, and only one of them closes it**.
-A seam injected as a call-shaped Protocol (``__call__``, no method name of its
-own) has no method name to match: the consumer writes
-``self._candidate_probe(...)``, never the seam's own name. Rule 1 leaves it
-open — the ``has_adoption_candidate`` entry guards only call sites that name
-the method, which is the owning service's own and any peer holding the object
-rather than the bound method. Rule 2's call-shaped
-seams are closed the cheap way instead: every consumer in ``services/`` binds
-each to one attribute, and that attribute name is what the list carries. A
-leading underscore marks an attribute a service binds rather than a method a
-Protocol names, and the list carries two kinds of them. The call-shaped seams
-are seven today: ``_system_extensions``, ``_system_known``,
+One blind spot is **shared by both families**. A seam injected as a
+call-shaped Protocol (``__call__``, no method name of its own) has no method
+name to match: the consumer writes ``self._candidate_probe(...)``, never the
+seam's own name. Both families close it the cheap way where they close it:
+every consumer in ``services/`` binds the seam to one attribute, and that
+attribute name is what the list carries. Rule 1 closes it for one seam,
+``InstalledSystemFn``, bound as ``_installed_system``; it leaves it open for
+``has_adoption_candidate``, whose entry guards only call sites that name the
+method — the owning service's own and any peer holding the object rather than
+the bound method — while its one consumer binds it as ``_candidate_probe``,
+which the list does not carry. Rule 2 closes it for every call-shaped seam it
+lists. A leading underscore marks an attribute a service binds rather than a
+method a Protocol names, and the lists carry two kinds of them. Rule 2's
+call-shaped seams are eight today: ``_system_extensions``, ``_system_known``,
 ``_platform_firmware_resolver``, ``_firmware_resolver``, ``_resolve_path``,
-``_renderer_above_ceiling`` and ``_back_up_save``. Two of those seven are
-listed a second time under their implementation's own method name, for a peer
-that holds the object rather than the bound method:
+``_renderer_above_ceiling``, ``_back_up_save`` and ``_folder_reach_refusal``.
+Three of those eight are listed a second time under their implementation's own
+method name, for a peer that holds the object rather than the bound method:
 ``LibraryService.renderer_above_ceiling`` beside ``_renderer_above_ceiling``,
-and ``SaveBackup.back_up_save_file`` beside ``_back_up_save``. The second name
-is plainly not the attribute minus its underscore, which is the point: a twin
-exists when the implementation has a method name a peer could write, and it has
-to be read off the implementation rather than derived from the attribute. The
-other five seams have no such twin.
+``SaveBackup.back_up_save_file`` beside ``_back_up_save``, and
+``TenderFolderService.reach_refusal`` beside ``_folder_reach_refusal``. The
+second name is plainly not the attribute minus its underscore, which is the
+point: a twin exists when the implementation has a method name a peer could
+write, and it has to be read off the implementation rather than derived from
+the attribute. The other five seams have no such twin.
 That is a convention, not a guarantee — a
 consumer binding one under a different attribute slips past, and it only works
-while the attribute name means one thing. Doing the same for rule 1 means a
-second list of holding attributes to keep in step, and is not built.
+while the attribute name means one thing.
 
 The other kind is a service's own private wrapper around a RetroDECK folder
 question — ``_rom_folder``, ``_resolve_target``, ``_platform_dir`` and
 ``_saves_root`` — listed for the reason ``save_answer`` is: it is what the
 services call, so without it the rule would hold only where the question itself
-is named. Rule 1's list carries two wrappers of that kind, ``_bound`` and
-``_bounds`` around ``bounds``. Nothing tells the two kinds apart but these two
-paragraphs.
+is named. Rule 1's list carries three wrappers of that kind: ``_bound`` and
+``_bounds`` around ``bounds``, and ``_installed_system`` around
+``installed_system``, which is also the attribute ``InstalledSystemFn`` is bound
+to. Nothing tells the two kinds apart but these two paragraphs.
 
 Conversely, matching only *attribute* calls is what keeps the ``enumerate_discs``
 entry safe: the pure ``domain.disc_selection.enumerate_discs`` does no I/O of
@@ -173,9 +176,9 @@ SEAM_METHODS: frozenset[str] = frozenset(
         # ``_installed_system``.
         "installed_system",
         "_installed_system",
-        # DiscResolver (services/protocols/cross_service.py), which asks the
-        # game's system through installed_system, then walks the ROM's install
-        # directory and reads ES-DE's accept-list for that system.
+        # DiscResolver (services/protocols/cross_service.py), which walks the
+        # ROM's install directory, then asks the game's system through
+        # installed_system and reads ES-DE's accept-list for it.
         "enumerate_discs",
         "resolve_for_install",
     }
@@ -536,14 +539,14 @@ def main(argv: list[str]) -> int:
             print()
             print(
                 "ERROR: a UoW-opening seam (ActiveCoreResolver / "
-                "PlatformSystems / uow_factory) must not be called while a UoW is open on the same path "
+                "PlatformSystems / DiscResolver / uow_factory) must not be called while a UoW is open on the same path "
                 "(docs/architecture/invariants/code-structure.md). Snapshot inside the UoW, close it, then "
                 "resolve outside."
             )
         if any(_WRITE_LOCK_REMEDY in line for line in findings):
             print()
             print(
-                "ERROR: a file-I/O seam (DiscResolver / CoreInfoProvider / SaveLocationReader) "
+                "ERROR: a file-I/O seam (CoreInfoProvider / SaveLocationReader) "
                 "must not be called while a UoW is open — a Unit of Work wraps database "
                 "reads and writes only, never file or server I/O (docs/architecture/invariants/"
                 "code-structure.md, GLOSSARY.md → Unit of Work, ADR-0006). Snapshot inside the UoW, "
