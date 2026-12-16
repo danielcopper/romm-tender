@@ -275,12 +275,12 @@ version downloaded there, which places a BIOS link may take, the cleanup's save 
 leftover `.tmp` files, and the move code.
 
 **A removal of a game's files is bounded by its system's own ROM folder**, never by the ROM root: uninstalling,
-"Uninstall all", the removed-game cleanup's removal of a game's files and its recovery bundle, an archive's extraction,
-and the adoption's replace ask `rom_folders` for the systems they touch, and a path must lie strictly inside its
-system's folder (`lib/path_safety.is_inside_folder`). A system's folder may be a link to another drive, where its
-downloads land; resolved, it is the bound those downloads are removed by, where the ROM root would leave them outside
-it. Nothing falls back to the ROM root ([#2285](https://github.com/danielcopper/romm-tender/issues/2285) D1). This is
-the bound of a game in RetroDECK's folder; no RetroDECK folder is asked for a game in the library
+"Uninstall all", the removed-game cleanup's removal of a game's files and its recovery bundle, and the adoption's
+replace ask `rom_folders` for the systems they touch, and a path must lie strictly inside its system's folder
+(`lib/path_safety.is_inside_folder`). A system's folder may be a link to another drive, where its copies lie; resolved,
+it is the bound those copies are removed by, where the ROM root would leave them outside it. Nothing falls back to the
+ROM root ([#2285](https://github.com/danielcopper/romm-tender/issues/2285) D1). This is the bound of a game in
+RetroDECK's folder; no RetroDECK folder is asked for a game in the library
 ([Which folder bounds a game's files](removed-game-cleanup.md#which-folder-bounds-a-games-files-and-when-retrodeck-cannot-say)).
 
 **A root the resolver only assumed is used for nothing.** The roots answer gives each root a provenance: `read` where

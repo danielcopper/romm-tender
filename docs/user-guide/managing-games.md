@@ -324,10 +324,10 @@ names none — not installed, or naming no ROM folder — the run still goes ahe
 Tender's library, and the records of games without a download record. A game in RetroDECK's folder with a download
 record keeps it, its files on disk or not, so Tender still knows its files may be there, and the report names it with
 the uninstall's sentence. The record stays until RetroDECK is back; the next cleanup then removes it with its files.
-Where only the question about one system's folder failed, the games of that system are kept and reported the same way,
-with the sentence below, and every other system's games are removed. While RetroDECK's settings are in doubt, or Tender
-could not ask about its folders ([below](#downloading-roms)), the confirm button starts nothing and answers with the
-sentence that says why.
+Where only the question about one system's ROM folder failed, that system's games in RetroDECK's folder are kept and
+reported the same way, with the sentence below, and every other system's games are removed. While RetroDECK's settings
+are in doubt, or Tender could not ask about its folders ([below](#downloading-roms)), the confirm button starts nothing
+and answers with the sentence that says why.
 
 If Steam changes before local cleanup can finish, the report can show a **partial** group with the concrete committed
 action and failure message. A confirmed shortcut removal is reconciled to an unbound retained row. If Steam removal
@@ -582,10 +582,10 @@ at press time look at the same folder but know different things about it, so the
 there and still be wrong about whether it can be used. Whatever the two disagree about, pressing never quietly downloads
 past something carrying this game's name.
 
-Choosing a file and pressing **Use These Files** does one thing more than before: it **renames your file to the name
-your server uses**, and moves your saves and savestates for that game along with it. That is not tidiness. Uninstalling
-a game deletes the ROM but never the saves — so a game left under your own name would, after an uninstall and a later
-download, be looking for saves under a name nothing ever wrote. Renaming now keeps everything joined up.
+Pressing **Use These Files** on a file you chose **renames it to the name your server uses**, and moves your saves and
+savestates for that game along with it. That is not tidiness. Uninstalling a game deletes the ROM but never the saves —
+so a game left under your own name would, after an uninstall and a later download, be looking for saves under a name
+nothing ever wrote. Renaming now keeps everything joined up.
 
 **Download Instead** on a file you picked from the list deletes that file, exactly as it does for one sitting at the
 game's own location — it asks a second time and names what goes first. Your saves and savestates for it are moved to

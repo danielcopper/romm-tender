@@ -324,13 +324,14 @@ export const getSyncRuns = endpoint<[], SyncRunsAnswer>("get_sync_runs");
  * second confirmation that names the deletion, because the backend then clears
  * what the user was shown before fetching (ADR-0028).
  *
- * `candidatePath` names that content when it sat elsewhere in the platform
- * folder under another name — the backend removes it and carries its saves to
- * the canonical name, which is exactly what the confirmation promises. Pass
- * `null` for a target-path replace, and for "None of These": there the user
- * declined every candidate rather than choosing one, so nothing may be deleted
- * on their behalf. `collisionChoice` answers the save-collision dialog that
- * carry can raise, and stays `null` until that dialog has been shown.
+ * `candidatePath` names that content when it is a copy in RetroDECK's ROM
+ * folder — the backend removes it and carries its saves to where the download
+ * in Tender's library reads them, which is exactly what the confirmation
+ * promises. Pass `null` for a target-path replace, and for "None of These":
+ * there the user declined every candidate rather than choosing one, so nothing
+ * may be deleted on their behalf. `collisionChoice` answers the save-collision
+ * dialog that carry can raise, and stays `null` until that dialog has been
+ * shown.
  *
  * `true` is also how the two "cannot use what is here" refusals are answered —
  * `unusable_namesake` and `candidate_vanished`. There the user is choosing to

@@ -49,8 +49,6 @@ ACHIEVEMENT_TTL_SEC = 3600  # 1 hour
 
 @dataclass(frozen=True)
 class GameDetailServiceConfig:
-    """Every seam here is bounded and network-free, which is the whole constraint on this page."""
-
     settings: dict[str, Any]
     loop: asyncio.AbstractEventLoop
     logger: logging.Logger

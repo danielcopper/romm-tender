@@ -2065,11 +2065,11 @@ download is admitted (`DownloadLanding`, `services/downloads/_landing.py`), afte
 write (`TenderFolderService.do_prepare_for_write`): while that folder cannot be reached the download is refused with
 `folder_unreachable`, and a game whose platform RomM names no folder for with `platform_folder_unknown`. The platform's
 system is asked of the sources in effect, only for the questions the download puts about the game (whether `.m3u` may be
-the launch file); what its install records is [Database Design](database-design.md)'s. RetroDECK's folders are asked
-only by the search for a copy already on the device, which finds none where they are refused, and by the removal of a
-copy the user chose to download over, which RetroDECK's refusal stops. A platform no source in effect names a system for
-is refused with the platform's own refusal (`PlatformSystem.download_refusal`), which names no RetroDECK folder where no
-source was asked.
+the launch file, and where the saves of a copy the user chose to download over are carried); what its install records is
+[Database Design](database-design.md)'s. RetroDECK's folders are asked only by the search for a copy already on the
+device, which finds none where they are refused, and by the removal of a copy the user chose to download over, which
+RetroDECK's refusal stops. A platform no source in effect names a system for is refused with the platform's own refusal
+(`PlatformSystem.download_refusal`), which names no RetroDECK folder where no source was asked.
 
 **A game keeps the shape RomM gives it** (#2223 D31; `lands_as_folder`, `domain/rom_files.py`). RomM exposes three
 file-layout flags on every ROM detail:

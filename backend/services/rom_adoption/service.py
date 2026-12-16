@@ -443,8 +443,8 @@ class RomAdoptionService:
 
         The dialog's second confirmation names this deletion, so it happens: the
         file the user was shown goes, and the server's copy takes its place. One
-        rule for both exits of that dialog — content at the target path and
-        content beside it under another name are removed alike.
+        rule for both exits of that dialog — content at the target path and a
+        copy in RetroDECK's ROM folder are removed alike.
 
         ``None`` — proceed with the download — when no particular file was the
         subject: a target-path replace (:meth:`_clear_for_replace` owns that one)

@@ -210,11 +210,10 @@ class DownloadTargetGateFn(Protocol):
     renamed or set aside, it returns the partial failure naming them instead.
     No transfer starts unless it returns ``None``.
 
-    *candidate_path* names the entry the user was shown when it sat elsewhere in
-    the folder under another name; with *replace* it is removed and its saves
-    carried to where the downloaded copy at *checked_path*, asked about as
-    *system*, reads them, which is what the dialog's second confirmation
-    promises. *collision_choice* answers the collision that carry
+    *candidate_path* names the copy in RetroDECK's ROM folder the user was
+    shown; with *replace* it is removed and its saves carried to where the
+    downloaded copy at *checked_path*, asked about as *system*, reads them,
+    which is what the dialog's second confirmation promises. *collision_choice* answers the collision that carry
     can raise. *resume* suppresses the candidate search: a resume continues a
     decision already taken, and the file the user declined must not refuse the
     transfer they started.
