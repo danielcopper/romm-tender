@@ -32,7 +32,7 @@ export interface InstalledRom {
   rom_id: number;
   file_name: string;
   file_path: string;
-  system: string;
+  system: string | null;
   platform_slug: string;
   installed_at: string;
 }

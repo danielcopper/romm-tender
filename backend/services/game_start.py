@@ -33,9 +33,11 @@ if TYPE_CHECKING:
         CoreInfoProvider,
         DebugLogger,
         DiscResolver,
+        InstalledSystemFn,
         StartCommandReader,
         StartHandover,
         TenderFolderPlace,
+        TenderFolderReachRefusalFn,
         UnitOfWorkFactory,
     )
 
@@ -56,6 +58,8 @@ class GameStartServiceConfig:
     uow_factory: UnitOfWorkFactory
     active_core: ActiveCoreReader
     disc_resolver: DiscResolver
+    installed_system: InstalledSystemFn
+    folder_reach_refusal: TenderFolderReachRefusalFn
     core_info: CoreInfoProvider
     start_commands: StartCommandReader
     handover: StartHandover | None
@@ -73,6 +77,8 @@ class GameStartService:
         self._uow_factory = config.uow_factory
         self._active_core = config.active_core
         self._disc_resolver = config.disc_resolver
+        self._installed_system = config.installed_system
+        self._folder_reach_refusal = config.folder_reach_refusal
         self._core_info = config.core_info
         self._start_commands = config.start_commands
         self._handover = config.handover
@@ -89,7 +95,8 @@ class GameStartService:
         ``launch_options`` is the shortcut's appId, which the panel sets on the
         shortcut before it starts it (#2221 D16), under a ``launch_reconfirm``
         lease. Refuses ``not_found`` for a game Tender has no shortcut for,
-        ``not_installed`` for one that is not downloaded, ``cannot_start`` —
+        ``not_installed`` for one that is not downloaded, ``folder_unreachable``
+        for one whose Tender folder cannot be reached, ``cannot_start`` —
         with the ``start`` it comes to — where its entry cannot start it or the
         resolver gives no complete command (D2), and ``start_unavailable``
         where the command cannot be handed to the launcher.
@@ -110,6 +117,9 @@ class GameStartService:
             raise Refused("not_found", f"ROM {rom_id} has no shortcut")
         if install is None:
             raise Refused("not_installed", f"ROM {rom_id} is not downloaded")
+        unreachable = None if install.folder is None else self._folder_reach_refusal(install.folder)
+        if unreachable is not None:
+            raise unreachable
         resolved = self._active_core.resolve_rom(rom_id)
         start = (
             start_payload(resolved.choice, resolved.options, source_refusal(resolved.source))
@@ -121,9 +131,12 @@ class GameStartService:
         label = resolved.choice.option.label
         path = self._disc_resolver.resolve_for_install(install, rom.selected_disc)
         reading = self._core_info.sources_reading()
-        launch = self._core_info.launchability(install.system, path, label=label, reading=reading)
+        system = self._installed_system(install, reading=reading)
+        if system is None:
+            raise Refused("cannot_start", f"ROM {rom_id} cannot start: {_NO_EMULATOR}", start=_NO_EMULATOR)
+        launch = self._core_info.launchability(system, path, label=label, reading=reading)
         command = self._start_commands.start_command(
-            install.system,
+            system,
             launch,
             writable=(install.rom_dir or os.path.dirname(path),),
             read_only=(os.path.join(self._tender_folder.place().folder, STORE_FOLDER),),

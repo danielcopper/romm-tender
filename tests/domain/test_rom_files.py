@@ -5,17 +5,12 @@ import os
 import pytest
 
 from domain.rom_files import (
-    Ps3FolderLift,
     build_m3u_content,
     detect_launch_file,
-    es_de_collapse_rename,
-    folder_boot_layout_root,
-    folder_boot_root,
+    game_folder_name,
     is_multi_file_download,
     lands_as_folder,
     needs_m3u,
-    ps3_folder_lift,
-    ps3_folder_rename,
     resolve_extract_dir_name,
     resolve_local_file_name,
     synthetic_rom_name,
@@ -316,183 +311,35 @@ class TestDetectLaunchFile:
         assert result == nsp
 
 
-class TestEsDeCollapseRename:
-    """Tests for es_de_collapse_rename — pure path algebra for the ES-DE dir collapse."""
+class TestGameFolderName:
+    """A game's own folder in the library is named exactly as RomM's folder (#2223 D42)."""
 
-    def test_happy_m3u_renames_dir_to_launch_file_basename(self):
-        rom_dir = "/roms/psx/Game"
-        launch_file = "/roms/psx/Game/Game.m3u"
-        assert es_de_collapse_rename(rom_dir, launch_file) == (
-            "/roms/psx/Game.m3u",
-            "/roms/psx/Game.m3u/Game.m3u",
-        )
+    def test_a_folder_game_keeps_a_dotted_tail_fs_name_no_ext_cuts_off(self):
+        detail = {
+            "fs_name": "Game v1.1",
+            "fs_name_no_ext": "Game v1",
+            "has_simple_single_file": False,
+            "has_nested_single_file": False,
+            "has_multiple_files": True,
+        }
+        assert game_folder_name(detail) == "Game v1.1"
 
-    def test_cue_variant_renames_dir(self):
-        rom_dir = "/roms/psx/Final Fantasy VII (USA)"
-        launch_file = "/roms/psx/Final Fantasy VII (USA)/Final Fantasy VII (USA).cue"
-        assert es_de_collapse_rename(rom_dir, launch_file) == (
-            "/roms/psx/Final Fantasy VII (USA).cue",
-            "/roms/psx/Final Fantasy VII (USA).cue/Final Fantasy VII (USA).cue",
-        )
+    def test_a_folder_game_keeps_a_ps3_suffix_as_romm_names_it(self):
+        detail = {"fs_name": "Game.ps3", "fs_name_no_ext": "Game", "has_nested_single_file": True}
+        assert game_folder_name(detail) == "Game.ps3"
 
-    def test_idempotent_already_named_after_launch_file(self):
-        rom_dir = "/roms/psx/Game.m3u"
-        launch_file = "/roms/psx/Game.m3u/Game.m3u"
-        assert es_de_collapse_rename(rom_dir, launch_file) is None
+    def test_an_unpacked_archive_takes_the_archive_name_without_its_extension(self):
+        detail = {
+            "fs_name": "Game (Disc 1).zip",
+            "fs_name_no_ext": "Game (Disc 1)",
+            "has_simple_single_file": True,
+            "has_nested_single_file": False,
+            "has_multiple_files": False,
+        }
+        assert game_folder_name(detail) == "Game (Disc 1)"
 
-    def test_fallback_launch_file_equals_rom_dir(self):
-        rom_dir = "/roms/psx/Game"
-        assert es_de_collapse_rename(rom_dir, rom_dir) is None
-
-    def test_empty_launch_file_returns_none(self):
-        assert es_de_collapse_rename("/roms/psx/Game", "") is None
-
-    def test_nested_launch_file_in_subdir_returns_none(self):
-        rom_dir = "/roms/wiiu/Game"
-        launch_file = "/roms/wiiu/Game/code/Game.rpx"
-        assert es_de_collapse_rename(rom_dir, launch_file) is None
-
-
-class TestFolderBootRoot:
-    """Tests for folder_boot_root — the PS3-style folder-as-launch-target override."""
-
-    def test_ps3_marker_strips_to_game_root(self):
-        # …/PS3_GAME/USRDIR/EBOOT.BIN → the game folder (the dir holding PS3_GAME).
-        rom_dir = "/roms/ps3/MyGame"
-        launch = "/roms/ps3/MyGame/PS3_GAME/USRDIR/EBOOT.BIN"
-        assert folder_boot_root(launch, rom_dir) == rom_dir
-
-    def test_nested_one_level_deeper_extract_strips_to_inner_game_root(self):
-        # An extract that nests the PS3_GAME tree one level below rom_dir still
-        # resolves to the folder that holds PS3_GAME, which stays inside rom_dir.
-        rom_dir = "/roms/ps3/MyGame"
-        launch = "/roms/ps3/MyGame/InnerGame/PS3_GAME/USRDIR/EBOOT.BIN"
-        assert folder_boot_root(launch, rom_dir) == "/roms/ps3/MyGame/InnerGame"
-
-    def test_none_rom_dir_returns_none(self):
-        # A single-file ROM owns no folder → never a folder-boot game.
-        launch = "/roms/ps3/MyGame/PS3_GAME/USRDIR/EBOOT.BIN"
-        assert folder_boot_root(launch, None) is None
-
-    def test_non_marker_eboot_elsewhere_returns_none(self):
-        # An EBOOT.BIN not under the full PS3_GAME/USRDIR run does not match.
-        rom_dir = "/roms/ps3/MyGame"
-        assert folder_boot_root("/roms/ps3/MyGame/EBOOT.BIN", rom_dir) is None
-
-    def test_derived_root_escaping_rom_dir_returns_none(self):
-        # The stripped root is the shared system dir (rom_dir's parent), so the
-        # containment guard rejects it — never start the shared directory.
-        rom_dir = "/roms/ps3/MyGame"
-        launch = "/roms/ps3/PS3_GAME/USRDIR/EBOOT.BIN"
-        assert folder_boot_root(launch, rom_dir) is None
-
-    def test_lowercase_marker_directory_does_not_match(self):
-        # The layout is standardised uppercase; lowercase ps3_game must not match.
-        rom_dir = "/roms/ps3/MyGame"
-        launch = "/roms/ps3/MyGame/ps3_game/USRDIR/EBOOT.BIN"
-        assert folder_boot_root(launch, rom_dir) is None
-
-
-# ES-DE's ps3 accept-list as RetroDECK ships it.
-_PS3 = frozenset({".desktop", ".iso", ".ISO", ".ps3", ".PS3", ".ps3dir", ".PS3DIR"})
-
-
-class TestPs3FolderRename:
-    """A PS3 game kept as a folder is named ``<game>.ps3``, as ES-DE scans it (#2195 D11)."""
-
-    def test_a_folder_named_with_another_suffix_the_accept_list_carries_is_left_alone(self):
-        assert ps3_folder_rename("/roms/ps3/MyGame.PS3", "/roms/ps3/MyGame.PS3/PS3_GAME/USRDIR/EBOOT.BIN", _PS3) is None
-
-    def test_with_no_accept_list_read_only_the_name_tender_gives_is_left_alone(self):
-        assert ps3_folder_rename(
-            "/roms/ps3/MyGame.PS3", "/roms/ps3/MyGame.PS3/PS3_GAME/USRDIR/EBOOT.BIN", frozenset()
-        ) == ("/roms/ps3/MyGame.PS3.ps3", "/roms/ps3/MyGame.PS3.ps3/PS3_GAME/USRDIR/EBOOT.BIN")
-
-    def test_a_folder_boot_install_is_named_with_the_suffix_and_its_launch_file_follows(self):
-        rename = ps3_folder_rename("/roms/ps3/MyGame", "/roms/ps3/MyGame/PS3_GAME/USRDIR/EBOOT.BIN", _PS3)
-
-        assert rename == ("/roms/ps3/MyGame.ps3", "/roms/ps3/MyGame.ps3/PS3_GAME/USRDIR/EBOOT.BIN")
-
-    def test_a_dump_one_level_deeper_renames_the_install_folder(self):
-        rename = ps3_folder_rename("/roms/ps3/MyGame", "/roms/ps3/MyGame/Inner/PS3_GAME/USRDIR/EBOOT.BIN", _PS3)
-
-        assert rename == ("/roms/ps3/MyGame.ps3", "/roms/ps3/MyGame.ps3/Inner/PS3_GAME/USRDIR/EBOOT.BIN")
-
-    def test_a_folder_already_named_so_is_left_alone(self):
-        assert ps3_folder_rename("/roms/ps3/MyGame.ps3", "/roms/ps3/MyGame.ps3/PS3_GAME/USRDIR/EBOOT.BIN", _PS3) is None
-
-    def test_a_trailing_separator_does_not_rename_a_folder_named_so(self):
-        assert (
-            ps3_folder_rename("/roms/ps3/MyGame.ps3/", "/roms/ps3/MyGame.ps3/PS3_GAME/USRDIR/EBOOT.BIN", _PS3) is None
-        )
-
-    def test_a_folder_that_is_no_folder_boot_layout_is_left_alone(self):
-        assert ps3_folder_rename("/roms/ps3/Puppeteer", "/roms/ps3/Puppeteer/Puppeteer.pkg", _PS3) is None
-
-    def test_a_single_file_install_is_left_alone(self):
-        assert ps3_folder_rename(None, "/roms/ps3/Game.iso", _PS3) is None
-
-
-class TestPs3FolderLift:
-    """A game folder one level inside its install's folder is placed as that folder (#2195 D39)."""
-
-    def test_a_game_folder_one_level_inside_is_lifted_and_its_launch_file_follows(self):
-        lift = ps3_folder_lift("/roms/ps3/MyGame.ps3", "/roms/ps3/MyGame.ps3/Inner/PS3_GAME/USRDIR/EBOOT.BIN")
-
-        assert lift == Ps3FolderLift(
-            inner="/roms/ps3/MyGame.ps3/Inner",
-            staging="/roms/ps3/MyGame.ps3.tender-lift",
-            launch_path="/roms/ps3/MyGame.ps3/PS3_GAME/USRDIR/EBOOT.BIN",
-        )
-
-    def test_a_trailing_separator_lifts_the_same_way(self):
-        lift = ps3_folder_lift("/roms/ps3/MyGame/", "/roms/ps3/MyGame/Inner/PS3_GAME/USRDIR/EBOOT.BIN")
-
-        assert lift is not None
-        assert (lift.inner, lift.staging) == ("/roms/ps3/MyGame/Inner", "/roms/ps3/MyGame.tender-lift")
-
-    def test_a_game_folder_that_is_the_install_folder_is_not_lifted(self):
-        assert ps3_folder_lift("/roms/ps3/MyGame.ps3", "/roms/ps3/MyGame.ps3/PS3_GAME/USRDIR/EBOOT.BIN") is None
-
-    def test_a_game_folder_two_levels_inside_is_not_lifted(self):
-        assert ps3_folder_lift("/roms/ps3/MyGame.ps3", "/roms/ps3/MyGame.ps3/A/B/PS3_GAME/USRDIR/EBOOT.BIN") is None
-
-    def test_a_folder_that_is_no_folder_boot_layout_is_not_lifted(self):
-        assert ps3_folder_lift("/roms/ps3/Puppeteer", "/roms/ps3/Puppeteer/Inner/Puppeteer.pkg") is None
-
-    def test_a_single_file_install_is_not_lifted(self):
-        assert ps3_folder_lift(None, "/roms/ps3/Game.iso") is None
-
-
-class TestFolderBootLayoutRoot:
-    """Tests for folder_boot_layout_root — folder-boot layout detection over a file list."""
-
-    def test_marker_file_yields_game_root(self):
-        # The game root is the dir holding PS3_GAME (where PS3_DISC.SFB sits).
-        files = [
-            "/extract/MyGame/PS3_DISC.SFB.txt",
-            "/extract/MyGame/PS3_GAME/USRDIR/EBOOT.BIN",
-            "/extract/MyGame/PS3_UPDATE/PS3UPDAT.PUP.part",
-        ]
-        assert folder_boot_layout_root(files) == "/extract/MyGame"
-
-    def test_root_at_extract_top_level(self):
-        files = ["/extract/PS3_GAME/USRDIR/EBOOT.BIN"]
-        assert folder_boot_layout_root(files) == "/extract"
-
-    def test_no_marker_returns_none(self):
-        files = ["/extract/Game/disc1.chd", "/extract/Game/disc2.chd", "/extract/Game/readme.txt"]
-        assert folder_boot_layout_root(files) is None
-
-    def test_empty_list_returns_none(self):
-        assert folder_boot_layout_root([]) is None
-
-    def test_lowercase_marker_does_not_match(self):
-        # Standardised uppercase layout; a lowercase run is not a folder-boot marker.
-        assert folder_boot_layout_root(["/extract/MyGame/ps3_game/usrdir/EBOOT.BIN"]) is None
-
-    def test_eboot_not_under_full_marker_run_returns_none(self):
-        assert folder_boot_layout_root(["/extract/MyGame/EBOOT.BIN"]) is None
+    def test_a_folder_game_without_a_name_falls_back_to_the_synthetic_one(self):
+        assert game_folder_name({"id": 7, "has_multiple_files": True}) == "rom_7"
 
 
 class TestResolveLocalFileName:

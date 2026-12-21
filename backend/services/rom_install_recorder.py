@@ -50,9 +50,10 @@ class RomInstallRecorder:
         rom_detail: dict[str, Any],
         file_path: str,
         rom_dir: str | None,
-        system: str,
+        system: str | None,
         origin: InstallOrigin,
         cleanup: Callable[[], None],
+        folder: str | None = None,
     ) -> tuple[str | None, str | None]:
         """Upsert the install alone in a short write UoW (ADR-0006).
 
@@ -70,6 +71,7 @@ class RomInstallRecorder:
                 installed_at=self._clock.now().isoformat(),
                 origin=origin,
                 fetched_size_bytes=_stated(download_size_bytes(rom_detail)),
+                folder=folder,
             )
         except ValueError as e:
             cleanup()

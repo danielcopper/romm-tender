@@ -12,6 +12,7 @@ vi.mock("../api/backend", () => ({
 }));
 
 const ROM_ID = 42;
+const COPY = "/roms/snes/Other.sfc";
 const MATCH: VerifyContentResult = { status: "match", message: "Identical", differences: [] };
 
 function heldCheck() {
@@ -32,29 +33,29 @@ describe("useContentCheck", () => {
 
   it("checks the candidate's path, and holds the verdict once it lands", async () => {
     const answer = heldCheck();
-    const { result } = renderHook(() => useContentCheck(ROM_ID, "/roms/snes/Other.sfc", "Tag"));
+    const { result } = renderHook(() => useContentCheck(ROM_ID, COPY, "Tag"));
     expect(result.current).toMatchObject({ verifying: false, progress: null, verdict: null });
 
     act(() => void result.current.verify());
-    expect(backend.verifyExistingContent).toHaveBeenCalledExactlyOnceWith(ROM_ID, "/roms/snes/Other.sfc");
+    expect(backend.verifyExistingContent).toHaveBeenCalledExactlyOnceWith(ROM_ID, COPY);
     expect(result.current).toMatchObject({ verifying: true, progress: 0, verdict: null });
 
     await act(async () => answer(MATCH));
     expect(result.current).toMatchObject({ verifying: false, progress: null, verdict: MATCH });
   });
 
-  it("checks the game's own location where there is no candidate", async () => {
-    vi.mocked(backend.verifyExistingContent).mockResolvedValueOnce(MATCH);
+  it("checks nothing where no copy was named", async () => {
     const { result } = renderHook(() => useContentCheck(ROM_ID, undefined, "Tag"));
 
     await act(async () => result.current.verify());
 
-    expect(backend.verifyExistingContent).toHaveBeenCalledExactlyOnceWith(ROM_ID, null);
+    expect(backend.verifyExistingContent).not.toHaveBeenCalled();
+    expect(result.current).toMatchObject({ verifying: false, progress: null, verdict: null });
   });
 
   it("takes its progress from this ROM's frames only, and none from a frame with no total", () => {
     heldCheck();
-    const { result } = renderHook(() => useContentCheck(ROM_ID, undefined, "Tag"));
+    const { result } = renderHook(() => useContentCheck(ROM_ID, COPY, "Tag"));
     act(() => void result.current.verify());
 
     act(() => {
@@ -68,7 +69,7 @@ describe("useContentCheck", () => {
 
   it("asks nothing a second time while a check runs", () => {
     heldCheck();
-    const { result } = renderHook(() => useContentCheck(ROM_ID, undefined, "Tag"));
+    const { result } = renderHook(() => useContentCheck(ROM_ID, COPY, "Tag"));
     act(() => void result.current.verify());
     act(() => void result.current.verify());
 
@@ -77,7 +78,7 @@ describe("useContentCheck", () => {
 
   it("clears the last verdict and starts again from nothing on a second check", async () => {
     vi.mocked(backend.verifyExistingContent).mockResolvedValueOnce(MATCH);
-    const { result } = renderHook(() => useContentCheck(ROM_ID, undefined, "Tag"));
+    const { result } = renderHook(() => useContentCheck(ROM_ID, COPY, "Tag"));
     await act(async () => result.current.verify());
     const answer = heldCheck();
     act(() => {
@@ -91,7 +92,7 @@ describe("useContentCheck", () => {
 
   it("answers an unreachable server when the check throws, and logs it as a warning", async () => {
     vi.mocked(backend.verifyExistingContent).mockRejectedValueOnce(new Error("socket closed"));
-    const { result } = renderHook(() => useContentCheck(ROM_ID, undefined, "Tag"));
+    const { result } = renderHook(() => useContentCheck(ROM_ID, COPY, "Tag"));
 
     await act(async () => result.current.verify());
 
@@ -103,7 +104,7 @@ describe("useContentCheck", () => {
   });
 
   it("stops listening for the check's progress once unmounted", () => {
-    const { unmount } = renderHook(() => useContentCheck(ROM_ID, undefined, "Tag"));
+    const { unmount } = renderHook(() => useContentCheck(ROM_ID, COPY, "Tag"));
     expect(hostEventListenerCount("verify_progress")).toBe(1);
 
     unmount();

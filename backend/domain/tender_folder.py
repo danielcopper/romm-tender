@@ -89,6 +89,11 @@ class TenderPlace:
         """The folder itself, :data:`FOLDER_NAME` inside the place."""
         return os.path.join(self.place, FOLDER_NAME)
 
+    @classmethod
+    def of_folder(cls, folder: str) -> TenderPlace:
+        """The place a recorded *folder* lies at, on no drive it was chosen on: judged by the folder alone."""
+        return cls(place=os.path.dirname(folder), mount_point=None, default=False)
+
 
 @dataclass(frozen=True, slots=True)
 class Drive:

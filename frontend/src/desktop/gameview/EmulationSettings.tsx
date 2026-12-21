@@ -277,7 +277,7 @@ function shouldRereadBiosOnEvent(
 ): boolean {
   if (evt.type === "bios") return Boolean(evt.platform_slug) && evt.platform_slug === slug && !ownBios;
   if (evt.type === "core_changed") return coreChangeIsFor(evt, folder) && !ownCore;
-  return evt.type === "emulator_sources";
+  return evt.type === "emulator_sources" || evt.type === "tender_folder";
 }
 
 function useDesktopBiosReadState(

@@ -82,12 +82,10 @@ export interface AdoptionFlowHooks {
    * transfer's own progress events drive the caller from there.
    */
   setBusy(busy: boolean): void;
-  /** What the backend proved sits at this ROM's own download location. */
-  setTargetOccupied(occupied: boolean): void;
   /** What the backend proved about a candidate under another name in the folder. */
   setCandidatePresent(present: boolean): void;
   /**
-   * Called only when the flow ends `adopted`, after both flags are cleared and
+   * Called only when the flow ends `adopted`, after the candidate flag is cleared and
    * before `romm_data_changed` / `rom_adopted` is dispatched and the success
    * toast shown.
    */
@@ -176,8 +174,7 @@ async function download(
     // Nothing was written and no transfer started — the backend refused so
     // the user can choose (#260). Back to idle before the dialog opens,
     // because Cancel returns to the caller with nothing else to re-enable
-    // it; adopt and replace each re-claim busy on their own path.
-    hooks.setTargetOccupied(true);
+    // it; replace re-claims busy on its own path.
     hooks.setBusy(false);
     return await resolveOccupiedTarget(flow, result, confirmedPaths ?? []);
   }
@@ -191,10 +188,10 @@ async function download(
     return await resolveCandidates(flow, result);
   }
   if (isUnusableNamesake(result)) {
-    // A namesake nothing can adopt — the other shape, or a link. Neither
-    // flag moves: no content occupies this ROM's own path, and nothing here
-    // is a candidate — what the page said stands, and the honest answer to
-    // "is this game here" is the dialog the user is about to get.
+    // A namesake nothing can adopt — the other shape, or a link. The flag
+    // does not move: nothing here is a candidate — what the page said stands,
+    // and the honest answer to "is this game here" is the dialog the user is
+    // about to get.
     hooks.setBusy(false);
     return await resolveUnusable(flow, result);
   }
@@ -237,9 +234,7 @@ async function answerOf<R>(
 // Replace names the path this dialog showed on top of those already answered,
 // and a further refusal opens the next dialog with that list: a game served as
 // a single zip can be in the way twice — the zip and the folder it unpacks
-// into. What the backend removes for a list is its `replace_covers`. Adopt
-// names the shown path, because with two copies there it is the only way the
-// backend knows which one the user meant.
+// into. What the backend removes for a list is its `replace_covers`.
 async function resolveOccupiedTarget(
   flow: DownloadWithAdoption,
   occupied: TargetOccupiedResult,
@@ -247,7 +242,6 @@ async function resolveOccupiedTarget(
 ): Promise<AdoptionOutcome> {
   const choice = await flow.dialogs.showExisting(flow.romId, occupied);
   if (choice === "replace") return download(flow, true, undefined, null, [...confirmedPaths, occupied.existing.path]);
-  if (choice === "adopt") return adopt(flow, occupied.existing.path, null);
   return "cancelled";
 }
 
@@ -303,14 +297,14 @@ async function resolveVanished(
 // Record what is on disk as the install: an adopted install is an install (ADR-0028).
 async function adopt(
   flow: DownloadWithAdoption,
-  candidatePath: string | undefined,
+  candidatePath: string,
   collisionChoice: CollisionChoice | null,
 ): Promise<AdoptionOutcome> {
   const { romId, dialogs, hooks } = flow;
   hooks.setBusy(true);
   try {
     const result = await answerOf(flow, "adopt", ADOPT_THREW_TOAST, () =>
-      adoptExistingRom(romId, candidatePath ?? null, collisionChoice),
+      adoptExistingRom(romId, candidatePath, collisionChoice),
     );
     if (result === null) return "failed";
     if (isRenameCollisions(result)) {
@@ -340,7 +334,6 @@ async function adopt(
 function announceAdoption(flow: DownloadWithAdoption): void {
   const { romId, hooks } = flow;
   try {
-    hooks.setTargetOccupied(false);
     hooks.setCandidatePresent(false);
     hooks.onAdopted();
   } catch (e) {
@@ -351,12 +344,7 @@ function announceAdoption(flow: DownloadWithAdoption): void {
   }
 }
 
-/**
- * Reshape one candidate into the comparison the dialog renders. `adoptable` is
- * unconditionally true: the search only ever offers an entry whose shape matches
- * what the server serves, so there is no unusable candidate to disable the
- * button for.
- */
+/** Reshape one candidate into the comparison the dialog renders. */
 export function comparisonForCandidate(
   candidate: AdoptionCandidate,
   incoming: { name: string; size_bytes: number },
@@ -381,6 +369,5 @@ export function comparisonForCandidate(
     // two apart on the kind, because attributing our own choice not to measure to
     // the server would be a claim about their setup that is simply untrue.
     sizes_match: candidate.is_dir || !incoming.size_bytes ? null : candidate.size_bytes === incoming.size_bytes,
-    adoptable: true,
   };
 }

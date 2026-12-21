@@ -1427,6 +1427,19 @@ class TestCheckCoreChange:
         assert result["old_label"] == "snes9x"
         assert result["new_label"] == "Supafaust"
 
+    def test_a_core_change_is_found_for_a_game_synced_with_no_one_system(self, tmp_path):
+        svc, _ = make_service(
+            tmp_path,
+            active_core=FakeActiveCoreResolver(default=("supafaust_libretro", "Supafaust")),
+        )
+        svc._config.settings["save_sync_enabled"] = True
+        _seed_save_state(svc, 42, self._make_save_entry(system="", last_synced_core="snes9x_libretro"))
+
+        result = svc.check_core_change(42)
+
+        assert result["changed"] is True
+        assert result["old_core"] == "snes9x_libretro"
+
     def test_core_same(self, tmp_path):
         """Returns changed=False when active core matches stored core."""
         svc, _ = make_service(

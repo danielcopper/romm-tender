@@ -6,11 +6,9 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 from fakes.fake_platform_systems import FakePlatformSystems, platform_answer
-from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 from fakes.fake_save_location_reader import FakeSaveLocationReader
 
 from domain.platform_system import NO_SYSTEM, SEVERAL, SWITCHED_OFF, SystemPair
-from domain.retrodeck_folders import GAME_DOWNLOAD, switched_off
 from domain.save_answer import SaveAnswer
 from tests.services.saves._helpers import (
     _create_save,
@@ -22,6 +20,7 @@ from tests.services.saves._helpers import (
 
 if TYPE_CHECKING:
     from fakes.fake_active_core_resolver import FakeActiveCoreResolver
+    from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 
     from domain.platform_system import SystemArgument
 
@@ -183,7 +182,9 @@ class TestFindSaveFiles:
 
         answer = svc._rom_info.save_answer(80)
 
-        assert _asked(svc) == [("amiga", str(tmp_path / "retrodeck" / "roms" / "amiga" / "Turrican.adf"), None)]
+        assert _asked(svc) == [
+            ("amiga", str(tmp_path / "home" / "Tender" / "roms" / "commodore-amiga" / "Turrican.adf"), None)
+        ]
         assert answer.state == "inside_content"
         # ...and the answer says its names are a prediction, so a page can word
         # them as "would use" rather than rendering save files for a game the
@@ -191,49 +192,78 @@ class TestFindSaveFiles:
         assert answer.content_installed is False
         assert svc._rom_info.synced_save_names(80) == ([], None)
 
-    def test_an_uninstalled_rom_with_no_folder_to_land_in_asks_nothing(self, tmp_path):
-        # RetroDECK switched off: no download lands anywhere, so there is no path
-        # the ROM would occupy to put the question about.
+    def test_an_uninstalled_rom_is_asked_about_its_place_in_the_folder_the_settings_name(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_rom(svc, 80, platform_slug="gba", fs_name="pokemon.gba")
+        cast("FakeTenderFolderPlace", svc._rom_info._tender_folder).place_path = str(tmp_path / "sd")
+
+        svc._rom_info.save_answer(80)
+
+        assert _asked(svc) == [("gba", str(tmp_path / "sd" / "Tender" / "roms" / "gba" / "pokemon.gba"), None)]
+
+    def test_an_uninstalled_rom_is_asked_about_its_platforms_folder_in_romm_not_its_slug(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_rom(svc, 80, platform_slug="snes", platform_folder="sfc", fs_name="game.sfc")
+
+        svc._rom_info.save_answer(80)
+
+        assert _asked(svc) == [("snes", str(tmp_path / "home" / "Tender" / "roms" / "sfc" / "game.sfc"), None)]
+
+    def test_an_uninstalled_rom_whose_platform_folder_romm_names_none_asks_nothing(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_rom(svc, 80, platform_slug="snes", platform_folder="", fs_name="game.sfc")
+
+        answer = svc._rom_info.save_answer(80)
+
+        assert _asked(svc) == []
+        assert answer.state == "unestablished"
+        assert answer.unestablished == "not_asked"
+        assert answer.content_installed is False
+
+    def test_an_uninstalled_rom_whose_platform_several_systems_name_is_asked_with_all_of_them(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_rom(svc, 80, platform_slug="commodore-amiga", fs_name="Turrican.adf")
+        several = (SystemPair("esde", "amiga"), SystemPair("esde", "amiga600"))
+        platform = platform_answer(SEVERAL, "commodore-amiga", several, name="Amiga")
+        svc._rom_info._platform_systems = FakePlatformSystems(answers={"commodore-amiga": platform})
+
+        answer = svc._rom_info.save_answer(80)
+
+        content = str(tmp_path / "home" / "Tender" / "roms" / "commodore-amiga" / "Turrican.adf")
+        assert _asked(svc) == [(several, content, None)]
+        assert answer.content_installed is False
+
+    @pytest.mark.parametrize("state", [NO_SYSTEM, SWITCHED_OFF])
+    def test_an_uninstalled_rom_whose_platform_has_no_system_asks_nothing(self, tmp_path, state):
         svc, _ = make_service(tmp_path)
         _seed_amiga_inside_content(svc)
         _seed_rom(svc, 80, platform_slug="commodore-amiga", fs_name="Turrican.adf")
-        svc._rom_info._retrodeck_folders = FakeRetroDeckFolders(
-            roms=str(tmp_path / "retrodeck" / "roms"), download_refusal=switched_off(GAME_DOWNLOAD)
-        )
+        platform = platform_answer(state, "commodore-amiga", "amiga", name="Amiga")
+        svc._rom_info._platform_systems = FakePlatformSystems(answers={"commodore-amiga": platform})
 
         answer = svc._rom_info.save_answer(80)
 
         assert _asked(svc) == []
         assert _resolutions(svc) == []
         assert answer.state == "unestablished"
-        assert answer.syncable is False
+        assert answer.unestablished == "not_asked"
+        assert answer.content_installed is False
 
     @pytest.mark.parametrize(
-        ("state", "system"),
-        [
-            (NO_SYSTEM, "amiga"),
-            (SWITCHED_OFF, "amiga"),
-            (SEVERAL, (SystemPair("esde", "amiga"), SystemPair("esde", "amiga600"))),
-        ],
+        ("platform_folder", "fs_name"),
+        [("gba", "../../pokemon.gba"), ("gba", "poke\x00mon.gba"), ("..", "pokemon.gba"), ("gb\x00a", "pokemon.gba")],
     )
-    def test_an_uninstalled_rom_whose_platform_has_no_system_asks_nothing(self, tmp_path, state, system):
+    def test_an_uninstalled_rom_whose_place_would_leave_the_library_asks_nothing(
+        self, tmp_path, platform_folder, fs_name
+    ):
         svc, _ = make_service(tmp_path)
-        _seed_amiga_inside_content(svc)
-        _seed_rom(svc, 80, platform_slug="commodore-amiga", fs_name="Turrican.adf")
-        platform = platform_answer(state, "commodore-amiga", system, name="Amiga")
-        svc._rom_info._platform_systems = FakePlatformSystems(answers={"commodore-amiga": platform})
-        folders = svc._rom_info._retrodeck_folders
-        asked_folders: list[object] = []
-        original = folders.download_folder
-        folders.download_folder = lambda system: asked_folders.append(system) or original(system)
+        _seed_rom(svc, 80, platform_slug="gba", fs_name=fs_name, platform_folder=platform_folder)
 
         answer = svc._rom_info.save_answer(80)
 
         assert _asked(svc) == []
-        assert asked_folders == []
-        assert _resolutions(svc) == []
         assert answer.state == "unestablished"
-        assert answer.syncable is False
+        assert answer.unestablished == "not_asked"
 
     def test_a_rom_the_library_does_not_hold_asks_nothing_and_refuses(self, tmp_path):
         # No row, so no name and no extension: there is no question to put, and
@@ -298,13 +328,47 @@ class TestGetRomSaveInfo:
 
         assert result is None
 
-    def test_returns_none_for_empty_system(self, tmp_path):
+    @pytest.mark.parametrize("state", [NO_SYSTEM, SWITCHED_OFF])
+    def test_a_game_in_the_library_whose_platform_no_system_names_now_is_installed_and_not_asked(self, tmp_path, state):
         svc, _ = make_service(tmp_path)
-        _seed_install(svc, 42, file_path="/some/path.gba", system="", platform_slug="")
+        _seed_install(svc, 42, file_path="/lib/roms/gba/pokemon.gba", system=None, platform_slug="gba", folder="/lib")
+        platform = platform_answer(state, "gba", "gba", name="Game Boy Advance")
+        svc._rom_info._platform_systems = FakePlatformSystems(answers={"gba": platform})
+
+        result = svc._rom_info.get_rom_save_info(42)
+        answer = svc._rom_info.save_answer(42)
+
+        assert result is not None
+        assert result["system"] is None
+        assert result["saves_dir"] is None
+        for read in (result["save_answer"], answer):
+            assert read.unestablished == "not_asked"
+            assert read.content_installed is True
+        assert _asked(svc) == []
+
+    def test_an_install_recording_an_empty_system_is_not_asked_with_it(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_install(svc, 42, file_path="/some/path.gba", system="", platform_slug="", allow_empty=True)
 
         result = svc._rom_info.get_rom_save_info(42)
 
-        assert result is None
+        assert result is not None
+        assert result["system"] is None
+        assert _asked(svc) == []
+
+    def test_a_game_in_the_library_whose_platform_several_systems_name_records_no_one_system(self, tmp_path):
+        svc, _ = make_service(tmp_path)
+        _seed_install(svc, 42, file_path="/lib/roms/gba/pokemon.gba", system=None, platform_slug="gba", folder="/lib")
+        several = (SystemPair("esde", "gba"), SystemPair("esde", "gbah"))
+        svc._rom_info._platform_systems = FakePlatformSystems(
+            answers={"gba": platform_answer(SEVERAL, "gba", several, name="Game Boy Advance")}
+        )
+
+        result = svc._rom_info.get_rom_save_info(42)
+
+        assert result is not None
+        assert result["system"] is None
+        assert _asked(svc) == [(several, "/lib/roms/gba/pokemon.gba", None)]
 
     def test_the_directory_is_the_resolvers_answer(self, tmp_path):
         # Nothing is joined onto it and nothing is computed beside it: a core

@@ -1,10 +1,11 @@
 """Contract test: adopting a file another version of the same game is recorded at.
 
 A sibling group whose installed version lost its shortcut binding to a new id
-of the same dump (same ``fs_name``) leaves that file at exactly the path a
-download of the bound version would write. The game page offers to use it, and
-"Use These Files" adopts it for the bound version. The file is the user's only
-copy, so the adoption must keep it and record it as the bound version's install.
+of the same dump (same ``fs_name``) leaves that file in RetroDECK's folder at
+exactly the path an adoption of the bound version names. "Use These Files"
+adopts it for the bound version. The file is the user's only copy, so the
+adoption must keep it and record it as the bound version's install. A download
+of the bound version lands in Tender's library instead, beside it.
 
 Drives the real ``RomAdoptionService`` → sibling supersede → ``RomRemovalService``
 wiring over real SQLite and real file stores under ``tmp_path``. RomM's
@@ -23,7 +24,6 @@ import pytest
 
 from ._seed import seed_group_member
 
-# Every download, adoption and removal here lands in RetroDECK's folders.
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _GROUP = "igdb:900:gba"
@@ -83,15 +83,8 @@ def _seed_rebound_group(harness, *, new_fs_name: str) -> Path:
 async def test_using_the_files_another_version_is_recorded_at_keeps_them_and_installs_the_bound_version(harness):
     path = _seed_rebound_group(harness, new_fs_name=_FS_NAME)
 
-    page = await harness.endpoints.get_cached_game_detail(_APP_ID)
-    pressed = await harness.endpoints.start_download(_NEW_ID, False)
-    result = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    result = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(path))
 
-    assert page["installed"] is False
-    assert page["target_path_occupied"] is True
-    assert pressed["reason"] == "target_occupied"
-    assert pressed["existing"]["path"] == str(path)
-    assert pressed["adoptable"] is True
     assert path.read_bytes() == _DATA
     assert result["success"] is True
     installed = harness.endpoints.get_installed_rom(_NEW_ID)
@@ -114,7 +107,7 @@ async def test_control_a_bound_version_with_its_own_file_name_adopts_its_own_fil
     new_path = old_path.parent / "game-new.gba"
     new_path.write_bytes(_DATA)
 
-    result = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    result = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(new_path))
 
     assert result["success"] is True
     assert new_path.read_bytes() == _DATA
@@ -126,9 +119,10 @@ async def test_control_a_bound_version_with_its_own_file_name_adopts_its_own_fil
 
 
 async def test_a_download_that_replaces_the_file_another_version_is_recorded_at_still_supersedes_it(harness, caplog):
-    # Only an adoption keeps what is at its path. Replace is the user's choice to
-    # put RomM's copy there, so the version recorded at it is superseded like any other.
+    # Only an adoption keeps what is at its path. A download puts RomM's copy
+    # in the library, so the version recorded at it is superseded like any other.
     path = _seed_rebound_group(harness, new_fs_name=_FS_NAME)
+    library_path = Path(harness.app.services.tender_folder_service.do_prepare_for_write()) / "roms" / "gba" / _FS_NAME
     harness.romm.download_payloads[f"rom:{_NEW_ID}:{_FS_NAME}"] = b"RomM's copy"
 
     with caplog.at_level(logging.INFO):
@@ -139,8 +133,9 @@ async def test_a_download_that_replaces_the_file_another_version_is_recorded_at_
     assert harness.endpoints.get_installed_rom(_OLD_ID) is None
     installed = harness.endpoints.get_installed_rom(_NEW_ID)
     assert installed is not None
-    assert installed["file_path"] == str(path)
-    assert path.read_bytes() == b"RomM's copy"
+    assert installed["file_path"] == str(library_path)
+    assert library_path.read_bytes() == b"RomM's copy"
+    assert not path.exists()
     supersede_lines = [r.getMessage() for r in caplog.records if f"rom {_OLD_ID}" in r.getMessage()]
     assert supersede_lines == [f"Superseding install of rom {_OLD_ID} (group of rom {_NEW_ID})"]
 
@@ -153,7 +148,7 @@ async def test_a_record_refused_after_the_hand_over_leaves_the_file_to_adopt_aga
     recorder = harness.app.services.rom_adoption_service._install_recorder
     monkeypatch.setattr(recorder, "do_record_install", lambda **_: (None, "Invalid install metadata: refused"))
 
-    refused = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    refused = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(path))
 
     assert refused["success"] is False
     assert refused["reason"] == "invalid_install"
@@ -161,10 +156,10 @@ async def test_a_record_refused_after_the_hand_over_leaves_the_file_to_adopt_aga
     assert harness.endpoints.get_installed_rom(_OLD_ID) is None
     assert harness.endpoints.get_installed_rom(_NEW_ID) is None
     page = await harness.endpoints.get_cached_game_detail(_APP_ID)
-    assert page["target_path_occupied"] is True
+    assert page["adoption_candidate_present"] is True
 
     monkeypatch.undo()
-    again = await harness.endpoints.adopt_existing_rom(_NEW_ID)
+    again = await harness.endpoints.adopt_existing_rom(_NEW_ID, str(path))
 
     assert again["success"] is True
     installed = harness.endpoints.get_installed_rom(_NEW_ID)

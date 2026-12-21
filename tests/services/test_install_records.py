@@ -30,7 +30,7 @@ def _seed(uow: FakeUnitOfWork, rom_id: int, folder: str | None) -> None:
                 file_path=f"{folder or '/retrodeck/roms'}/snes/game_{rom_id}.sfc",
                 rom_dir=None,
                 platform_slug="snes",
-                system="snes",
+                system="snes" if folder is None else None,
                 installed_at="2026-01-01T00:00:00Z",
                 origin=InstallOrigin.DOWNLOADED,
                 folder=folder,

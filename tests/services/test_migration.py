@@ -153,6 +153,35 @@ def _seed_install(uow, rom_id, *, file_path, rom_dir=None, system="n64", platfor
         )
 
 
+def _seed_library_install(uow, rom_id, *, file_path, folder, rom_dir=None):
+    from domain.rom import Rom
+    from domain.rom_install import InstallOrigin, RomInstall
+
+    with uow:
+        uow.roms.save(
+            Rom(
+                rom_id=rom_id,
+                platform_slug="n64",
+                name=f"Game {rom_id}",
+                fs_name=f"game{rom_id}",
+                shortcut_app_id=None,
+                last_synced_at="2025-01-01T00:00:00",
+            )
+        )
+        uow.rom_installs.save(
+            RomInstall.mark_installed(
+                rom_id=rom_id,
+                file_path=file_path,
+                rom_dir=rom_dir,
+                platform_slug="n64",
+                system=None,
+                folder=folder,
+                installed_at="2025-01-01T00:00:00",
+                origin=InstallOrigin.DOWNLOADED,
+            )
+        )
+
+
 def _seed_bios(uow, *, platform_slug, file_name, file_path, firmware_id=None):
     """Seed a ``BiosFile`` into the shared fake UoW the way FirmwareService writes it.
 
@@ -681,6 +710,39 @@ class TestMigrateRetroDeckFiles:
             install = uow.rom_installs.get(1)
             assert install.file_path == new_rom
             assert install.rom_dir is None
+
+    @pytest.mark.asyncio
+    async def test_a_game_in_tenders_library_inside_the_old_home_stays_where_it_lies(self, migration, tmp_path):
+        old_home = str(tmp_path / "old")
+        new_home = str(tmp_path / "new")
+        tender = os.path.join(old_home, "Tender")
+        library_rom = os.path.join(tender, "roms", "n64", "zelda.z64")
+        library_dir = os.path.join(tender, "roms", "psx", "Game")
+        library_launch = os.path.join(library_dir, "Game.cue")
+        os.makedirs(os.path.dirname(library_rom))
+        os.makedirs(library_dir)
+        for path in (library_rom, library_launch):
+            with open(path, "w") as f:
+                f.write("content")
+
+        with migration.uow as uow:
+            uow.kv_config.set("retrodeck_home_path_previous", old_home)
+            uow.kv_config.set("retrodeck_home_path", new_home)
+        _seed_library_install(migration.uow, 1, file_path=library_rom, folder=tender)
+        _seed_library_install(migration.uow, 2, file_path=library_launch, rom_dir=library_dir, folder=tender)
+
+        status = await migration.service.get_migration_status()
+        result = await migration.service.migrate_retrodeck_files()
+
+        assert status["roms_count"] == 0
+        assert result["success"] is True
+        assert result["roms_moved"] == 0
+        assert os.path.exists(library_rom)
+        assert os.path.exists(library_launch)
+        assert not os.path.exists(os.path.join(new_home, "Tender"))
+        with migration.uow as uow:
+            assert uow.rom_installs.get(1).file_path == library_rom
+            assert uow.rom_installs.get(2).rom_dir == library_dir
 
     @pytest.mark.asyncio
     async def test_migrate_bios(self, migration, tmp_path):

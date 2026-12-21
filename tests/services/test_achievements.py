@@ -7,8 +7,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from fakes.fake_active_core_resolver import FakeActiveCoreResolver
 from fakes.fake_path_exists_reader import FakePathExistsReader
-from fakes.fake_platform_systems import FakePlatformSystems
-from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
+from fakes.fake_tender_folder_place import FakeTenderFolderPlace
 from fakes.fake_unit_of_work import FakeUnitOfWork, FakeUnitOfWorkFactory
 from fakes.running_loop import running_loop
 from fakes.system_time import FakeClock
@@ -104,8 +103,7 @@ def achievements(clock, logger) -> AchievementsHarness:
             achievements=service,
             active_core=FakeActiveCoreResolver(default=(None, None)),
             path_exists=FakePathExistsReader(),
-            retrodeck_folders=FakeRetroDeckFolders(),
-            platform_systems=FakePlatformSystems(),
+            tender_folder=FakeTenderFolderPlace(),
             candidate_probe=lambda keys, fs_name: False,
         ),
     )

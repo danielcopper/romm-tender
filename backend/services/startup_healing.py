@@ -88,7 +88,8 @@ class StartupHealingService:
         Deletes nothing. One line for the missing downloads and one for those
         waiting for a pending migration home (the previous home plus any
         additional hops, #1042) — RetroDECK has moved away from those paths and
-        the migration relocates the record — each with the count and the first
+        the migration relocates the record; a game in Tender's library never
+        moves with it, so it is missing — each with the count and the first
         :data:`_PATHS_LOGGED` paths, so a drive holding hundreds of downloads
         costs two lines rather than hundreds.
         """
@@ -106,7 +107,7 @@ class StartupHealingService:
             rom_dir = install.rom_dir
             if (file_path and self._path_probe.exists(file_path)) or (rom_dir and self._path_probe.exists(rom_dir)):
                 continue
-            if self._under_pending_home(file_path, rom_dir, pending_homes):
+            if install.folder is None and self._under_pending_home(file_path, rom_dir, pending_homes):
                 waiting.append(rom_dir or file_path)
             else:
                 missing.append(rom_dir or file_path)

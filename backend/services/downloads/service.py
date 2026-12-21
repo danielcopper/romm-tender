@@ -15,16 +15,18 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from domain.disk_space import disk_space_verdict
-from domain.emulator_sources import RETRODECK
 from domain.platform_system import PlatformKeys
-from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused
+from domain.retrodeck_folders import FolderRefused
 from domain.rom_candidates import DIR, FILE
 from domain.rom_file import NO_FILE_ON_ROMM_MESSAGE, NoFileOnRomm, has_file_on_romm
 from domain.served_shape import listed_unpacked_bytes, served_shapes
 from domain.sibling_supersede import supersede_siblings
 from lib.background_tasks import BackgroundTasks
 from lib.errors import NotInstalled, Refused
+from lib.library_folder import PlatformFolderUnknown, library_platform_folder
+from lib.path_safety import PathTraversalError
 from services.downloads._fetch import plan_fetch
+from services.downloads._landing import DownloadLanding
 from services.downloads._names import partial_tmp_size, safe_extract_dir_name, safe_local_file_name
 from services.downloads._state import DownloadControl
 
@@ -45,7 +47,7 @@ if TYPE_CHECKING:
         DownloadTargetGateFn,
         InstalledRomRemoverFn,
         PlatformSystems,
-        RetroDeckFolders,
+        PrepareTenderFolderFn,
         RommRomReader,
         UnitOfWorkFactory,
     )
@@ -54,20 +56,14 @@ if TYPE_CHECKING:
 # the user reads the same sentence whichever step raised.
 _START_FAILED_MESSAGE = "Failed to start download"
 
+_NO_PLATFORM_FOLDER_MESSAGE = (
+    "RomM names no folder for this game's platform, so Tender cannot tell where in its library to put it."
+)
+_PLATFORM_FOLDER_ESCAPES_MESSAGE = "Server sent an unsafe platform folder — download aborted"
+
 
 @dataclass(frozen=True)
 class DownloadServiceConfig:
-    """Frozen wiring bundle handed to ``DownloadService.__init__``.
-
-    ``state``, ``queue``, ``transfer`` and ``unpacker`` are the package's
-    parts, built by the composition root: an admitted download's task is
-    ``transfer.run``, and the unpacker answers whether a
-    whole download already sits on disk and removes a paused one's partial.
-    ``target_gate`` is the pre-flight that refuses to write over content Tender
-    did not put there (ADR-0028). ``conflict_rules`` are what a start or resume
-    checks at its entry, and what a download's task is held through.
-    """
-
     state: DownloadsStateBox
     queue: DownloadQueue
     transfer: DownloadTransfer
@@ -77,7 +73,7 @@ class DownloadServiceConfig:
     platform_systems: PlatformSystems
     loop: asyncio.AbstractEventLoop
     logger: logging.Logger
-    retrodeck_folders: RetroDeckFolders
+    prepare_folder: PrepareTenderFolderFn
     target_gate: DownloadTargetGateFn
     uow_factory: UnitOfWorkFactory
     rom_remover: InstalledRomRemoverFn
@@ -103,7 +99,7 @@ class DownloadService:
         self._platform_systems = config.platform_systems
         self._loop = config.loop
         self._logger = config.logger
-        self._retrodeck_folders = config.retrodeck_folders
+        self._prepare_folder = config.prepare_folder
         self._target_gate = config.target_gate
         self._uow_factory = config.uow_factory
         self._rom_remover = config.rom_remover
@@ -142,7 +138,7 @@ class DownloadService:
         Checked against the ``start_download`` endpoint's conflict rules first.
         A started download's task holds an operation until it ends.
         """
-        async with self._rules.hold("start_download", update=True, migration=True, prune=True):
+        async with self._rules.hold("start_download", update=True, folder=True, migration=True, prune=True):
             rom_id = int(rom_id)
             if rom_id in self._state.in_progress:
                 raise Refused("already_downloading", "Already downloading")
@@ -237,6 +233,7 @@ class DownloadService:
         disk that cannot be read or prepared) is refused here with ``download_start_failed``; a RomM error and a
         refusal pass on unchanged (which: ``docs/architecture/backend-architecture.md``), and anything else is a bug.
         """
+        # No await since the hold asked the folder rule, as a change of place has none: each sees the other.
         self._state.claim(rom_id)
         try:
             return await self._start_claimed_download(
@@ -246,9 +243,30 @@ class DownloadService:
             self._state.drop_claim(rom_id)
             raise
 
-    def _download_platform_io(self, keys: PlatformKeys) -> PlatformSystem:
-        """The platform's system in RetroDECK, which a download lands in. Blocking: it may read RomM's listing."""
-        return self._platform_systems.platform_system(keys, source=RETRODECK)
+    def _landing_io(self, rom_detail: dict[str, Any]) -> tuple[PlatformSystem, DownloadLanding]:
+        """Where *rom_detail*'s download lands in the library, and the platform's system it asks about.
+
+        Blocking: it may read RomM's listing, and makes Tender's folder ready.
+        Refuses the platform's own refusal where no source in effect names a
+        system for it (:meth:`PlatformSystem.download_refusal`),
+        ``platform_folder_unknown`` where RomM names no folder for the platform,
+        ``folder_unreachable`` while Tender's folder cannot be reached, and
+        ``path_traversal`` for a platform folder that would leave the library.
+        """
+        platform = self._platform_systems.platform_system(PlatformKeys.of_detail(rom_detail))
+        system = platform.taken
+        if system is None:
+            raise platform.download_refusal()
+        platform_folder = rom_detail.get("platform_fs_slug")
+        if not platform_folder:
+            raise PlatformFolderUnknown(_NO_PLATFORM_FOLDER_MESSAGE)
+        tender_folder = self._prepare_folder()
+        try:
+            folder = library_platform_folder(tender_folder, platform_folder)
+        except PathTraversalError as exc:
+            self._logger.error(f"Rejected platform folder {platform_folder!r} for a download: {exc}")
+            raise Refused("path_traversal", _PLATFORM_FOLDER_ESCAPES_MESSAGE) from exc
+        return platform, DownloadLanding(tender_folder=tender_folder, platform_folder=folder, system=system)
 
     async def _start_claimed_download(self, rom_id, *, resume: bool, replace_existing: bool, **answer):
         """:meth:`_begin_download` once the ROM's in-progress claim is held."""
@@ -258,21 +276,9 @@ class DownloadService:
         if not has_file_on_romm(rom_detail):
             raise NoFileOnRomm(NO_FILE_ON_ROMM_MESSAGE)
 
-        platform = await self._loop.run_in_executor(
-            None, self._download_platform_io, PlatformKeys.of_detail(rom_detail)
-        )
-        landing = platform.download_system(GAME_DOWNLOAD)
-        if isinstance(landing, FolderRefused):
-            raise landing
-        named, system = landing
-
-        # The folder is taken once, here: a download that started lands where it
-        # started even if RetroDECK is switched off before it ends. From here on
-        # the game is asked about by the name its install record keeps.
-        folder = self._retrodeck_folders.download_folder(named)
-        if isinstance(folder, FolderRefused):
-            raise folder
-        roms_dir = folder
+        # Taken once, here: a download that started lands where it started.
+        platform, landing = await self._loop.run_in_executor(None, self._landing_io, rom_detail)
+        roms_dir = landing.platform_folder
         try:
             file_name = safe_local_file_name(rom_detail, self._logger)
             fetch = plan_fetch(rom_detail, file_name, self._romm_api)
@@ -280,9 +286,10 @@ class DownloadService:
             target_path = os.path.join(roms_dir, file_name)
 
             # Refuse before a single byte moves when this game is already on disk
-            # — at the path this download would claim, or beside it under another
-            # name — and let the user decide what happens to it: adopt, replace,
-            # or (where nothing can be adopted) accept a second copy (ADR-0028).
+            # — at the path this download would claim, or as a copy in RetroDECK's
+            # ROM folder — and let the user decide what happens to it: replace,
+            # adopt the copy, or (where it cannot be adopted) accept a second copy
+            # (ADR-0028).
             # A multi-file ROM claims its extract directory, not the archive name,
             # and a single zip that may be unpacked claims both.
             shapes = served_shapes(rom_detail)
@@ -293,6 +300,8 @@ class DownloadService:
             gated = await self._target_gate(
                 rom_detail,
                 checked_path,
+                system=landing.system,
+                bound=roms_dir,
                 replace=replace_existing,
                 resume=resume,
                 folder_path=folder_path if FILE in shapes else None,
@@ -362,7 +371,7 @@ class DownloadService:
         control = DownloadControl()
         task = self._tasks.spawn(
             self._transfer.run(
-                rom_id, rom_detail, target_path, system, file_name, control, platform_name=platform_name, resume=resume
+                rom_id, rom_detail, target_path, landing, file_name, control, platform_name=platform_name, resume=resume
             ),
             f"download of rom {rom_id}",
         )
@@ -526,7 +535,7 @@ class DownloadService:
         Checked against the ``resume_download`` endpoint's conflict rules first.
         A resumed download's task holds an operation until it ends.
         """
-        async with self._rules.hold("resume_download", update=True, migration=True, prune=True):
+        async with self._rules.hold("resume_download", update=True, folder=True, migration=True, prune=True):
             rom_id = int(rom_id)
             entry = self._queue.entries.get(rom_id)
             if entry is None or entry.get("status") != "paused":
@@ -583,6 +592,10 @@ class DownloadService:
         live control set.
         """
         return set(self._state.in_progress)
+
+    def has_unfinished_download(self) -> bool:
+        """Whether a download is queued, running or paused, or its start is under way."""
+        return bool(self._state.in_progress) or self._queue.has_unfinished()
 
     def get_installed_rom(self, rom_id: int) -> InstalledRomEntry | None:
         """Return the install record for *rom_id* as a frontend-shaped dict, or ``None``.

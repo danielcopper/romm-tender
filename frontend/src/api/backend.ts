@@ -244,18 +244,10 @@ export interface CachedGameDetail extends BiosAnswer {
   // Whether RomM held a file for the ROM at the last sync. False for one whose
   // file left RomM's disk and for a physical game; absent reads as having one.
   has_file_on_disk?: boolean;
-  // Whether something already sits where a download would write (#260). Only
-  // ever true for a ROM with no install record — one `stat`, no network — so the
-  // page can offer "already here" instead of an undifferentiated Download. False
-  // is "nothing found or nothing knowable"; the full comparison runs at click
-  // time (ADR-0028).
-  target_path_occupied?: boolean;
   /**
    * Whether the platform folder holds an entry that could be this game under
    * another name (#260). Read at page open so the button can say so without the
-   * user pressing Download to find out. Distinct from `target_path_occupied`:
-   * that one is content at this ROM's own location, which wins when both are
-   * true.
+   * user pressing Download to find out.
    *
    * The page and the click-time search answer from different knowledge — a
    * `roms` row against the server payload — and are not held to agreeing; they
@@ -332,13 +324,14 @@ export const getSyncRuns = endpoint<[], SyncRunsAnswer>("get_sync_runs");
  * second confirmation that names the deletion, because the backend then clears
  * what the user was shown before fetching (ADR-0028).
  *
- * `candidatePath` names that content when it sat elsewhere in the platform
- * folder under another name — the backend removes it and carries its saves to
- * the canonical name, which is exactly what the confirmation promises. Pass
- * `null` for a target-path replace, and for "None of These": there the user
- * declined every candidate rather than choosing one, so nothing may be deleted
- * on their behalf. `collisionChoice` answers the save-collision dialog that
- * carry can raise, and stays `null` until that dialog has been shown.
+ * `candidatePath` names that content when it is a copy in RetroDECK's ROM
+ * folder — the backend removes it and carries its saves to where the download
+ * in Tender's library reads them, which is exactly what the confirmation
+ * promises. Pass `null` for a target-path replace, and for "None of These":
+ * there the user declined every candidate rather than choosing one, so nothing
+ * may be deleted on their behalf. `collisionChoice` answers the save-collision
+ * dialog that carry can raise, and stays `null` until that dialog has been
+ * shown.
  *
  * `true` is also how the two "cannot use what is here" refusals are answered —
  * `unusable_namesake` and `candidate_vanished`. There the user is choosing to
@@ -364,23 +357,17 @@ export const startDownload = endpoint<
   | RenameCollisionsResult
 >("start_download");
 /**
- * Record content already on disk as this ROM's install — nothing is fetched.
- *
- * `candidatePath` names an entry elsewhere in the platform folder when the user
- * picked one the search offered; it is renamed to the canonical name, saves and
- * savestates with it. `null` adopts what is at the game's own location.
- * `collisionChoice` answers the second dialog and stays `null` until that dialog
- * has been shown — the backend refuses rather than guessing.
+ * Record the copy the search offered at `candidatePath` as this ROM's install —
+ * nothing is fetched. It is renamed to the canonical name, saves and savestates
+ * with it. `collisionChoice` answers the second dialog and stays `null` until
+ * that dialog has been shown — the backend refuses rather than guessing.
  */
-export const adoptExistingRom = endpoint<[number, string | null, CollisionChoice | null], AdoptResult>(
-  "adopt_existing_rom",
-);
+export const adoptExistingRom = endpoint<[number, string, CollisionChoice | null], AdoptResult>("adopt_existing_rom");
 /**
- * Hash what is on disk and compare it against RomM's checksums. User-triggered
- * only. `candidatePath` picks the entry to check; `null` checks the game's own
- * location.
+ * Hash the copy the search offered at `candidatePath` and compare it against
+ * RomM's checksums. User-triggered only.
  */
-export const verifyExistingContent = endpoint<[number, string | null], VerifyContentResult>("verify_existing_content");
+export const verifyExistingContent = endpoint<[number, string], VerifyContentResult>("verify_existing_content");
 /**
  * What a download of this ROM would fetch, in bytes, read from RomM now: the
  * game's own files, leaving its manuals, soundtracks and other extras on the

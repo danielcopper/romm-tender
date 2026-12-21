@@ -30,11 +30,13 @@ from domain.emulator_sources import (
     CATALOGUE_INVALID,
     CATALOGUE_NOT_SET_UP,
     CATALOGUE_SEALED,
+    CATALOGUE_UNAVAILABLE,
     NO_SOURCE_DETECTED,
     ArrangedSource,
 )
 from domain.platform_listing import listed_text, platform_entry_of
-from domain.retrodeck_folders import FolderRefused, not_installed, switched_off, unanswered_refusal
+from domain.refusal import DomainRefused
+from domain.retrodeck_folders import FolderRefused, copy_not_installed, copy_switched_off, unanswered_refusal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -372,7 +374,7 @@ class PlatformSystem:
 
     @property
     def one_system(self) -> str | SystemPair | None:
-        """The one system a download lands in and a frontend link goes to; ``None`` where there is not one."""
+        """The one system a game in a source's folder lies under and a link goes to; ``None`` where there is not one."""
         if self.state != FOUND:
             return None
         if self.recorded is not None:
@@ -395,8 +397,8 @@ class PlatformSystem:
     def no_system_reason(self) -> PlatformRefusal | None:
         """Why the platform has no one system to use in the source asked; ``None`` where it has one, or none was asked.
 
-        Several systems are such a reason too: what lands in one system's folder
-        lands in none of them.
+        Several systems are such a reason too: what lies in one system's folder
+        lies in none of them.
         """
         case = _CASE_OF_STATE.get(self.state)
         return None if case is None else case.platform_refusal
@@ -412,27 +414,36 @@ class PlatformSystem:
             return self.named
         return () if self.recorded is None else (self.recorded,)
 
-    def download_system(self, purpose: str) -> tuple[str | SystemPair, str] | FolderRefused:
-        """The system a *purpose* download lands under — as its folder is asked for, and as its install records it.
+    def folder_system(self) -> tuple[str | SystemPair, str] | DomainRefused:
+        """The system a game in a source's folder lies under, as its folder is asked for and as its install records it.
 
-        A download lands in one system's folder, so anything but one system
-        found is the platform's refusal.
+        Such a game lies in one system's folder, so anything but one system
+        found is :meth:`copy_refusal`.
         """
         system = self.one_system
         if system is None:
-            return self.refusal(purpose)
+            return self.copy_refusal()
         return system, system.key if isinstance(system, SystemPair) else system
 
     def shown(self) -> tuple[str, ...]:
         """The keys the sentences name the platform's systems by."""
         return tuple(system.key if isinstance(system, SystemPair) else system for system in self.wanting_systems())
 
-    def refusal(self, purpose: str) -> FolderRefused:
-        """Why a *purpose* download, or anything refused like one, may not go ahead for this platform.
+    def download_refusal(self) -> DomainRefused:
+        """Why a download of this platform's games into the library may not go ahead: it has no system to use."""
+        return self._refusal(copy=False)
 
-        The panel words the refusals of its own from their details; their
-        messages stand where it does not.
+    def copy_refusal(self) -> DomainRefused:
+        """Why a game's copy in RetroDECK's ROM folder may not be used: the platform has no system to use.
+
+        RetroDECK's absence or switch refuses it as such where no source was
+        asked, where a download, which needs no source's folder, is refused
+        for the platform.
         """
+        return self._refusal(copy=True)
+
+    def _refusal(self, *, copy: bool) -> DomainRefused:
+        """The panel words the refusals of its own from their details; their messages stand where it does not."""
         case = _CASE_OF_STATE.get(self.state)
         if case is not None:
             kind = self.source.kind if self.source is not None else None
@@ -449,10 +460,6 @@ class PlatformSystem:
             raise ValueError(f"a platform with system {self.one_system!r} is not refused")
         if self.unasked is not None and self.unasked_message is not None:
             return FolderRefused(self.unasked, self.unasked_message)
-        if self.unasked == NO_SOURCE_DETECTED:
-            return not_installed(purpose)
-        if self.unasked == ALL_SOURCES_SWITCHED_OFF:
-            return switched_off(purpose)
         if self.unasked in CATALOGUE_REFUSALS_OF_THEIR_OWN and self.source is not None:
             return FolderRefused(
                 PLATFORM_SYSTEM_UNASKED,
@@ -461,7 +468,32 @@ class PlatformSystem:
                 source=self.source.kind,
                 unasked=self.unasked,
             )
+        if not copy:
+            return self._no_source_asked()
+        if self.unasked == NO_SOURCE_DETECTED:
+            return copy_not_installed()
+        if self.unasked == ALL_SOURCES_SWITCHED_OFF:
+            return copy_switched_off()
         return unanswered_refusal()
+
+    def _no_source_asked(self) -> DomainRefused:
+        name = self.platform_name
+        if self.unasked == NO_SOURCE_DETECTED:
+            return DomainRefused(
+                NO_SOURCE_DETECTED,
+                f"No emulator source is installed, so Tender knows no system for {name} "
+                "and cannot download its games yet.",
+            )
+        if self.unasked == ALL_SOURCES_SWITCHED_OFF:
+            return DomainRefused(
+                ALL_SOURCES_SWITCHED_OFF,
+                "Every emulator source is switched off in Settings › Emulator sources, so Tender knows no system "
+                f"for {name} and cannot download its games yet.",
+            )
+        return DomainRefused(
+            CATALOGUE_UNAVAILABLE,
+            f"Tender could not ask the emulator sources which system {name} is, so it cannot download its games yet.",
+        )
 
     def unavailable_options(self) -> dict[str, Any]:
         """The emulator list's "unavailable" answer for a platform with no system to list emulators for."""

@@ -85,6 +85,7 @@ def _seed_install(
     platform_slug: str = "snes",
     rom_dir: str | None = None,
     system: str | None = None,
+    folder: str | None = None,
 ) -> None:
     uow.rom_installs.save(
         RomInstall(
@@ -92,9 +93,10 @@ def _seed_install(
             file_path=file_path,
             rom_dir=rom_dir,
             platform_slug=platform_slug,
-            system=system or platform_slug,
+            system=None if folder is not None else system or platform_slug,
             installed_at="2026-01-01T00:00:00+00:00",
             origin=InstallOrigin.DOWNLOADED,
+            folder=folder,
         )
     )
 
@@ -514,6 +516,39 @@ class TestAnInstalledGameKeepsItsRecordedSystem:
         event_loop.run_until_complete(service.get_platform_core_info(42))
 
         assert core_info.emulator_options_calls == ["dreamcast"]
+
+
+class TestAGameInTheLibrary:
+    _ENTRY = standalone_option("Flycast (Standalone)")
+
+    def test_its_page_asks_its_platforms_system_once_and_its_start_with_it(
+        self, event_loop, service, core_info, active_core, platform_systems, uow
+    ):
+        _seed_rom(uow, rom_id=42, platform_slug="dc")
+        _seed_install(uow, rom_id=42, file_path="/lib/roms/dc/sonic.gdi", platform_slug="dc", folder="/lib")
+        active_core.resolved[42] = _resolved(self._ENTRY, chosen=self._ENTRY)
+
+        result = event_loop.run_until_complete(service.get_platform_core_info(42))
+
+        assert platform_systems.calls == [("dc", None)]
+        assert core_info.launchability_calls == [("dreamcast", "/lib/roms/dc/sonic.gdi", "Flycast (Standalone)")]
+        assert result["launch"] is not None
+
+    def test_whose_platform_no_source_names_shows_no_system_and_asks_nothing(
+        self, event_loop, service, core_info, active_core, platform_systems, uow
+    ):
+        _seed_rom(uow, rom_id=42, platform_slug="vic-20")
+        _seed_install(uow, rom_id=42, file_path="/lib/roms/vic-20/game.prg", platform_slug="vic-20", folder="/lib")
+        platform_systems.answers["vic-20"] = platform_answer(NO_SYSTEM, "vic-20", name="VIC-20")
+        active_core.resolved[42] = _resolved(self._ENTRY, chosen=self._ENTRY)
+
+        result = event_loop.run_until_complete(service.get_platform_core_info(42))
+        launches = event_loop.run_until_complete(service.get_emulator_launches(42))
+
+        assert result["emulator_data_reason"] == "no_platform_system"
+        assert result["launch"] is None
+        assert launches == []
+        assert core_info.launchability_calls == []
 
 
 class TestSetGameCore:

@@ -51,6 +51,8 @@ export const ON_THIS_DEVICE_HEADING = "On this device";
 /** The heading over the side that describes what the server would send. */
 export const ON_THE_SERVER_HEADING = "On the server";
 
+export const USE_THESE_FILES_LABEL = "Use These Files";
+
 export const CHECK_AGAINST_SERVER_LABEL = "Check Against Server";
 
 export const DOWNLOAD_INSTEAD_LABEL = "Download Instead";
@@ -109,9 +111,9 @@ export function lastChangedLine(occupied: TargetOccupiedResult): string | null {
 export function existingIntro(occupied: TargetOccupiedResult, candidate: boolean): string {
   const noun = nounFor(occupied);
   return candidate
-    ? `This ${noun} carries this game's name. Tender did not put it there, so it will not be touched until you decide.`
-    : `A ${noun} is already where this game would be downloaded. Tender did not put it there, so it will not be ` +
-        "touched until you decide.";
+    ? `This ${noun} carries this game's name. Tender holds no record of it, so it will not be touched until you decide.`
+    : `A ${noun} is already where this game would be downloaded in Tender's library. Tender holds no record of it ` +
+        "for this game and cannot use it yet, so it will not be touched until you decide.";
 }
 
 /**
@@ -159,22 +161,12 @@ export function sizeVerdict(occupied: TargetOccupiedResult, candidate: boolean):
     : `What is here is ${formatBytes(-delta)} smaller than what the server would send.`;
 }
 
-/**
- * Shown only for a candidate: content at the game's own location is used where
- * it lies, while a candidate is renamed into place, saves and savestates with it,
- * so an adopted install ends up indistinguishable from a downloaded one. Stated
- * before the user chooses, because the rename is a change to their own filing.
- */
+/** Stated before the user chooses, because the rename is a change to their own filing. */
 export function renameNotice(occupied: TargetOccupiedResult): string {
   return (
     `Using it renames it to ${occupied.incoming.name}, and moves any saves and savestates named after it with it, ` +
     "so this game works the same as one Tender downloaded."
   );
-}
-
-/** The adopt exit's label: the offer, or — disabled — why it is not one. */
-export function adoptButtonLabel(occupied: TargetOccupiedResult): string {
-  return occupied.adoptable ? "Use These Files" : `Can't use this ${nounFor(occupied)} for this game`;
 }
 
 /**
@@ -217,7 +209,7 @@ export function replaceWarning(occupied: TargetOccupiedResult, candidate: boolea
 export const CANDIDATES_TITLE = "This Game May Already Be on Your Device";
 
 export const CANDIDATES_INTRO =
-  "These files sit in the same folder and carry this game's name. Tender did not put them there, so nothing is " +
+  "These files sit in the same folder and carry this game's name. Tender holds no record of them, so nothing is " +
   "touched until you pick one.";
 
 /** The line under a candidate's name: what its offer rests on, then its size. */
@@ -295,7 +287,7 @@ export function unusableDownloadLabel(unusable: UnusableNamesakeResult): string 
 }
 
 export const UNUSABLE_DOWNLOAD_NOTE =
-  "Nothing above is renamed, moved or deleted — the download lands beside it under your server's name.";
+  "Nothing above is renamed, moved or deleted — the download lands in Tender's library under your server's name.";
 
 // ── The backstop: the page found a copy and the search now finds nothing ──
 

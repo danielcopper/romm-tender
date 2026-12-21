@@ -75,10 +75,11 @@ class FakePlatformSystems:
     which is why a slug nothing names answers itself; several pairs answer
     :data:`~domain.platform_system.SEVERAL`. ``calls`` records each
     ``(platform_slug, source)`` asked, through either method, and ``asked``
-    each platform's keys; an installed game
-    is answered from its record. ``listed`` is the platforms whose ids are kept —
-    nothing by default, and ``None`` where no listing was ever kept. ``kept`` is
-    each slug's kept ``fs_slug`` values, and ``kept_asked`` the slugs asked.
+    each platform's keys; an installed game is answered from its record where
+    it records a system, else by its platform's slug alone. ``listed`` is the
+    platforms whose ids are kept — nothing by default, and ``None`` where no
+    listing was ever kept. ``kept`` is each slug's kept ``fs_slug`` values, and
+    ``kept_asked`` the slugs asked.
     """
 
     def __init__(
@@ -112,11 +113,16 @@ class FakePlatformSystems:
     def rom_system(
         self, keys: PlatformKeys, install: RomInstall | None, *, reading: SourcesReading | None = None
     ) -> PlatformSystem:
-        if install is None:
+        if install is None or install.system is None:
             return self.platform_system(keys, reading=reading)
         self.calls.append((keys.slug, None))
         self.asked.append(keys)
         return PlatformSystem(FOUND, keys, keys.kept_as, recorded=install.system)
+
+    def installed_system(self, install: RomInstall, *, reading: SourcesReading | None = None) -> SystemArgument | None:
+        if install.system is not None:
+            return install.system
+        return self.platform_system(PlatformKeys(install.platform_slug), reading=reading).taken
 
     def listed_platforms(self) -> frozenset[PlatformKeys] | None:
         return self.listed

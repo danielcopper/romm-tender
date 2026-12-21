@@ -440,6 +440,11 @@ class TestReachSyncBoundary:
         state.reach_sync_boundary("gba", "quicksave", emulator_tag="retroarch-snes9x", core="snes9x_libretro.so")
         assert (state.emulator, state.last_synced_core) == ("retroarch-snes9x", "snes9x_libretro.so")
 
+    def test_a_game_with_no_one_system_records_none_and_still_its_core(self):
+        state = RomSaveSyncState()
+        state.reach_sync_boundary(None, "quicksave", core="snes9x_libretro.so")
+        assert (state.system, state.last_synced_core) == ("", "snes9x_libretro.so")
+
     def test_a_legacy_aggregate_with_slots_keeps_its_legacy_slot(self):
         state = RomSaveSyncState(active_slot=None, slots={"": {"source": "server"}})
         state.reach_sync_boundary("gba", "quicksave")

@@ -21,6 +21,7 @@ export type RommDataChangedDetail =
   // `null` where the game whose emulator changed has no fs_slug from RomM.
   | { type: "core_changed"; platform_fs_slug: string | null }
   | { type: "emulator_sources" }
+  | { type: "tender_folder" }
   | { type: "cover_refreshed"; rom_id: number }
   | { type: "rom_adopted"; rom_id: number }
   | { type: "version_switched"; app_id: number; rom_id: number }

@@ -299,24 +299,6 @@ class DownloadFileAdapter:
         """Atomically rename *src* to *dst*, replacing any existing file at *dst*."""
         os.replace(src, dst)
 
-    def move_dir(self, src: str, dst: str) -> None:
-        """Atomically move the whole directory *src* to *dst* via ``os.replace``.
-
-        Same-filesystem only — *src* and *dst* are siblings under the
-        platform roms folder. Moves the entire subtree in one syscall so
-        a multi-file ROM is never split.
-        """
-        os.replace(src, dst)
-
-    def copy_file(self, src: str, dst: str) -> None:
-        """Copy the file *src* to *dst*, preserving *src* and its metadata.
-
-        Used to heal a mis-suffixed dump file (``PS3_DISC.SFB.txt`` →
-        ``PS3_DISC.SFB``) by writing a correctly-named copy while leaving the
-        original in place. ``shutil.copy2`` preserves mode + timestamps.
-        """
-        shutil.copy2(src, dst)
-
     def disk_free(self, path: str) -> int:
         """Return the free space in bytes for the filesystem hosting *path*."""
         return shutil.disk_usage(path).free

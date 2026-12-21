@@ -57,11 +57,11 @@ class SourcePlatformSystems(Protocol):
 
 
 class PlatformSystems(Protocol):
-    """The system a RomM platform is in an emulator source, and the system an installed game keeps.
+    """The system a RomM platform is in an emulator source, and the system an installed game is asked about.
 
     A platform's system reads its kept record and may read RomM's listing and ask
     the resolver, so no call is made while a Unit of Work is open or on the
-    event loop. An installed game's system comes from its record alone.
+    event loop.
     """
 
     def platform_system(
@@ -74,8 +74,8 @@ class PlatformSystems(Protocol):
     ) -> PlatformSystem:
         """The system the platform *keys* names is in *source*, the answering source where it is ``None``.
 
-        A download names the source it lands in; every other question asks the
-        answering source. Where nothing is kept for the platform, RomM's listing
+        A question about a copy in a source's own folder names that source; every
+        other question asks the answering source. Where nothing is kept for the platform, RomM's listing
         is read and kept, unless *ask_romm* is false — a caller that must not
         reach the network then gets the name kept for the folder, else the
         folder or the slug as the name. A read that
@@ -88,7 +88,11 @@ class PlatformSystems(Protocol):
     def rom_system(
         self, keys: PlatformKeys, install: RomInstall | None, *, reading: SourcesReading | None = None
     ) -> PlatformSystem:
-        """The system a game is asked about: its install record's where it is installed, else the platform's."""
+        """The system a game is asked about: its install record's where that records one, else the platform's."""
+        ...
+
+    def installed_system(self, install: RomInstall, *, reading: SourcesReading | None = None) -> SystemArgument | None:
+        """What a question about *install*'s game names its system by (``PlatformSystem.taken``); opens its own UoW."""
         ...
 
     def listed_platforms(self) -> frozenset[PlatformKeys] | None:
@@ -168,10 +172,11 @@ class FirmwareIdentityProvider(Protocol):
 class RetroDeckFolders(Protocol):
     """RetroDECK's folders, each the resolver's answer — or the refusal that stands in for one.
 
-    A download asks :meth:`download_folder`, which refuses unless RetroDECK is detected and switched on, the resolver
-    did more than assume the root the folder lies in, the home RetroDECK's
-    settings name is not missing, and the folder can be created below a root
-    that exists. A removal of a game's installed content is bounded by its
+    The search for a game's copy already on the device, and its use or removal,
+    ask :meth:`copy_folder`, which refuses unless RetroDECK is detected and
+    switched on, the resolver did more than assume the root the folder lies in,
+    the home RetroDECK's settings name is not missing, and the folder lies below
+    a root that exists. A removal of a game's installed content is bounded by its
     system's own folder, which :meth:`rom_folders` answers for several systems
     at once; it refuses where :meth:`rom_root` cannot be named, in the words an
     uninstall says, and refuses one system alone where RetroDECK names no
@@ -180,7 +185,7 @@ class RetroDeckFolders(Protocol):
     RetroDECK names no BIOS folder; :meth:`saves_root` answers ``None`` for
     both. Every removal question refuses where the resolver only assumed its
     root, and none minds the switch. Where detecting the sources, or asking
-    about RetroDECK's roots, raised, every question refuses — a download only
+    about RetroDECK's roots, raised, every question refuses — the copy's folder only
     once RetroDECK is not switched off, which it says first; a raise on a
     system's own folder refuses only that system's folder. A refusal comes
     back as a value; the caller that needed the folder raises it.
@@ -188,7 +193,7 @@ class RetroDeckFolders(Protocol):
     detected. Every path is symlink-resolved.
     """
 
-    def download_folder(self, system: SystemArgument, /) -> str | FolderRefused: ...
+    def copy_folder(self, system: SystemArgument, /) -> str | FolderRefused: ...
 
     def rom_root(self) -> str | FolderRefused: ...
 
@@ -352,6 +357,16 @@ class SystemSupportedExtensionsFn(Protocol):
     """
 
     def __call__(self, system: SystemArgument, /, *, reading: SourcesReading | None = None) -> frozenset[str]: ...
+
+
+class InstalledSystemFn(Protocol):
+    """What a question about an installed game names its system by: ``PlatformSystems.installed_system``.
+
+    Opens its own Unit of Work and may ask the resolver, so it is called from a
+    worker thread outside any.
+    """
+
+    def __call__(self, install: RomInstall, /, *, reading: SourcesReading | None = None) -> SystemArgument | None: ...
 
 
 class SystemKnownFn(Protocol):

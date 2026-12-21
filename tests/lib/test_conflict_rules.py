@@ -93,7 +93,7 @@ class _Rules:
         self.rules = ConflictRuleSet(
             prune_conflicts=self.conflicts,
             update_in_progress=self.update,
-            folder_unreachable=self.folder,
+            folder_rule_refusal=self.folder,
             migration_pending=self.migration,
             sync_in_flight=self.sync,
         )
@@ -265,6 +265,20 @@ async def test_an_update_pressed_while_the_operation_waited_to_register_refuses_
     rules.conflicts._lock.release()
 
     assert _said(await waiting) == _UPDATE_REFUSAL
+    assert rules.conflicts.conflicting_operations == 0
+
+
+async def test_a_folder_that_became_unusable_while_the_operation_waited_to_register_refuses_the_block():
+    """The first ask passed; the place changed while the registration waited for the prune conflicts' lock."""
+    rules = _Rules()
+    await rules.conflicts._lock.acquire()
+    waiting = asyncio.ensure_future(_refusal(rules.rules, folder=True, prune=True))
+    await asyncio.sleep(0)
+    assert rules.folder.asked == 1
+    rules.folder.holds = True
+    rules.conflicts._lock.release()
+
+    assert _said(await waiting) == _FOLDER_REFUSAL
     assert rules.conflicts.conflicting_operations == 0
 
 
@@ -473,7 +487,7 @@ async def test_the_rules_are_asked_while_the_reservation_is_held():
     rules.rules = ConflictRuleSet(
         prune_conflicts=rules.conflicts,
         update_in_progress=rules.update,
-        folder_unreachable=rules.folder,
+        folder_rule_refusal=rules.folder,
         migration_pending=rules.migration,
         sync_in_flight=sync_in_flight,
     )
@@ -554,7 +568,7 @@ async def test_a_rule_that_raises_gives_the_reservation_back():
     rules.rules = ConflictRuleSet(
         prune_conflicts=rules.conflicts,
         update_in_progress=rules.update,
-        folder_unreachable=rules.folder,
+        folder_rule_refusal=rules.folder,
         migration_pending=migration_pending,
         sync_in_flight=rules.sync,
     )

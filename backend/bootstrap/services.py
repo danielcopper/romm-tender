@@ -59,7 +59,6 @@ from services.platform_systems import PlatformSystemService, PlatformSystemServi
 from services.playtime import PlaytimeService, PlaytimeServiceConfig
 from services.prune import PruneService, PruneServiceConfig
 from services.prune_leases import PruneLeaseService, PruneLeaseServiceConfig
-from services.ps3_folder_naming import Ps3FolderNamingService, Ps3FolderNamingServiceConfig
 from services.rom_adoption import RomAdoptionService, RomAdoptionServiceConfig
 from services.rom_install_recorder import RomInstallRecorder, RomInstallRecorderConfig
 from services.rom_removal import RomRemovalService, RomRemovalServiceConfig
@@ -171,7 +170,6 @@ class ServicesBundle:
     version_switch_service: VersionSwitchService
     connection_service: ConnectionService
     startup_healing_service: StartupHealingService
-    ps3_folder_naming_service: Ps3FolderNamingService
     shortcut_relocation_service: ShortcutRelocationService
     shortcut_file_service: ShortcutFileService
     update_check_service: UpdateCheckService
@@ -227,14 +225,14 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # folder, migration and sync services that answer the other four rules are
     # built later.
     update_in_progress_binding: LateBinding[bool] = LateBinding("update_in_progress")
-    folder_unreachable_binding: LateBinding[Refused | None] = LateBinding("folder_unreachable")
+    folder_rule_refusal_binding: LateBinding[Refused | None] = LateBinding("folder_rule_refusal")
     migration_pending_binding: LateBinding[bool] = LateBinding("migration_pending")
     sync_in_flight_binding: LateBinding[bool] = LateBinding("sync_in_flight")
     renderer_above_ceiling_binding: LateBinding[RendererAboveCeilingFn] = LateBinding("renderer_above_ceiling")
     conflict_rules = ConflictRuleSet(
         prune_conflicts=prune_conflicts,
         update_in_progress=update_in_progress_binding.get,
-        folder_unreachable=folder_unreachable_binding.get,
+        folder_rule_refusal=folder_rule_refusal_binding.get,
         migration_pending=migration_pending_binding.get,
         sync_in_flight=sync_in_flight_binding.get,
     )
@@ -293,6 +291,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     # the folder made ready for it and every change to a store file asks
     # whether the settings name another folder than its own — so the store is
     # built first and reaches the folder service through these bindings.
+    downloads_unfinished_binding: LateBinding[bool] = LateBinding("downloads_unfinished")
     prepare_folder_binding: LateBinding[str] = LateBinding("prepare_folder")
     not_current_binding: LateBinding[TenderFolderNotCurrentRefusalFn] = LateBinding("not_current_refusal")
     firmware_store = FirmwareStore(
@@ -329,11 +328,12 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             uow_factory=cfg.callbacks.uow_factory,
             uuid_gen=cfg.runtime.uuid_gen,
             conflict_rules=conflict_rules,
+            downloads_unfinished=downloads_unfinished_binding.get,
             loop=cfg.runtime.loop,
             log_debug=cfg.callbacks.log_debug,
         ),
     )
-    folder_unreachable_binding.set(tender_folder_service.unreachable_refusal)
+    folder_rule_refusal_binding.set(tender_folder_service.folder_rule_refusal)
     prepare_folder_binding.set(tender_folder_service.do_prepare_for_write)
     not_current_binding.set(lambda: tender_folder_service.not_current_refusal)
     install_bounds = InstallBounds(
@@ -386,6 +386,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         config=DiscLaunchResolverConfig(
             list_files=cfg.callbacks.list_rom_dir_files,
             system_extensions=cfg.callbacks.system_extensions,
+            installed_system=platform_systems.installed_system,
             logger=cfg.runtime.logger,
         ),
     )
@@ -432,6 +433,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             logger=cfg.runtime.logger,
             clock=cfg.runtime.clock,
             retrodeck_folders=cfg.callbacks.retrodeck_folders,
+            tender_folder=cfg.adapters.tender_folder,
             active_core=active_core_resolver,
             save_locations=cfg.adapters.save_locations,
             platform_systems=platform_systems,
@@ -642,10 +644,8 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     download_unpacker = DownloadUnpacker(
         config=DownloadUnpackerConfig(
             download_file_store=cfg.adapters.download_file_store,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
             install_recorder=rom_install_recorder,
             m3u_support=cfg.callbacks.m3u_support,
-            system_extensions=cfg.callbacks.system_extensions,
             logger=cfg.runtime.logger,
         ),
     )
@@ -671,7 +671,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             platform_systems=platform_systems,
             loop=cfg.runtime.loop,
             logger=cfg.runtime.logger,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
+            prepare_folder=tender_folder_service.do_prepare_for_write,
             target_gate=rom_adoption_service.check_download_target,
             uow_factory=cfg.callbacks.uow_factory,
             rom_remover=rom_removal_service.remove_rom_unchecked,
@@ -689,6 +689,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
     )
 
     sibling_supersede_binding.set(lambda: download_service.supersede_sibling_installs)
+    downloads_unfinished_binding.set(download_service.has_unfinished_download)
 
     firmware_service = FirmwareService(
         config=FirmwareServiceConfig(
@@ -735,8 +736,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             achievements=achievements_service,
             active_core=active_core_resolver,
             path_exists=cfg.adapters.path_probe,
-            retrodeck_folders=cfg.callbacks.retrodeck_folders,
-            platform_systems=platform_systems,
+            tender_folder=cfg.adapters.tender_folder,
         ),
     )
 
@@ -814,15 +814,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
-    ps3_folder_naming_service = Ps3FolderNamingService(
-        config=Ps3FolderNamingServiceConfig(
-            uow_factory=cfg.callbacks.uow_factory,
-            file_store=cfg.adapters.download_file_store,
-            system_extensions=cfg.callbacks.system_extensions,
-            logger=cfg.runtime.logger,
-        ),
-    )
-
     shortcut_relocation_service = ShortcutRelocationService(
         config=ShortcutRelocationServiceConfig(
             launcher_exe=cfg.launcher.path,
@@ -867,6 +858,8 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             uow_factory=cfg.callbacks.uow_factory,
             active_core=active_core_resolver,
             disc_resolver=disc_launch_resolver,
+            installed_system=platform_systems.installed_system,
+            folder_reach_refusal=tender_folder_service.reach_refusal,
             core_info=cfg.adapters.core_info_provider,
             start_commands=cfg.adapters.start_commands,
             handover=cfg.adapters.start_handover,
@@ -1050,7 +1043,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         version_switch_service=version_switch_service,
         connection_service=connection_service,
         startup_healing_service=startup_healing_service,
-        ps3_folder_naming_service=ps3_folder_naming_service,
         shortcut_relocation_service=shortcut_relocation_service,
         shortcut_file_service=shortcut_file_service,
         update_check_service=update_check_service,

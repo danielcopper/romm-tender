@@ -31,7 +31,6 @@ def _refusal(**overrides):
         "modified_at": 1_700_000_000.0,
         "incoming_name": "Game.sfc",
         "incoming_size": 1024,
-        "served_dir": False,
     }
     payload.update(overrides)
     return TargetOccupied(**payload)
@@ -187,21 +186,9 @@ class TestOccupiedTargetRefusal:
         # is the invention that let a named pipe be offered as a game.
         assert _refusal(kind=None).message == "Something named 'Game.sfc' is already in place"
 
-    def test_only_the_served_shape_is_adoptable(self):
-        assert _refusal().details["adoptable"] is True
-        assert _refusal(kind=DIR).details["adoptable"] is False
-        assert _refusal(kind=DIR, served_dir=True).details["adoptable"] is True
-        assert _refusal(served_dir=True).details["adoptable"] is False
-
-    def test_a_link_is_never_adoptable_in_either_direction(self):
-        # An install row has to be removable and the uninstall path refuses a
-        # link, so this holds whatever the link resolves to.
-        assert _refusal(kind=LINK).details["adoptable"] is False
-        assert _refusal(kind=LINK, served_dir=True).details["adoptable"] is False
-
-    def test_something_with_no_kind_is_never_adoptable(self):
-        assert _refusal(kind=None).details["adoptable"] is False
-        assert _refusal(kind=None, served_dir=True).details["adoptable"] is False
+    def test_what_lies_at_the_games_place_in_the_library_is_offered_for_no_adoption(self):
+        for kind in (FILE, DIR, LINK, None):
+            assert "adoptable" not in _refusal(kind=kind).details
 
     def test_a_size_verdict_is_withheld_where_the_number_is_not_the_content_s(self):
         # A link's stat reports the length of the path it stores; relating that to

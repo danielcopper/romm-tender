@@ -98,6 +98,7 @@ class TestEveryInstallIsRecordedAndBaked:
             config=DiscLaunchResolverConfig(
                 list_files=lambda directory: [eboot] if directory == rom_dir else [],
                 system_extensions=lambda system_name, reading=None: frozenset({".iso", ".ps3", ".ps3dir"}),
+                installed_system=lambda install, *, reading=None: install.system,
                 logger=logging.getLogger("test_rom_install_recorder"),
             ),
         )

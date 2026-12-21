@@ -584,16 +584,17 @@ directory where RomM holds the game as one file, or a loose file where it holds 
 file in it included) — or any `link`. A game RomM holds as one `.zip` that may be unpacked has both shapes (**served
 shape**), so for it only a `link` is unusable. It is deliberately **not** an adoption candidate: nothing about it can be
 taken over, so it is never offered, ranked or renamed. It is still reported, because the alternative is a download that
-silently produces a second copy of the game beside it. The dialog's two exits are download-anyway (the server's copy
-lands beside it, under the server's name) and cancel; neither touches the entry. The two reasons are not one reason: a
-wrong shape is wrong only against what the server sends, so that refusal names the served shape, while a `link` is
-unusable on its own terms and naming a shape beside it would suggest the other shape would have taken it. _Avoid_:
-mismatched candidate, unusable candidate — the whole point is that it is not one.
+silently produces a second copy of the game in Tender's library. The dialog's two exits are download-anyway (the
+server's copy lands in Tender's library, under the server's name) and cancel; neither touches the entry. The two reasons
+are not one reason: a wrong shape is wrong only against what the server sends, so that refusal names the served shape,
+while a `link` is unusable on its own terms and naming a shape beside it would suggest the other shape would have taken
+it. _Avoid_: mismatched candidate, unusable candidate — the whole point is that it is not one.
 
 ### Library
 
-Tender's own store of downloaded game files, at a place the user chooses. Nothing in it is moved except at the user's
-request. It reaches a frontend only through **frontend links**
+Tender's own store of downloaded game files: `roms/` in Tender's folder, with a folder per **platform folder**, at a
+place the user chooses. Nothing in it is moved except at the user's request. It reaches a frontend only through
+**frontend links**
 ([ADR-0042](docs/adr/0042-tender-takes-emulator-answers-starts-emulators-and-keeps-its-own-store.md)). _Avoid_: ROM
 folder (that is an emulator source's), collection (a RomM concept).
 
@@ -633,7 +634,7 @@ speculatively.
 
 The folder RomM keeps a platform's games and firmware in, its `fs_slug` (e.g. `gc`, `gamecube`). Unlike the
 **platform_slug** it names one platform, so what Tender keeps per platform rather than per console is keyed by it: the
-**firmware store**'s folders and records (`platform_folder`), the folder a game's platform is in
+**library**'s and the **firmware store**'s folders and records (`platform_folder`), the folder a game's platform is in
 (`roms.platform_fs_slug`), the per-platform sync stamp (`platform_sync_state.platform_folder`), the platforms a sync run
 lists, reads and processes, the `platform_names` cache, the rows of the Platforms tab, the per-platform emulator pick
 (`platform_cores`), the older BIOS download records (`downloaded_bios.platform_folder`) and the per-platform sync
@@ -1213,8 +1214,8 @@ sense — Tender lists them from the folder and keeps no record of them.
 `Tender/`, the one folder Tender keeps its own files in, inside a **place** the user chooses: no choice is the internal
 default, the home folder (`~/Tender`); a choice holds the place, the **mount point** it lay on and, for a place on a
 drive, that drive's kind and name, stored in `settings.json` under `tender_folder` (`domain/tender_folder.py`). Its
-subfolders belong to the stores that write them — `recovery/` today. Whenever Tender creates `Tender/`, it writes
-`.tender-folder` into it, holding the id Tender keeps in `kv_config`.
+subfolders belong to the stores that write them — `roms/`, `bios/` and `recovery/` today. Whenever Tender creates
+`Tender/`, it writes `.tender-folder` into it, holding the id Tender keeps in `kv_config`.
 
 Something **recorded under** a folder is what a store keeps a path of there — a download, a firmware file, a save; each
 store answers for itself which folders it holds records under, and forgets its records under one when the user asks
@@ -1255,9 +1256,10 @@ and they are asked in this order:
 
 1. **Update** — an **install attempt** holds the update rule (`blocked_by_update`). Every endpoint that names the
    migration rule names this one too, and so does the migration itself (`migrate_retrodeck_files`).
-2. **Folder** — [Tender's folder](#tenders-folder) is unreachable (`folder_unreachable`, with its `state`). The firmware
-   use cases that write into the store or link into it name it; an install under the folder is held back on its own
-   instead (`InstallBounds`).
+2. **Folder** — [Tender's folder](#tenders-folder) is unreachable (`folder_unreachable`, with its `state`), or its place
+   is being changed (`folder_place_changing`). The firmware use cases that write into the store or link into it name it,
+   and so do a download's start and resume; a change to an install under the folder is held back on its own instead
+   (`InstallBounds`).
 3. **Migration** — a RetroDECK home migration is pending (`blocked_by_migration`).
 4. **Sync** — a library sync is in flight, running or cancelling (`sync_active`).
 5. **Prune** — a removed-game cleanup is running (`prune_active`). An endpoint that names this rule holds an
@@ -1265,7 +1267,7 @@ and they are asked in this order:
 
 The first named rule that holds refuses the call before its work runs, and a refused call holds nothing. A cleanup's
 exclusive start is asked before all five. A use case asks its endpoint's rules at its entry, so the endpoint only calls
-it.
+it; where it names the prune rule, the update and the folder rule are asked once more once its operation is registered.
 
 **`<verb>_unchecked`** — the service method an endpoint calls, without that endpoint's rules, for a peer service that
 calls it from inside a call that has already answered for its own. _Avoid_: **`do_<verb>`** for it — that names a

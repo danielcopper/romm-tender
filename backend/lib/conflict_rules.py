@@ -34,13 +34,13 @@ class ConflictRuleSet:
         *,
         prune_conflicts: PruneConflicts,
         update_in_progress: Callable[[], bool],
-        folder_unreachable: Callable[[], Refused | None],
+        folder_rule_refusal: Callable[[], Refused | None],
         migration_pending: Callable[[], bool],
         sync_in_flight: Callable[[], bool],
     ) -> None:
         self._prune_conflicts = prune_conflicts
         self._update_in_progress = update_in_progress
-        self._folder_unreachable = folder_unreachable
+        self._folder_rule_refusal = folder_rule_refusal
         self._migration_pending = migration_pending
         self._sync_in_flight = sync_in_flight
 
@@ -64,10 +64,12 @@ class ConflictRuleSet:
         details — a save sync's, ``.claude/rules/endpoints.md`` names them —
         answers these with them too. With ``prune`` the block runs under an
         operation named *label*, registered in the same lock hold as the check
-        and released when the block ends, however it ends. The update rule is
-        asked once more after the registration: an install pressed while it
-        waited for the lock saw no operation, and would otherwise stop this
-        process under the block.
+        and released when the block ends, however it ends. The update and the
+        folder rule are asked once more after the registration: an install
+        pressed while it waited for the lock saw no operation, and would
+        otherwise stop this process under the block; a change of the folder's
+        place that began meanwhile would leave the block writing into either
+        folder.
         """
         details = dict(refusal_details or {})
         self._refuse_on_first_rule(update=update, folder=folder, migration=migration, sync=sync, details=details)
@@ -77,9 +79,11 @@ class ConflictRuleSet:
         registration = await self._prune_conflicts.hold_operation(label)
         if registration is None:
             raise Refused("prune_active", _PRUNE_ACTIVE_MESSAGE, **details)
-        if update and self._update_in_progress():
+        try:
+            self._refuse_on_first_rule(update=update, folder=folder, migration=False, sync=False, details=details)
+        except BaseException:
             await self._prune_conflicts.release_operation(registration)
-            raise Refused("blocked_by_update", UPDATE_MESSAGE, **details)
+            raise
         try:
             yield
         finally:
@@ -126,11 +130,11 @@ class ConflictRuleSet:
         if update and self._update_in_progress():
             raise Refused("blocked_by_update", UPDATE_MESSAGE, **details)
         if folder:
-            refusal = self._folder_unreachable()
+            refusal = self._folder_rule_refusal()
             if refusal is not None:
                 if details:
                     # The folder reading builds a fresh refusal on every call
-                    # (TenderFolderService.unreachable_refusal), so rebinding
+                    # (TenderFolderService.folder_rule_refusal), so rebinding
                     # its details reaches no other caller.
                     refusal.details = {**refusal.details, **details}
                 raise refusal

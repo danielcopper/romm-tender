@@ -14,10 +14,10 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from domain.emulator_choice import starting_entry
-from domain.emulator_sources import RETRODECK
-from domain.platform_system import PlatformKeys
-from domain.retrodeck_folders import FolderRefused
+from domain.platform_system import PlatformKeys, system_key
 from domain.save_answer import UNESTABLISHED_NOT_ASKED, unestablished_answer
+from lib.library_folder import library_game_path
+from lib.path_safety import PathTraversalError
 
 if TYPE_CHECKING:
     import logging
@@ -25,35 +25,23 @@ if TYPE_CHECKING:
 
     from domain.emulator_commands import EmulatorOption
     from domain.platform_system import SystemArgument
+    from domain.rom_install import RomInstall
     from domain.save_answer import SaveAnswer
     from services.protocols import (
         ActiveCoreReader,
         PlatformSystems,
-        RetroDeckFolders,
         SaveFileStore,
         SaveLocationReader,
+        TenderFolderPlace,
         UnitOfWorkFactory,
     )
 
 
 @dataclass(frozen=True)
 class RomInfoServiceConfig:
-    """Frozen wiring bundle handed to ``RomInfoService.__init__``.
-
-    Holds the Unit-of-Work factory (the ``rom_installs`` aggregate is the
-    source of truth for installed-ROM file records — WS3), the Protocol-typed
-    filesystem adapter, RetroDECK's folders, the per-ROM active-core resolver,
-    the save-location reader that answers what a game's save consists of, the
-    platform's system in RetroDECK (which, with the folder a download of it
-    would land in and ``roms.fs_name``, builds the path a ROM the library knows
-    but has not installed WOULD occupy — a save
-    answer turns on the content file's extension, so omitting the path asks a
-    different question), and the standard-library logger.
-    """
-
     uow_factory: UnitOfWorkFactory
     save_file_store: SaveFileStore
-    retrodeck_folders: RetroDeckFolders
+    tender_folder: TenderFolderPlace
     active_core: ActiveCoreReader
     save_locations: SaveLocationReader
     platform_systems: PlatformSystems
@@ -67,7 +55,7 @@ class RomInfoService:
         self._config = config
         self._uow_factory = config.uow_factory
         self._save_file_store = config.save_file_store
-        self._retrodeck_folders = config.retrodeck_folders
+        self._tender_folder = config.tender_folder
         self._active_core = config.active_core
         self._save_locations = config.save_locations
         self._platform_systems = config.platform_systems
@@ -77,7 +65,9 @@ class RomInfoService:
         """Save-related info for an installed ROM, or ``None`` when it is not installed.
 
         Returns a dict with keys ``system``, ``rom_name``, ``saves_dir``,
-        ``platform_slug``, ``file_path`` and ``save_answer``. ``saves_dir`` is
+        ``platform_slug``, ``file_path`` and ``save_answer``. ``system`` is the
+        key the game's system is named by, ``None`` where no one system names
+        it now. ``saves_dir`` is
         the resolver's answer for where this ROM's emulator keeps the save, and
         is ``None`` wherever no placement could be resolved — never replaced by
         a guess. A reader that writes or syncs keys its refusal on
@@ -87,29 +77,29 @@ class RomInfoService:
         *save_answer* is this ROM's reading where the caller already took one
         in the same operation; absent it, one is taken here.
         """
-        installed = self._install_row(rom_id)
-        if installed is None:
+        install = self._install(rom_id)
+        if install is None:
             return None
-        system, file_path, platform_slug = installed
+        system = self._installed_system(install)
         answer = save_answer
         if answer is None:
-            answer = self._installed_answer(system, file_path, self._fresh_entry(rom_id))
+            answer = self._installed_answer(system, install.file_path, self._fresh_entry(rom_id))
         return {
-            "system": system,
-            "rom_name": os.path.splitext(os.path.basename(file_path))[0],
+            "system": None if system is None else system_key(system),
+            "rom_name": os.path.splitext(os.path.basename(install.file_path))[0],
             "saves_dir": answer.directory,
-            "platform_slug": platform_slug,
-            "file_path": file_path,
+            "platform_slug": install.platform_slug,
+            "file_path": install.file_path,
             "save_answer": answer,
         }
 
-    def _install_row(self, rom_id: int) -> tuple[str, str, str] | None:
-        """``(system, file_path, platform_slug)`` off the install record, or ``None``."""
+    def _install(self, rom_id: int) -> RomInstall | None:
         with self._uow_factory() as uow:
             installed = uow.rom_installs.get(int(rom_id))
-        if not installed or not installed.system or not installed.file_path:
-            return None
-        return (installed.system, installed.file_path, installed.platform_slug)
+        return installed if installed is not None and installed.file_path else None
+
+    def _installed_system(self, install: RomInstall) -> SystemArgument | None:
+        return self._platform_systems.installed_system(install) or None
 
     def is_content_installed(self, rom_id: int) -> bool:
         """Whether this ROM's content is on disk, without asking where its saves go.
@@ -118,7 +108,7 @@ class RomInfoService:
         live reading of the machine behind it. Callers that need only to know
         whether the ROM is installed ask here, so that costs one row read.
         """
-        return self._install_row(rom_id) is not None
+        return self._install(rom_id) is not None
 
     def installation_detected(self) -> bool:
         """Whether an emulator installation was found for the save answers to come from."""
@@ -167,9 +157,9 @@ class RomInfoService:
         *entry* is called only where a question can be put, so a ROM with no
         path to ask about resolves nothing here.
         """
-        installed = self._install_row(rom_id)
-        if installed is not None:
-            return self._installed_answer(installed[0], installed[1], entry)
+        install = self._install(rom_id)
+        if install is not None:
+            return self._installed_answer(self._installed_system(install), install.file_path, entry)
         return self._uninstalled_answer(rom_id, entry)
 
     def _uninstalled_answer(self, rom_id: int, entry: Callable[[], EmulatorOption | None]) -> SaveAnswer:
@@ -183,33 +173,31 @@ class RomInfoService:
         """
         with self._uow_factory() as uow:
             rom = uow.roms.get(int(rom_id))
-        if rom is None or not rom.fs_name or not rom.platform_slug:
-            # No name, so no extension, so no question — not a statement about
-            # any emulator.
+        if rom is None or not rom.fs_name or not rom.platform_slug or not rom.platform_fs_slug:
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
-        keys = PlatformKeys.of(rom.platform_slug, rom.platform_fs_slug)
-        platform = self._platform_systems.platform_system(keys, source=RETRODECK)
-        system = platform.one_system
+        system = self._platform_systems.platform_system(PlatformKeys.of(rom.platform_slug, rom.platform_fs_slug)).taken
         if system is None:
-            # No system to download it as, so no path to ask about.
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
-        folder = self._retrodeck_folders.download_folder(system)
-        if isinstance(folder, FolderRefused):
-            # No folder a download could land in, so no path to ask about.
+        try:
+            content_path = library_game_path(self._tender_folder.place().folder, rom.platform_fs_slug, rom.fs_name)
+        except PathTraversalError:
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
-        content_path = os.path.join(folder, rom.fs_name)
         return self._ask_resolver(system, content_path, entry(), installed=False)
 
-    def _installed_answer(self, system: str, file_path: str, entry: Callable[[], EmulatorOption | None]) -> SaveAnswer:
-        """The answer for an installed ROM, asked about the file on disk.
+    def _installed_answer(
+        self, system: SystemArgument | None, file_path: str, entry: Callable[[], EmulatorOption | None]
+    ) -> SaveAnswer:
+        """The answer for an installed ROM, asked about the file on disk; not asked where no system names it now.
 
-        The system is the NORMALIZED one the install record carries, never the
+        The system is the one :meth:`_installed_system` names, never the
         raw RomM ``platform_slug`` beside it (ADR-0010): the slug names no
         system any emulator declares, so asking with it answers about nothing.
         One of the two places in THIS service that decide a system and a path —
         :meth:`_uninstalled_answer` is the other — so the leak has two sites to
         guard here rather than one per caller.
         """
+        if system is None:
+            return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED, content_installed=True)
         return self._ask_resolver(system, file_path, entry(), installed=True)
 
     def _ask_resolver(

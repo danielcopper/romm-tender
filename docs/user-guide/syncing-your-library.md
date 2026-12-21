@@ -576,8 +576,10 @@ A game on it that came in through a collection is asked about by its id, as desc
 
 One case still moves the shortcut: the same file coming back under a new id, as after a server switch or a re-import.
 Where RomM serves a version of the same game with exactly the old file name, the shortcut follows it and keeps its
-appId, artwork, collections and playtime. If the old version was downloaded, its file is already where the new one would
-land, so the new version's page offers **Use Existing Files** instead of a download.
+appId, artwork, collections and playtime. The new version is not downloaded yet: its page offers a download. Where the
+old version's copy lies in RetroDECK's folder, that download fetches the new one into Tender's library and removes the
+old copy, as a download of another version always does; where the old copy lies in Tender's library, at the very place
+the new one would land, pressing first opens the dialog that asks before replacing it.
 
 What a sync still removes is a game outside what you sync: its platform is turned off and no enabled collection holds
 it. A collection that holds any version of a game holds the game, so a game you switched to a version the collection

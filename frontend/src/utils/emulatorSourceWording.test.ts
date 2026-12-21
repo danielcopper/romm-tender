@@ -457,7 +457,7 @@ describe("each case of a platform with no system to use says which it is (#2751 
     [
       "platform_systems_several",
       answer("several", ["mark3", "mastersystem"]),
-      "RetroDECK has several systems for Sega Master System (mark3, mastersystem), so Tender cannot download its games yet.",
+      "RetroDECK has several systems for Sega Master System (mark3, mastersystem).",
     ],
   ];
 
