@@ -15,14 +15,30 @@ import pytest
 
 import host.inject.injector as injector_module
 import host.inject.recovery as recovery_module
-from host.inject.bootstrap import GLOBALS_INSTALLER, MARKER, STOP_BINDING, STOP_PAYLOAD, marker_present_expression
+from host.inject.bootstrap import (
+    DECKY_TOO_OLD_REFUSAL,
+    GLOBALS_INSTALLER,
+    MARKER,
+    STOP_BINDING,
+    STOP_PAYLOAD,
+    marker_present_expression,
+)
 from host.inject.bundles import COEXISTENCE_PANEL, GLOBALS_BUNDLE, STANDALONE_PANEL, choose_bundles
 from host.inject.injector import InjectionSetup, PanelInjector
+from host.inject.module_scopes import NEXT_EXPRESSION
 from host.inject.recovery import RUNNING_APPS_EXPRESSION, ListedApp
 from host.inject.reload_limit import RELOAD_LIMIT_FILENAME, RELOAD_WINDOW_SECONDS
 from host.inject.watchdog import INJECT_FORCE, INJECT_OFF, WATCHDOG_FILENAME, CrashWatchdog, Fingerprint
 from host.protocol import ReloadOutlook
-from tests.host.conftest import close_at_once, close_listener, free_port, wait_until
+from tests.host.conftest import (
+    DECKY_3_FRONTEND,
+    DECKY_4_FRONTEND,
+    close_at_once,
+    close_listener,
+    decky_loader,
+    free_port,
+    wait_until,
+)
 from tests.host.inject.fake_debugger import FakeDebugger, FakePage, FakeTarget, refuse
 
 LOGGER = logging.getLogger("test_injector")
@@ -303,7 +319,7 @@ class TestLoadingThePanel:
         await wait_until(lambda: running.page.bootstraps)
         assert f"{STANDALONE_PANEL}?token={TOKEN}" in running.page.bootstraps[0]
 
-    async def test_it_waits_for_steams_module_registry_before_loading(self, injecting):
+    async def test_it_waits_for_steam_to_have_started_before_loading(self, injecting):
         page = a_page()
         page.ready = False
         await injecting(page=page)
@@ -330,7 +346,7 @@ class TestLoadingThePanel:
         # is not Decky Loader answers on its port, this is the only line that
         # says why no panel ever appears.
         assert "DFL" not in line
-        assert "webpackChunksteamui" in line
+        assert "BFinishedInit" in line
 
     async def test_a_context_that_already_carries_the_panel_is_left_alone(self, injecting):
         page = a_page()
@@ -514,6 +530,79 @@ class TestBesideDeckyLoader:
             assert GLOBALS_BUNDLE not in carried
         finally:
             await close_listener(loader)
+
+
+class TestBesideADeckyLoaderThatIsTooOld:
+    @pytest.fixture
+    async def old_decky(self):
+        server, port = await decky_loader(DECKY_3_FRONTEND)
+        yield port
+        await close_listener(server)
+
+    async def test_nothing_is_loaded_and_the_card_is_what_the_page_gets(self, injecting, old_decky, caplog):
+        page = a_page()
+        page.bootstrap_answer = {"ok": False, "reason": "too old", "shown": True}
+        with caplog.at_level(logging.WARNING, logger="test_injector"):
+            running = await injecting(page=page, decky_port=old_decky)
+            await wait_until(lambda: any(method == "Runtime.enable" for method, _ in running.debugger.calls))
+
+        carried = carried_facts(page.bootstraps[0])
+        assert carried["urls"] == []
+        assert carried["refusal"] == DECKY_TOO_OLD_REFUSAL
+        assert carried["binding"] == STOP_BINDING
+        assert any("Update Decky Loader or remove it" in record.message for record in caplog.records)
+
+    async def test_it_is_no_attempt_the_crash_watchdog_counts(self, injecting, old_decky):
+        page = a_page()
+        running = await injecting(page=page, decky_port=old_decky)
+        await wait_until(lambda: page.bootstraps)
+        await asyncio.sleep(0.2)
+
+        assert running.watchdog_record() == {}
+
+    async def test_the_context_that_was_told_is_not_told_again(self, injecting, old_decky):
+        page = a_page()
+        running = await injecting(page=page, decky_port=old_decky)
+        await wait_until(lambda: page.bootstraps)
+        await running.debugger.drop_connections()
+        await wait_until(lambda: [method for method, _ in running.debugger.calls].count("Page.enable") == 2)
+        await asyncio.sleep(0.1)
+
+        assert len(page.bootstraps) == 1
+
+    async def test_a_decky_new_enough_that_is_only_slow_is_waited_for_and_not_refused(self, injecting):
+        server, port = await decky_loader(DECKY_4_FRONTEND)
+        try:
+            page = a_page(decky_is_serving=True)
+            page.ready = False
+            await injecting(page=page, decky_port=port)
+            await wait_until(lambda: page.evaluated.count(page.ready_expression) >= 3)
+            assert page.bootstraps == []
+
+            page.ready = True
+            await wait_until(lambda: page.bootstraps)
+            assert COEXISTENCE_PANEL in page.bootstraps[0]
+        finally:
+            await close_listener(server)
+
+
+class TestReadingSteamsModuleScopes:
+    async def test_the_page_is_asked_for_modules_once_the_bootstrap_is_on_its_way(self, injecting):
+        running = await injecting()
+        await wait_until(lambda: NEXT_EXPRESSION in running.page.evaluated)
+
+        evaluated = running.page.evaluated
+        assert evaluated.index(running.page.bootstraps[0]) < evaluated.index(NEXT_EXPRESSION)
+
+    async def test_beside_decky_nothing_is_asked(self, injecting):
+        server, port = await decky_loader(DECKY_4_FRONTEND)
+        try:
+            running = await injecting(page=a_page(decky_is_serving=True), decky_port=port)
+            await wait_until(lambda: running.page.bootstraps)
+            await asyncio.sleep(0.1)
+            assert NEXT_EXPRESSION not in running.page.evaluated
+        finally:
+            await close_listener(server)
 
 
 class TestWhenSteamRebuildsItsContext:

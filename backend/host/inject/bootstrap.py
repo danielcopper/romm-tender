@@ -51,6 +51,8 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 
+from host.inject.module_scopes import ATTEMPTS_PER_MODULE, BUDGET_SECONDS, DESK, DESK_SOURCE
+
 # The global that says this context already has the panel. Measured: a JS-context
 # rebuild wipes it and everything short of one leaves it standing, which is
 # exactly the question the injector puts to it.
@@ -70,10 +72,11 @@ STOP_PAYLOAD = "stop"
 GLOBALS_INSTALLER = "__TENDER_INSTALL_GLOBALS"
 
 _FACTS_PLACEHOLDER = "__TENDER_FACTS__"
+_DESK_PLACEHOLDER = "__TENDER_SCOPE_DESK__"
 
-# Where the facts placeholder is filled from. Everything the evaluated source
-# needs arrives as ONE JSON object, so the template below has a single
-# substitution and no string of ours is ever spliced into JavaScript syntax.
+# Everything the evaluated source needs arrives as ONE JSON object, so the
+# template below has a single substitution made per injection and no string of
+# ours is ever spliced into JavaScript syntax.
 _SOURCE = """
 (() => {
   const T = __TENDER_FACTS__;
@@ -88,12 +91,24 @@ _SOURCE = """
     return T.token ? text.split(T.token).join("<token>") : text;
   };
 
+__TENDER_SCOPE_DESK__
+  const desk = T.globals_at === null ? null : openTheDesk();
+  if (desk) {
+    win[T.scopes] = desk;
+  }
+  const closeTheDesk = () => {
+    if (desk) {
+      desk.close();
+      delete win[T.scopes];
+    }
+  };
+
   const installTheGlobals = async () => {
     const install = win[T.installer];
     if (typeof install !== "function") {
       throw new Error(`${T.no_installer} ${T.installer}`);
     }
-    const report = await install();
+    const report = await install(desk.resolve).finally(closeTheDesk);
     const installed = (report && report.installed) || {};
     const names = Object.keys(installed);
     if (names.length === 0) {
@@ -108,6 +123,9 @@ _SOURCE = """
   };
 
   const loadAll = async () => {
+    if (T.refusal) {
+      throw T.refusal;
+    }
     for (let i = 0; i < T.urls.length; i += 1) {
       await import(T.urls[i]);
       if (i === T.globals_at) {
@@ -190,7 +208,7 @@ _SOURCE = """
     win.document.body.appendChild(card);
   };
 
-  return loadAll().then(
+  return loadAll().finally(closeTheDesk).then(
     () => ({ ok: true }),
     (error) => {
       const reason = redact((error && error.stack) || error);
@@ -203,7 +221,7 @@ _SOURCE = """
     }
   );
 })()
-"""
+""".replace(_DESK_PLACEHOLDER, DESK_SOURCE)
 
 
 @dataclass(frozen=True)
@@ -237,6 +255,10 @@ class BootstrapFacts:
     steam_ready: str
     steam_not_ready: str
     no_installer: str
+    refusal: str
+    scopes: str
+    scope_attempts: int
+    scope_budget_ms: int
 
 
 TITLE = "Tender could not load its panel"
@@ -264,14 +286,28 @@ STOP_NOTE = "That is Tender's own backend process. The panel is loaded again the
 GLOBALS_MISSING = "The panel was not loaded: the globals it renders through could not all be installed. Missing:"
 # Thrown on its own rather than folded into the sentence above, because an
 # answer naming nothing names no missing global either — and an answer this
-# unreadable is no evidence about Steam's registry, so it claims none.
+# unreadable is no evidence about Steam, so it claims none.
 GLOBALS_UNREPORTED = "The panel was not loaded: the installer answered without saying what it installed."
-STEAM_READY = "Steam's module registry had reported itself ready."
-STEAM_NOT_READY = "Steam's module registry had not reported itself ready, so a search may have read an incomplete one."
+STEAM_READY = "Steam had reported that its interface was started."
+STEAM_NOT_READY = "Steam had not reported that its interface was started, so a search may have come too early."
 # The globals bundle was imported and left nothing to call. A panel imported
 # after it would throw on its first read of a global — the fault this path
 # exists to report rather than reproduce.
 NO_INSTALLER = "The panel was not loaded: the globals bundle left no installer on the window under the name"
+
+# What the card says where the panel is not loaded because of the Decky Loader
+# beside it. Steam has to be restarted by hand: a context that carries our marker
+# is not loaded into again.
+DECKY_TOO_OLD_TITLE = "Tender did not load: Decky Loader is too old"
+DECKY_TOO_OLD_EXPLANATION = (
+    "Update Decky Loader to version 4 or newer, or remove it — Tender does not need it. Then restart Steam. "
+    "Steam is unaffected and nothing in your library has been changed."
+)
+DECKY_TOO_OLD_REFUSAL = (
+    "The Decky Loader running on this machine cannot read this version of Steam, and Tender's panel cannot run "
+    "beside it."
+)
+DECKY_RELEASES_AT = "Decky Loader's releases are listed at github.com/SteamDeckHomebrew/decky-loader/releases"
 
 
 def build_facts(
@@ -285,6 +321,7 @@ def build_facts(
     globals_at: int | None,
     token: str,
     binding: str = "",
+    decky_too_old: bool = False,
 ) -> BootstrapFacts:
     """Assemble what the evaluated source is given.
 
@@ -301,6 +338,8 @@ def build_facts(
     when there is something for it to reach: a button that cannot report a press
     is worse on this card than no button, because this is the page a user reads
     when nothing else worked.
+
+    *decky_too_old* has the source load nothing and draw the card saying so.
     """
     return BootstrapFacts(
         marker=MARKER,
@@ -315,9 +354,9 @@ def build_facts(
         token=token,
         binding=binding,
         stop_payload=STOP_PAYLOAD,
-        title=TITLE,
-        explanation=EXPLANATION,
-        updates=UPDATES_AT,
+        title=DECKY_TOO_OLD_TITLE if decky_too_old else TITLE,
+        explanation=DECKY_TOO_OLD_EXPLANATION if decky_too_old else EXPLANATION,
+        updates=DECKY_RELEASES_AT if decky_too_old else UPDATES_AT,
         stop=STOP,
         stop_note=STOP_NOTE,
         globals_missing=GLOBALS_MISSING,
@@ -325,6 +364,10 @@ def build_facts(
         steam_ready=STEAM_READY,
         steam_not_ready=STEAM_NOT_READY,
         no_installer=NO_INSTALLER,
+        refusal=DECKY_TOO_OLD_REFUSAL if decky_too_old else "",
+        scopes=DESK,
+        scope_attempts=ATTEMPTS_PER_MODULE,
+        scope_budget_ms=int(BUDGET_SECONDS * 1000),
     )
 
 

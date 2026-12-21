@@ -7,7 +7,7 @@ the timing; the decisions it takes are each answered by a module of its own.
 
 The loop is event-driven once it is attached. Polling is confined to the two
 places a question has no event: finding the target while Steam is still naming it,
-and waiting for the module registry the panel needs. After that the only thing
+and waiting for Steam to finish starting. After that the only thing
 that brings us back is ``Page.domContentEventFired``, which a device run measured
 as arriving 0.19-0.6 s after a JS-context rebuild — and a rebuild is the one
 thing that wipes our marker. (Replacing a panel an earlier backend left behind
@@ -18,6 +18,9 @@ Which bundles to load is ``bundles.choose_bundles``, answered from the machine
 (``machine.decky_loader_is_serving``); the one window read that mentions Decky is
 the readiness wait, which is a wait for something the machine has already said is
 coming.
+
+**A Decky Loader too old to run beside is a refusal and not a load.** It draws the
+load-failure card and nothing else, so it is no attempt the crash watchdog counts.
 """
 
 from __future__ import annotations
@@ -41,7 +44,7 @@ from host.inject.bootstrap import (
     marker_present_expression,
     read_panel_marker,
 )
-from host.inject.bundles import bundle_digest, choose_bundles
+from host.inject.bundles import REFUSED, BundleChoice, bundle_digest, choose_bundles
 from host.inject.cdp import (
     DEBUGGER_PORT,
     CdpConnection,
@@ -53,7 +56,13 @@ from host.inject.cdp import (
     pages_besides,
     unnamed_targets,
 )
-from host.inject.machine import DECKY_LOADER_PORT, decky_loader_is_serving, read_steam_build
+from host.inject.machine import (
+    DECKY_LOADER_PORT,
+    decky_loader_is_serving,
+    decky_loader_is_too_old,
+    read_steam_build,
+)
+from host.inject.module_scopes import ModuleScopeReader
 from host.inject.recovery import ListedApp, PanelPresence, StrandedPanelRecovery, read_running_apps
 from host.inject.reload_limit import RELOAD_LIMIT_FILENAME, ReloadLimit
 from host.inject.watchdog import (
@@ -451,7 +460,7 @@ class PanelInjector:
         attaching again is the only thing left to try, and a watchdog that has
         stopped the injection, where there is nothing left to try at all.
         """
-        choice = choose_bundles(decky_is_serving=await decky_loader_is_serving(self._setup.decky_port))
+        choice = await self._choose()
         if not await self._wait_until_ready(connection, choice.ready_when):
             # The expression rather than a summary of it: on a machine where
             # something that is not Decky Loader answers on its port, this line
@@ -461,6 +470,10 @@ class PanelInjector:
                 f"(waiting for {choice.ready_when}); will attach again"
             )
             return False
+
+        if choice.kind == REFUSED:
+            await self._refuse(connection, choice)
+            return True
 
         # Before the record is read, never after: this process may hold one it
         # armed and never answered for, and ``judge`` reads an open record as a
@@ -488,33 +501,71 @@ class PanelInjector:
         takedowns = self._takedowns
         self._watchdog.arm(fingerprint)
 
-        binding = await self._install_the_cards_callback(connection)
         self._logger.info(f"inject: loading {', '.join(choice.files)} — {choice.because}")
-        async with asyncio.timeout(EVALUATE_TIMEOUT_SECONDS):
-            answer = await connection.call(
-                _EVALUATE,
-                {
-                    "expression": build_bootstrap(
-                        build_facts(
-                            instance=self._instance,
-                            kind=choice.kind,
-                            version=self._setup.version,
-                            steam_build=fingerprint.steam,
-                            log_path=self._log_path,
-                            urls=tuple(self._asset_url(name) for name in choice.files),
-                            globals_at=choice.globals_at,
-                            token=self._token,
-                            binding=binding,
-                        )
-                    ),
-                    "awaitPromise": True,
-                    "returnByValue": True,
-                },
-            )
-        if self._report(answer):
-            await self._listen_for_a_press(connection)
+        await self._bootstrap(connection, choice, fingerprint.steam)
         self._alive_check = asyncio.create_task(self._check_still_alive(target.id, witness, takedowns))
         return True
+
+    async def _choose(self) -> BundleChoice:
+        port = self._setup.decky_port
+        serving = await decky_loader_is_serving(port)
+        return choose_bundles(
+            decky_is_serving=serving, decky_is_too_old=serving and await decky_loader_is_too_old(port)
+        )
+
+    async def _refuse(self, connection: CdpConnection, choice: BundleChoice) -> None:
+        """Tell the user why nothing is loaded; the marker keeps this context from being asked again."""
+        self._logger.warning(f"inject: loading nothing — {choice.because}. Update Decky Loader or remove it")
+        steam = await asyncio.get_running_loop().run_in_executor(None, read_steam_build, self._setup.user_home)
+        await self._bootstrap(connection, choice, steam or "")
+
+    async def _bootstrap(self, connection: CdpConnection, choice: BundleChoice, steam: str) -> None:
+        """Evaluate the bootstrap for *choice*, answer what it asks meanwhile, and report how it went."""
+        binding = await self._install_the_cards_callback(connection)
+        source = build_bootstrap(
+            build_facts(
+                instance=self._instance,
+                kind=choice.kind,
+                version=self._setup.version,
+                steam_build=steam,
+                log_path=self._log_path,
+                urls=tuple(self._asset_url(name) for name in choice.files),
+                globals_at=choice.globals_at,
+                token=self._token,
+                binding=binding,
+                decky_too_old=choice.kind == REFUSED,
+            )
+        )
+        async with asyncio.timeout(EVALUATE_TIMEOUT_SECONDS):
+            answer = await self._evaluate_answering_scopes(connection, source, choice)
+        if self._report(answer):
+            await self._listen_for_a_press(connection)
+
+    async def _evaluate_answering_scopes(
+        self, connection: CdpConnection, source: str, choice: BundleChoice
+    ) -> dict[str, Any]:
+        """Evaluate *source*, and read Steam's module scopes for it where it installs the globals."""
+        loading = asyncio.ensure_future(
+            connection.call(_EVALUATE, {"expression": source, "awaitPromise": True, "returnByValue": True})
+        )
+        # Created second, so the bootstrap is on the wire first: a task writes its
+        # command before it first suspends, and tasks start in the order they are made.
+        reading = (
+            asyncio.ensure_future(ModuleScopeReader(connection, self._logger).answer_the_page())
+            if choice.globals_at is not None
+            else None
+        )
+        try:
+            answer = await loading
+            if reading is not None:
+                # The page closed its desk before it answered, so this is the tidying up.
+                await asyncio.wait({reading}, timeout=COMMAND_TIMEOUT_SECONDS)
+            return answer
+        finally:
+            loading.cancel()
+            if reading is not None:
+                reading.cancel()
+                await asyncio.gather(reading, return_exceptions=True)
 
     async def _install_the_cards_callback(self, connection: CdpConnection) -> str:
         """Put the card's one callback on the page; answer its name, or ``""``.

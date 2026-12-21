@@ -13,6 +13,7 @@ from urllib.parse import quote
 import pytest
 
 from host.inject.bootstrap import (
+    DECKY_TOO_OLD_REFUSAL,
     GLOBALS_INSTALLER,
     GLOBALS_MISSING,
     GLOBALS_UNREPORTED,
@@ -470,6 +471,20 @@ class TestItRunsUnderNode:
         assert answered["answer"] == {"ok": True}
         assert answered["ran"] == ["panel"]
         assert answered["installs"] == 0
+
+    def test_beside_a_decky_that_is_too_old_nothing_is_imported_and_the_card_says_what_to_do(self, tmp_path):
+        built = build_bootstrap(facts(urls=(), globals_at=None, decky_too_old=True))
+        carried = folded_facts(built)
+
+        answered = run_under_node(tmp_path, built)
+
+        assert answered["ran"] == []
+        assert answered["cards"] == 1
+        assert answered["answer"] == {"ok": False, "reason": DECKY_TOO_OLD_REFUSAL, "shown": True}
+        assert answered["owner"] == {"instance": "this-backend", "version": "1.2.3"}
+        assert "Update Decky Loader" in carried["explanation"]
+        assert "remove it" in carried["explanation"]
+        assert "decky-loader/releases" in carried["updates"]
 
 
 class TestWhoseMarkerItIs:

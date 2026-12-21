@@ -18,7 +18,7 @@ _BACKEND = Path(__file__).resolve().parents[2] / "backend"
 
 # The spellings that make a string one about Steam's client.
 _NAMES_STEAM = re.compile(
-    r"SteamClient|SteamUIStore|appStore|collectionStore|webpackChunk|steam://|steamloopback|SharedJSContext"
+    r"SteamClient|SteamUIStore|appStore|collectionStore|BFinishedInit|steam://|steamloopback|SharedJSContext"
 )
 
 _LOGGING_METHODS = frozenset({"debug", "info", "warning", "error", "exception", "critical"})

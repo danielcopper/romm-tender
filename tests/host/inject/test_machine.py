@@ -11,8 +11,20 @@ import time
 import pytest
 
 from host.inject import machine
-from host.inject.machine import decky_loader_is_serving, read_steam_build, terminate_steam_webhelper
-from tests.host.conftest import close_at_once, close_listener, free_port
+from host.inject.machine import (
+    decky_loader_is_serving,
+    decky_loader_is_too_old,
+    read_steam_build,
+    terminate_steam_webhelper,
+)
+from tests.host.conftest import (
+    DECKY_3_FRONTEND,
+    DECKY_4_FRONTEND,
+    close_at_once,
+    close_listener,
+    decky_loader,
+    free_port,
+)
 
 MANIFEST = '"ubuntu12"\n{\n\t"version"\t\t"1788652215"\n\t"tenfoot_images_all"\n\t{\n\t}\n}\n'
 
@@ -121,6 +133,36 @@ class TestAskingWhetherDeckyIsServing:
             ticking.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await ticking
+
+
+class TestAskingHowOldDeckyIs:
+    @pytest.mark.parametrize(
+        ("frontend", "too_old"),
+        [
+            (DECKY_3_FRONTEND, True),
+            (DECKY_4_FRONTEND, False),
+            (DECKY_3_FRONTEND + DECKY_4_FRONTEND, False),
+            ("some other build", False),
+            (None, False),
+        ],
+        ids=["decky-3", "decky-4", "both-marks", "neither", "not-served"],
+    )
+    async def test_it_is_read_off_the_frontend_decky_serves(self, frontend, too_old):
+        server, port = await decky_loader(frontend)
+        try:
+            assert await decky_loader_is_too_old(port) is too_old
+        finally:
+            await close_listener(server)
+
+    async def test_a_port_that_closes_without_an_answer_calls_nothing_too_old(self):
+        server = await asyncio.start_server(close_at_once, host="127.0.0.1", port=0)
+        try:
+            assert await decky_loader_is_too_old(server.sockets[0].getsockname()[1]) is False
+        finally:
+            await close_listener(server)
+
+    async def test_nothing_there_is_not_too_old(self):
+        assert await decky_loader_is_too_old(free_port()) is False
 
 
 class TestEnsuringSteamsDebuggerMarker:

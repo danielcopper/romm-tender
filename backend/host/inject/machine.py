@@ -1,8 +1,8 @@
 """What the injector asks the MACHINE, and the two things it does to it.
 
 Contract: the readings taken from this computer rather than from the page — who
-else is loading code into Steam, which Steam build is running, and whether Steam
-will open its debugger at all. The first two are questions the injector has to
+else is loading code into Steam and how old it is, which Steam build is running,
+and whether Steam will open its debugger at all. The first two are questions the injector has to
 have answered before it evaluates anything, and neither can be put to the page at
 the moment it has to be answered; the third is a file under the Steam root, which
 is why it is answered here too. The two actions are putting that file back and,
@@ -23,7 +23,9 @@ import os
 import re
 import signal
 from datetime import UTC, datetime
+from http.client import HTTPException
 from typing import TYPE_CHECKING
+from urllib.request import urlopen
 
 from host.single_instance import someone_listening
 
@@ -36,6 +38,16 @@ if TYPE_CHECKING:
 # ``~/homebrew/services/PluginLoader``; on the reference machine that unit is
 # active and something is listening on ``127.0.0.1:1337``.
 DECKY_LOADER_PORT = 1337
+
+# The frontend Decky Loader serves to Steam, and what tells its generations apart
+# in it. It is served without Decky's token. Read off the published builds: 3.0.0
+# to 3.3.1 write the first when they load, from ``@decky/ui`` 4, which searches a
+# webpack registry this Steam client does not have; 4.0.0 has the second instead.
+# A build with neither is answered as unknown.
+_DECKY_FRONTEND = "/frontend/index.js"
+_DECKY_WEBPACK_MARK = b"Setting up Webpack"
+_DECKY_RESOLVER_MARK = b"_deckyModuleResolverInternals"
+_DECKY_FRONTEND_MAX_BYTES = 32 * 1024 * 1024
 
 # Where Steam keeps its installed-package records. Both spellings are tried, in
 # this order, the same way ``adapters/steam_config.py`` resolves the user
@@ -101,6 +113,28 @@ async def decky_loader_is_serving(port: int = DECKY_LOADER_PORT, *, connect_time
     """
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, lambda: someone_listening(port, connect_timeout))
+
+
+async def decky_loader_is_too_old(port: int = DECKY_LOADER_PORT, *, read_timeout: float = 5.0) -> bool:
+    """Does the Decky Loader serving on *port* ship the ``@decky/ui`` that searches webpack?
+
+    Read from what Decky serves and not from the window: there an old Decky and
+    one that is still starting look the same, for ten seconds and more.
+    ``False`` is therefore also the answer to a frontend that could not be read.
+    """
+    loop = asyncio.get_running_loop()
+    try:
+        frontend = await loop.run_in_executor(None, _fetch_decky_frontend, port, read_timeout)
+    except (OSError, HTTPException):
+        return False
+    return _DECKY_WEBPACK_MARK in frontend and _DECKY_RESOLVER_MARK not in frontend
+
+
+def _fetch_decky_frontend(port: int, timeout: float) -> bytes:
+    with urlopen(
+        f"http://127.0.0.1:{port}{_DECKY_FRONTEND}", timeout=timeout
+    ) as response:  # loopback, address built here
+        return response.read(_DECKY_FRONTEND_MAX_BYTES)
 
 
 def read_steam_build(user_home: str) -> str | None:

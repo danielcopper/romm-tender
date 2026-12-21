@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
+
+import pytest
+
 from host.inject.bundles import (
     COEXISTENCE,
     COEXISTENCE_PANEL,
     GLOBALS_BUNDLE,
+    REFUSED,
     STANDALONE,
     STANDALONE_PANEL,
     bundle_digest,
     choose_bundles,
 )
+from tests.host.inject.test_bootstrap import node_or_skip
 
 
 class TestAloneOnTheMachine:
@@ -19,9 +26,9 @@ class TestAloneOnTheMachine:
         assert choice.files == (GLOBALS_BUNDLE, STANDALONE_PANEL)
         assert choice.kind == STANDALONE
 
-    def test_it_waits_only_for_steams_own_module_registry(self):
+    def test_it_waits_only_for_steam_to_have_started(self):
         choice = choose_bundles(decky_is_serving=False)
-        assert "webpackChunksteamui" in choice.ready_when
+        assert "BFinishedInit" in choice.ready_when
         assert "DFL" not in choice.ready_when
 
     def test_it_says_which_of_the_files_carries_the_installer(self):
@@ -33,7 +40,6 @@ class TestAloneOnTheMachine:
 
 class TestBesideDeckyLoader:
     def test_globals_are_never_loaded_where_decky_is_serving(self):
-        """The absolute rule: that pairing is the one crash ever observed here."""
         assert GLOBALS_BUNDLE not in choose_bundles(decky_is_serving=True).files
 
     def test_it_loads_the_panel_that_shares_deckys_copy(self):
@@ -48,14 +54,57 @@ class TestBesideDeckyLoader:
         """Decky's loader installed them; this choice may install nothing."""
         assert choose_bundles(decky_is_serving=True).globals_at is None
 
-    def test_it_waits_for_deckys_copy_as_well_as_the_registry(self):
+    def test_it_waits_for_deckys_copy_as_well_as_for_steam(self):
         choice = choose_bundles(decky_is_serving=True)
-        assert "webpackChunksteamui" in choice.ready_when
+        assert "BFinishedInit" in choice.ready_when
         assert "DFL" in choice.ready_when
 
     def test_each_choice_carries_the_reason_it_was_taken(self):
         assert "Decky" in choose_bundles(decky_is_serving=True).because
         assert choose_bundles(decky_is_serving=False).because
+
+
+class TestBesideADeckyLoaderThatIsTooOld:
+    def test_nothing_is_loaded_and_only_steam_is_waited_for(self):
+        choice = choose_bundles(decky_is_serving=True, decky_is_too_old=True)
+        assert choice.files == ()
+        assert choice.kind == REFUSED
+        assert choice.globals_at is None
+        assert "DFL" not in choice.ready_when
+
+    def test_an_age_without_a_decky_that_serves_refuses_nothing(self):
+        assert choose_bundles(decky_is_serving=False, decky_is_too_old=True).kind == STANDALONE
+
+
+_OLDER_DECKY_UI = "DFL: { findModule: () => undefined }"
+_DECKY_UI = "DFL: { moduleScopes: new Map() }"
+
+
+class TestWhatReadyMeans:
+    """The conditions evaluated for real, on windows without ``webpackChunksteamui``."""
+
+    @pytest.mark.parametrize(
+        ("beside_decky", "window", "ready"),
+        [
+            (False, "{}", False),
+            (False, "{ webpackChunksteamui: [] }", False),
+            (False, "{ App: {} }", False),
+            (False, "{ App: { BFinishedInitBeforeLogin: () => false } }", False),
+            (False, "{ App: { BFinishedInitBeforeLogin: () => true } }", True),
+            (False, "{ App: { BFinishedInitStageOne: () => true } }", True),
+            (False, "{ App: { BFinishedInitBeforeLogin: () => false, BFinishedInitStageOne: () => true } }", False),
+            (True, "{ App: { BFinishedInitBeforeLogin: () => true } }", False),
+            (True, "{ App: { BFinishedInitBeforeLogin: () => true }, " + _OLDER_DECKY_UI + " }", False),
+            (True, "{ App: { BFinishedInitBeforeLogin: () => true }, " + _DECKY_UI + " }", True),
+            (True, "{ App: { BFinishedInitBeforeLogin: () => false }, " + _DECKY_UI + " }", False),
+        ],
+    )
+    def test_it_is_steams_word_and_beside_decky_deckys_modules_too(self, beside_decky, window, ready):
+        expression = choose_bundles(decky_is_serving=beside_decky).ready_when
+        script = f"const window = {window}; console.log(JSON.stringify({expression}))"
+        finished = subprocess.run([node_or_skip(), "-e", script], capture_output=True, text=True, check=False)
+        assert finished.returncode == 0, finished.stderr
+        assert json.loads(finished.stdout) is ready
 
 
 class TestTheDigest:

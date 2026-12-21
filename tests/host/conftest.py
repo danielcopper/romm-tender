@@ -140,6 +140,26 @@ def close_at_once(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -
     writer.close()
 
 
+# What the frontends Decky Loader ships spell, by the generation of ``@decky/ui`` in them.
+DECKY_3_FRONTEND = 'console.group("[Boot] Setting up Webpack & Steam UI globals")'
+DECKY_4_FRONTEND = "window._deckyModuleResolverInternals={}"
+
+
+async def decky_loader(frontend: str | None) -> tuple[asyncio.Server, int]:
+    """A Decky Loader serving *frontend* where Decky serves its own, or a 404 there."""
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        head = await reader.read(4096)
+        found = frontend is not None and head.startswith(b"GET /frontend/index.js ")
+        body = (frontend or "").encode() if found else b""
+        status = "200 OK" if found else "404 Not Found"
+        writer.write(f"HTTP/1.1 {status}\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body)
+        writer.close()
+
+    server = await asyncio.start_server(serve, host="127.0.0.1", port=0)
+    return server, server.sockets[0].getsockname()[1]
+
+
 async def close_listener(server: asyncio.Server) -> None:
     """Close a server something may still be connecting to, and every connection it holds.
 

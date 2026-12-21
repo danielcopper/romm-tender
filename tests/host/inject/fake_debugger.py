@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from host.inject.bootstrap import marker_owner_expression
+from host.inject.module_scopes import NEXT_EXPRESSION
 from host.inject.recovery import RELOAD_EXPRESSION, RUNNING_APPS_EXPRESSION
 from lib.http_messages import HEAD_TERMINATOR, build_response_head, parse_request_head
 from lib.websocket_frames import (
@@ -99,6 +100,8 @@ class FakePage:
                 return _THREW
             listed = self.apps_script.pop(0) if self.apps_script else self.running_apps
             return {"result": {"type": "object", "value": self._apps_answer(listed)}}
+        if expression == NEXT_EXPRESSION:
+            return {"result": {"type": "object", "subtype": "null", "value": None}}
         if expression == self.reload_expression:
             return (
                 _THREW if self.reload_answer is None else {"result": {"type": "boolean", "value": self.reload_answer}}
@@ -145,6 +148,7 @@ class FakePage:
             self.ready_expression,
             self.apps_expression,
             self.reload_expression,
+            NEXT_EXPRESSION,
         )
         return [expression for expression in self.evaluated if expression not in known]
 

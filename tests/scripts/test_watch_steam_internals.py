@@ -186,11 +186,14 @@ class TestJudge:
 
 class TestTheList:
     def test_a_path_both_halves_list_is_one_entry_with_both_losses(self) -> None:
-        panel = [_internal("webpackChunksteamui", "Tender's section on a game page")]
-        backend = [_internal("webpackChunksteamui", "loading the panel"), _internal("SharedJSContext", "finding Steam")]
+        panel = [_internal("App.BFinishedInitBeforeLogin", "Tender's section on a game page")]
+        backend = [
+            _internal("App.BFinishedInitBeforeLogin", "loading the panel"),
+            _internal("SharedJSContext", "finding Steam"),
+        ]
 
         assert watch.merge(panel, backend) == [
-            _internal("webpackChunksteamui", "Tender's section on a game page", "loading the panel"),
+            _internal("App.BFinishedInitBeforeLogin", "Tender's section on a game page", "loading the panel"),
             _internal("SharedJSContext", "finding Steam"),
         ]
 
