@@ -101,7 +101,7 @@ function attachToDesktopWindow(page: DesktopGamePage, deskWin: Window): () => vo
   const ledger = new DomRestorationLedger();
   let stickyController: StickyPlayBarController | null = null;
   let visit: Visit | null = null;
-  // `undefined` until looked up: the lookup walks Steam's module registry, and
+  // `undefined` until looked up: the lookup walks Steam's modules, and
   // its answer does not change within a JS context.
   let client: ReactClientModule | null | undefined;
   const failedMounts = new Set<string>();

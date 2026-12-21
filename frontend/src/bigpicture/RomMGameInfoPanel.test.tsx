@@ -129,8 +129,8 @@ vi.mock("../utils/scrollHelpers", () => ({
   scrollToTop: vi.fn(),
 }));
 
-// The game page's tabs reach Steam's tabbed page through this module, a webpack
-// probe with no answer under happy-dom.
+// The game page's tabs reach Steam's tabbed page through this module, a search of
+// Steam's modules with no answer under happy-dom.
 vi.mock("../utils/deckyUiInternals", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../utils/deckyUiInternals")>()),
   Tabs: (await import("../test-utils/steamTabs")).StubTabs,

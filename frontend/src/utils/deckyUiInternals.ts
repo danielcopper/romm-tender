@@ -2,19 +2,21 @@
  * Honest-typed re-exports of @decky/ui internal lookups whose runtime presence
  * isn't guaranteed.
  *
- * @decky/ui populates its class-map consts via `findClassModule` / webpack
- * module probes that can return `undefined` at runtime, and answers `findSP`
- * from Steam's runtime state — `document.title`, else the focus controller's
- * navigation trees — which carry no Big Picture tree until Big Picture has been
- * opened; its own code even writes `findSP() || window`. Upstream still types
- * them as always-present (`declare const x: T`, `findSP(): Window`), so direct
- * consumers get a lying non-null type and their defensive `?.` guards read as
+ * Most of what @decky/ui exports is the answer of a search over Steam's modules,
+ * which is `undefined` when it misses, and its class maps come from a table that
+ * need not name every member (`docs/architecture/frontend-bundles.md`, "The class
+ * table"). It answers `findSP` from Steam's runtime state — `document.title`, else
+ * the focus controller's navigation trees — which carry no Big Picture tree until
+ * Big Picture has been opened; its own code even writes `findSP() || window`.
+ * Upstream still types them as always-present (`declare const x: T`,
+ * `findSP(): Window`), so direct consumers get a lying non-null type and their
+ * defensive `?.` guards read as
  * dead code. TS cannot re-type a `const`/function via `declare module`
  * augmentation, so this thin runtime re-export module re-declares each as
  * `T | undefined`, making the guards legitimate.
  *
- * Any future @decky/ui value sourced from a findClassModule-style probe, or from
- * Steam's runtime state, belongs here, typed honestly. A global Steam itself
+ * Any future @decky/ui value sourced from a search, from the class table or from
+ * Steam's runtime state belongs here, typed honestly. A global Steam itself
  * installs belongs here too, for the same reason and with the same shape: it is
  * a name this code reads off a foreign program and cannot make appear, so the
  * type has to admit that it may not be there.
@@ -24,10 +26,7 @@ import type { CSSProperties, FC, FocusEventHandler, PropsWithChildren, ReactNode
 
 import type { ToastData } from "../api/host";
 import {
-  findClassModule,
-  findModule,
-  findModuleExport,
-  type ClassModule,
+  findVar,
   ErrorBoundary as _ErrorBoundary,
   appActionButtonClasses as _appActionButtonClasses,
   basicAppDetailsSectionStylerClasses as _basicAppDetailsSectionStylerClasses,
@@ -36,23 +35,20 @@ import {
   quickAccessMenuClasses as _quickAccessMenuClasses,
   ScrollPanel as _ScrollPanel,
   Tabs as _Tabs,
+  toastClasses as _toastClasses,
   findSP as _findSP,
   getGamepadNavigationTrees as _getGamepadNavigationTrees,
   type TabsProps,
 } from "@decky/ui";
+
+import { findComponentAt } from "./steamScopes";
 
 export const appActionButtonClasses: typeof _appActionButtonClasses | undefined = _appActionButtonClasses;
 export const basicAppDetailsSectionStylerClasses: typeof _basicAppDetailsSectionStylerClasses | undefined =
   _basicAppDetailsSectionStylerClasses;
 export const appDetailsClasses: typeof _appDetailsClasses | undefined = _appDetailsClasses;
 export const playSectionClasses: typeof _playSectionClasses | undefined = _playSectionClasses;
-/**
- * Steam's runtime map also carries `Expanded`, the class its QAM host puts on
- * the placeholder the QAM's view tracks; upstream's type names `ViewPlaceholder`
- * beside it but not `Expanded`.
- */
-export const quickAccessMenuClasses: (typeof _quickAccessMenuClasses & { readonly Expanded?: string }) | undefined =
-  _quickAccessMenuClasses;
+export const quickAccessMenuClasses: typeof _quickAccessMenuClasses | undefined = _quickAccessMenuClasses;
 
 /**
  * What the tabbed page accepts beyond the four props `@decky/ui` declares.
@@ -71,8 +67,8 @@ export interface WideTabsProps extends TabsProps {
 }
 
 /**
- * Steam's L1/R1 tabbed page, found through a `findModuleByExport` probe on the
- * shape of its render function — so it is `undefined` whenever that probe misses.
+ * Steam's L1/R1 tabbed page, found by a search on the shape of its
+ * render function — so it is `undefined` whenever that probe misses.
  * Upstream types it `any`, which hides both the absence and the props; a
  * component type states what the frame actually passes it.
  */
@@ -109,8 +105,8 @@ export interface ScrollPanelProps {
  * before reaching a row. Reachability is bought the other way instead: every row
  * a reader must reach is a focusable row (`docs/architecture/qam-panel.md`).
  *
- * Reached through a `findModuleByExport` probe on its render function, so it is
- * `undefined` whenever that probe misses.
+ * Reached through a search on its render function, so it is `undefined` whenever
+ * that search misses.
  */
 export const ScrollPanel: FC<ScrollPanelProps> | undefined = _ScrollPanel;
 
@@ -160,7 +156,7 @@ export interface ControllerGlyphProps {
  * The value Steam's glyph component wants for **B**.
  *
  * It indexes Steam's own action-button enum — `A=0, B=1, X=2, Y=3, Left=4 … `
- * (`steamui/sp.js`, the enum whose members go on `HomeMenu=8, QuickMenu=9`
+ * (the enum in Steam's client whose members go on `HomeMenu=8, QuickMenu=9`
  * and reach `LeftTrigger=14, RightTrigger=15`) — which is a different
  * enum from `@decky/ui`'s `GamepadButton` (`INVALID=0, OK=1, CANCEL=2 …`), where
  * 1 is the A button. Passing the wrong one draws the wrong glyph rather than
@@ -173,8 +169,12 @@ export const GLYPH_BUTTON_B = 1;
 export const GLYPH_TRIGGER_LEFT = 14;
 export const GLYPH_TRIGGER_RIGHT = 15;
 
-const isMemoComponent = (value: unknown): boolean =>
-  typeof value === "object" && value !== null && (value as { $$typeof?: symbol }).$$typeof === Symbol.for("react.memo");
+/**
+ * Where Steam's own code draws the glyph as a silhouette: the name in front is
+ * the one the component goes by in that module. The two prop names and the value
+ * are Valve's own and survive minification.
+ */
+export const GLYPH_SITE = /jsxs?\)\(([\w$]+),\{[^{}]*button:[^{}]*bKnockout:!0/;
 
 /**
  * Steam's controller-glyph image: one button drawn the way the controller in
@@ -183,36 +183,15 @@ const isMemoComponent = (value: unknown): boolean =>
  * controller itself, which is why neither a lookalike SVG nor a typed letter is
  * an alternative: both would be wrong for someone.
  *
- * `@decky/ui` does not re-export it, so it is reached by a module probe: the
- * module exporting both `WD` (this glyph, which is the answer) and `XH` (the
- * footer's glyph-plus-label legend), each a `React.memo` object — both are mobx
- * observers, which is what one is at runtime. How many exports that module has
- * is deliberately not asked. In `steamui/sp.js` of the Deck's stable client
- * (1792618285) and its public beta (1794079253) the pair stands on exactly one
- * module.
+ * `@decky/ui` does not re-export it, and Steam wraps it as a mobx observer, whose
+ * own source is the wrapper's and names nothing. So it is found where Steam
+ * renders it ({@link GLYPH_SITE}).
  *
- * The names are webpack 5's deterministic export mangling
- * (`MangleExportsPlugin`): each is a hash of Valve's ORIGINAL export name
- * reduced into a range set by how many exports the module has — one character
- * for two exports, two characters for 3 to 172, the first character the same
- * in both. So an export name holds from one Steam build to the next: short of
- * a hash collision or a change to Valve's webpack setup, it moves only when
- * Valve renames the original or the module's export count leaves its bracket —
- * back down to two would most likely make these `W` and `X` again.
- * This is the one home of that rule; the other probes that name it point here.
- *
- * `undefined` the day that happens, so every caller keeps a fallback rather
- * than a hole where the glyph was.
+ * `undefined` the day no such place is left, so every caller keeps a fallback
+ * rather than a hole where the glyph was.
  */
-export const ControllerGlyph: FC<ControllerGlyphProps> | undefined = findModule((m: unknown) => {
-  try {
-    if (typeof m !== "object" || m === null) return false;
-    const exports = m as Record<string, unknown>;
-    return isMemoComponent(exports.WD) && isMemoComponent(exports.XH);
-  } catch {
-    return false;
-  }
-})?.WD;
+export const ControllerGlyph: FC<ControllerGlyphProps> | undefined = findComponentAt(GLYPH_SITE) as
+  FC<ControllerGlyphProps> | undefined;
 
 /** One notification as Steam's store carries it, with our own toast as its payload. */
 export interface SteamNotification {
@@ -277,40 +256,17 @@ export interface SteamToastRenderer {
 }
 
 /**
- * *predicate* as a `findModuleExport` filter that answers no, and says so,
- * where it throws. `@decky/ui` catches a throwing filter only from 4.11.1 on,
- * and the coexistence bundle searches with Decky Loader's copy: under a loader
- * built against an older one, a throw would end the search, and with it the
- * evaluation of this module and the whole panel.
- */
-const passingOverThrows =
-  (searchedFor: string, predicate: (e: unknown) => boolean) =>
-  (e: unknown): boolean => {
-    try {
-      return predicate(e);
-    } catch (error) {
-      console.warn(`[Tender] the search for ${searchedFor} passed over an export that threw`, error);
-      return false;
-    }
-  };
-
-/**
  * Steam's toast renderer, the component every notification is drawn through.
  *
- * Found by the string its own body contains — it opens its result with
- * `controller:"notification",method:` — because the module exports it under a
- * minified name, which moves whenever Valve renames it or the module's export
- * count leaves its bracket ({@link ControllerGlyph} has the rule).
+ * Found by what its own body contains: it opens its result with the two property
+ * names and the one value below. No module exports it.
  *
  * What it would draw for a notification of ours, and why `utils/steamToaster.tsx`
  * puts a drawing in front of it, is on the docs page
  * (`docs/architecture/frontend-bundles.md`).
  */
-export const ToastRenderer: SteamToastRenderer | undefined = findModuleExport(
-  passingOverThrows("Steam's toast renderer", (e) => {
-    const source = (e as { toString?: () => unknown } | undefined)?.toString?.();
-    return typeof source === "string" && source.includes('controller:"notification",method:');
-  }),
+export const ToastRenderer: SteamToastRenderer | undefined = findVar(
+  (e: unknown) => typeof e === "function" && e.toString().includes("controller:`notification`,method:"),
 );
 
 /** Steam's FriendsUI store, reduced to the flag the wide pages read. */
@@ -323,14 +279,10 @@ export interface SteamFriendsUIStore {
  * (`docs/architecture/qam-panel.md`, "Two widths").
  *
  * Found by the field its message handler sets and the getter the wrapper reads
- * rather than by its export name, which is minified ({@link ControllerGlyph}
- * has the rule for those names).
+ * rather than by a name, which is minified.
  */
-export const FriendsUIStore: SteamFriendsUIStore | undefined = findModuleExport(
-  passingOverThrows(
-    "Steam's FriendsUI store",
-    (e) => typeof e === "object" && e !== null && "m_bQamFriendsExpanded" in e && "qamFriendsExpanded" in e,
-  ),
+export const FriendsUIStore: SteamFriendsUIStore | undefined = findVar(
+  (e: unknown) => typeof e === "object" && e !== null && "m_bQamFriendsExpanded" in e && "qamFriendsExpanded" in e,
 );
 
 /**
@@ -347,9 +299,9 @@ export const NotificationStore: SteamNotificationStore | undefined = (
 /**
  * Whether *value* is a component whose render function's source names *name*.
  *
- * Steam's Quick Access renderers are exported under minified single letters,
- * and their component names survive only inside the function bodies — so the
- * source text is the only handle there is, as it is for Decky.
+ * Steam's Quick Access renderers go by minified names, and their component names
+ * survive only inside the function bodies — so the source text is the only handle
+ * there is, as it is for Decky.
  */
 export const rendersNamed =
   (name: string) =>
@@ -364,32 +316,19 @@ export const rendersNamed =
   };
 
 /**
- * The module Steam draws its Quick Access menu from: the one exporting the
- * browser view Gaming Mode uses, beside the embedded one. Tender's own Quick
- * Access entry is installed into its renderers (`qam/installEntry.tsx`).
- *
- * Asked the way `findModuleByExport` asks — any export of the module, or of its
- * `default`, rendering `QuickAccessMenuBrowserView` — through `findModule`, so
- * the search runs once, when this module is evaluated, like every other here.
- * One difference: a module whose exports throw on read answers no here, where
- * `findModuleByExport` reads each export outside its own catch
- * (`dist/webpack.js`) and the throw would end the search and this module's
- * evaluation with it.
+ * The renderers Steam draws its Quick Access menu with: the browser view Gaming
+ * Mode uses, and the embedded one. Tender's own Quick Access entry is installed
+ * into both (`qam/installEntry.tsx`).
  */
-export const QuickAccessMenuBrowserView: Readonly<Record<string, unknown>> | undefined = findModule((m: unknown) => {
-  try {
-    if (typeof m !== "object" || m === null || m === window) return false;
-    return Object.values(m).some(rendersNamed("QuickAccessMenuBrowserView"));
-  } catch {
-    return false;
-  }
-});
+export const QuickAccessMenuBrowserView: object | undefined = findVar(rendersNamed("QuickAccessMenuBrowserView"));
+export const QuickAccessMenuEmbedded: object | undefined = findVar(rendersNamed("QuickAccessMenuEmbedded"));
 
 /**
  * The class names Steam's own notification templates are drawn with.
  *
- * Several class maps carry these template names; exactly one carries
- * `ShortTemplate`, which is what the probe keys on.
+ * `StandardTemplateDesktop`, `DesktopToastTemplate` and `Multiline` are not in the
+ * package's class table (`@decky/ui` 5.0.4), so a toast on the desktop client is
+ * drawn without its box.
  */
 export interface ToastClasses {
   readonly ShortTemplate?: string;
@@ -409,12 +348,11 @@ export interface ToastClasses {
   readonly NewIndicator?: string;
 }
 
-export const toastClasses: ToastClasses | undefined =
-  findClassModule((m: ClassModule) => Boolean(m.ShortTemplate)) ?? undefined;
+export const toastClasses: ToastClasses | undefined = _toastClasses;
 
 /**
- * Steam's own error boundary, which `@decky/ui` reaches with a `findModuleExport`
- * predicate — so it is `undefined` whenever that predicate misses, where
+ * Steam's own error boundary, which `@decky/ui` reaches with a search
+ * — so it is `undefined` whenever that search misses, where
  * upstream types it as a component that is always there.
  *
  * It is what keeps a throw inside a toast of ours from reaching Steam's

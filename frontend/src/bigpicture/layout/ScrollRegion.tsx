@@ -21,7 +21,7 @@
  * The room Steam's focus ring needs is here for the same reason — see
  * `FOCUS_RING_REACH`.
  *
- * The panel comes from a webpack probe that can miss, and a page whose regions
+ * The panel comes from a search that can miss, and a page whose regions
  * silently vanish would be worse than one that scrolls without what the panel
  * adds on top — so the fallback keeps the region, its bounds and its place in
  * the focus tree, and gives up Steam's scroll padding, its own focus-ring root
@@ -47,7 +47,7 @@ export interface ScrollRegionProps {
    * Marks the scrolling element itself, so a caller that has to move the scroll
    * — rather than let focus move it — can find it from a ref it already holds.
    * A ref is not offered instead: Steam's scroll panel is reached through a
-   * webpack probe and nothing establishes that it forwards one, while an
+   * search and nothing establishes that it forwards one, while an
    * attribute lands on the element either way (the panel spreads what it does
    * not destructure onto the base `Focusable`).
    */

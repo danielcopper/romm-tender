@@ -1,3 +1,6 @@
+// First, and it has to stay first: why is the module's own.
+import "./boot/takeSteamModules";
+
 import { definePanel, addEventListener, toaster } from "./api/host";
 import { showToast, DISPLAY_NAME } from "./utils/toast";
 import { useState, useRef, useEffect, FC, type ReactNode } from "react";
@@ -91,7 +94,6 @@ import {
   pageEntryStop,
   placeEntryFocus,
 } from "./utils/entryFocus";
-import { QuickAccessMenuBrowserView } from "./utils/deckyUiInternals";
 import { setNotificationsUnavailable } from "./utils/notificationsHealth";
 import { QUICK_ACCESS_MISSING_TOAST, recordStartupMiss } from "./utils/startupMissNotice";
 import { TOAST_READINESS_DEADLINE_MS, waitUntilSteamServicesInitialized } from "./utils/steamReadyForToasts";
@@ -422,7 +424,7 @@ function registerAppIds(map: Record<string, number[]>): void {
 }
 
 /** The two start-up checks, as the backend log names them. */
-const MODULES_CHECK = "Steam's module registry";
+const MODULES_CHECK = "Steam's modules";
 const INTERNALS_CHECK = "Steam internals";
 
 /**
@@ -1242,17 +1244,9 @@ const tender = definePanel(() => {
  * Decky's; nothing else in the tree calls the factory, so without it the panel
  * is built for nobody.
  *
- * Nothing is awaited and nothing branches on the result: without a renderer to
- * patch the panel never appears, and there is no second way to show it that a
- * fallback could take. A module that is missing is the start-up check's to
- * report, with its warning and, where a toast can be raised, its toast; what is
- * left for this line is an installation that found no renderer in a module the
- * check did find, which a change to either of the two predicates alone would
- * bring about, and which raises no toast.
+ * Nothing is awaited and nothing is answered: without a renderer to patch the
+ * panel never appears, and there is no second way to show it that a fallback
+ * could take. A renderer that is missing is the start-up check's to report, with
+ * its warning and, where a toast can be raised, its toast.
  */
-const quickAccessEntry = installQuickAccessEntry(tender);
-if (!quickAccessEntry.patched && QuickAccessMenuBrowserView !== undefined) {
-  logWarn(
-    "Steam's Quick Access module was found but holds no renderer Tender's entry can be installed into, so there is no tab to mount the panel behind.",
-  );
-}
+installQuickAccessEntry(tender);

@@ -18,8 +18,8 @@
  * one happened before it renders anything.
  *
  * **One name missing means one predicate went stale. All of them missing means
- * something more basic** — the globals bundle never ran, or Steam's module
- * registry was read before it was complete. That difference is the single fact
+ * something more basic** — the globals bundle never ran, or Steam's modules were
+ * read before they were complete. That difference is the single fact
  * that leads to a repair, so it is what `describeFailure` reports — together
  * with WHOSE copy of `@decky/ui` ran the stale predicate, which is not the same
  * in the two panel bundles and is answered by `searchingCopy.ts`.
@@ -36,9 +36,9 @@
  * ## What this file can and cannot see
  *
  * **Nothing this check asks is answered by Steam's RUNTIME STATE.** Every entry
- * below reads Steam's module registry or a global our own bootstrap installed —
- * one registry, the same one in Big Picture and in the desktop client — and not
- * what Steam has mounted or focused. A name answered that way has no verdict to
+ * below reads Steam's modules or a global our own bootstrap installed — the same
+ * modules in Big Picture and in the desktop client — and not what Steam has
+ * mounted or focused. A name answered that way has no verdict to
  * give at the moment this runs and belongs in {@link ASKED_LIVE}, whose entries
  * are asked by their own consumers when they are needed.
  *
@@ -91,6 +91,7 @@ import {
   quickAccessMenuClasses,
   toastClasses,
 } from "../utils/deckyUiInternals";
+import { clientUsesClass } from "../utils/steamScopes";
 import type { SearchingCopy } from "./searchingCopy";
 import type { MissedName } from "./startupMiss";
 import type { SteamFeature } from "./steamInternals";
@@ -195,9 +196,13 @@ const truthyUnexported = (
 });
 
 /**
- * A member Tender reads by name off a class map, asked only of a map that is
- * there: a missing map is its own entry's miss, and counting its members as
- * well would charge a search of `@decky/ui`'s to Tender ({@link searchOwner}).
+ * A member Tender reads by name off a class map, asked of the running client: the
+ * map itself is a table `@decky/ui` ships and is there whatever Steam did
+ * (`docs/architecture/frontend-bundles.md`, "The class table").
+ *
+ * Asked only of a map that is there: a missing map is its own entry's miss, and
+ * counting its members as well would charge a name of `@decky/ui`'s to Tender
+ * ({@link searchOwner}).
  */
 const classMapMember = <M extends object>(
   mapName: string,
@@ -209,7 +214,9 @@ const classMapMember = <M extends object>(
   name: `${mapName}.${member}`,
   found: () => {
     const classes = map();
-    return classes === undefined || Boolean(classes[member]);
+    if (classes === undefined) return true;
+    const className = classes[member];
+    return typeof className === "string" && clientUsesClass(className);
   },
   deckyUiExport: false,
   absenceCost,
@@ -250,24 +257,11 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // panel's failure when they are absent is indistinguishable from a stale
   // predicate, while the repair is completely different.
   //
-  // **Only `SP_REACTDOM` can ever report missing from inside this bundle**, and
-  // the other two are here for a different reader. Measured by parsing both
-  // built artefacts and keeping the references that stand outside every function
-  // body: `SP_REACT` and `SP_JSX` are each read at one such site and
-  // `SP_REACTDOM` at none, in both bundles. In `dist/index.js` the two sites are
-  // lines 852 (react-icons' `IconContext`) and 4969 (a module-scope `SP_JSX.jsx`
-  // from `PlatformDetail.tsx`); in `dist/index-coexistence.js` the same two are
-  // at 231 and 4348. All four run before `definePanel`'s factory can be
-  // obtained, so with either global unset the bundle throws at import, this
-  // check never runs, and nothing it would have said is written anywhere.
-  //
-  // They are listed anyway because these three names are also what
-  // `GlobalsReport.installed` answers for, and that report is there for the
-  // injector to read out of `dist/globals.js` — a bundle that imports none of
-  // this — before it decides whether to load the panel at all (#1900). Nothing
-  // reads it yet. Once something does, a panel that would throw at import is
-  // never loaded, which is the whole value of the guard in `steamGlobals.ts`
-  // that keeps a missed JSX search from reporting as a hit.
+  // **Only `SP_REACTDOM` can report missing from inside this bundle**: the other
+  // two are read at module scope in its import graph, so a panel loaded without
+  // one of them throws at import and this check never runs. They are listed
+  // anyway because these three names are also what `GlobalsReport.installed`
+  // answers for, which is what the injector reads before it imports the panel.
   truthyUnexported("SP_REACT", "panel", () => window.SP_REACT),
   truthyUnexported("SP_REACTDOM", "panel", () => window.SP_REACTDOM),
   truthyUnexported("SP_JSX", "panel", () => window.SP_JSX),
@@ -302,6 +296,12 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // optional-chained or guarded by one that is — `qamExpansion.ts:50` is a
   // plain member read, reached only from the true arm of line 49's `?.` test.
   //
+  // The maps come from a table `@decky/ui` ships, so in the standalone bundle
+  // these entries always answer: one missing means a Decky Loader whose copy
+  // lacks the name. Whether the running client still uses a class is asked of the
+  // members further down, whose loss a reader notices; the others keep the
+  // fallback their row names, with nothing reported.
+  //
   // What the absence costs is per map and is a table rather than a paragraph,
   // because a paragraph is summarised and a cell is checked. Every row below
   // was swept from every non-test module under `frontend/src/`; the enclosing
@@ -334,7 +334,7 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   truthy("playSectionClasses", "diagnostic", () => playSectionClasses),
   truthy("quickAccessMenuClasses", "panel", () => quickAccessMenuClasses),
   // `@decky/ui` does not export the controller glyph at all —
-  // `deckyUiInternals.ts` reaches it with a `findModule` predicate of our own,
+  // `deckyUiInternals.ts` reaches it with a predicate of our own,
   // so it is our search in both bundles.
   //
   // The one name whose absence is cosmetic. Both its consumers draw something
@@ -351,7 +351,7 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // declines to push at all while one is missing; why, and why the error
   // boundary is one of the three, is on `docs/architecture/frontend-bundles.md`.
   //
-  // The renderer is a module probe of ours and the store is a global Steam
+  // The renderer is a search of ours and the store is a global Steam
   // installs, so neither is a `@decky/ui` export. The error boundary is one.
   truthyUnexported(NOTIFICATION_LOOKUPS.renderer, "feature", () => ToastRenderer, "notifications"),
   truthyUnexported(NOTIFICATION_LOOKUPS.store, "feature", () => NotificationStore, "notifications"),
@@ -360,20 +360,28 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // toast still appears and still says what it says, in an unstyled box —
   // `utils/steamToast.tsx` reads every one of them optionally, so a miss costs
   // the layout and nothing else.
-  truthyUnexported("toastClasses", "appearance", () => toastClasses, "notificationLook"),
+  truthy("toastClasses", "appearance", () => toastClasses, "notificationLook"),
+  classMapMember("toastClasses", () => toastClasses, "ShortTemplate", "appearance", "notificationLook"),
 
-  // The module Steam draws its game page's route from, which is where Tender's
+  // The component Steam draws its game page's route with, which is where Tender's
   // own section is installed (`bigpicture/patches/installGamePagePatch.ts`). A
-  // search of ours in both bundles: `@decky/ui` reads the module registry and
-  // never the factory sources this one matches on, so no copy of the package
-  // can be asked about the name.
+  // search of ours in both bundles, and beside it the two classes of Steam's that
+  // section is placed by.
   //
   // It costs a feature and never the panel: with it missing every page of the
   // panel renders and works, and what is lost is Steam's game page carrying no
   // Tender section — no play button of ours, no game info panel.
-  truthyUnexported("AppDetailsRoute", "feature", () => AppDetailsRoute().length > 0, "gamePage"),
+  truthyUnexported("AppDetailsRoute", "feature", () => AppDetailsRoute, "gamePage"),
+  classMapMember("appDetailsClasses", () => appDetailsClasses, "InnerContainer", "feature", "gamePage"),
+  classMapMember(
+    "basicAppDetailsSectionStylerClasses",
+    () => basicAppDetailsSectionStylerClasses,
+    "PlaySection",
+    "feature",
+    "gamePage",
+  ),
 
-  // The module Steam draws its Quick Access menu with, which Tender's own entry
+  // The component Steam draws its Quick Access menu with, which Tender's own entry
   // is installed into (`qam/installEntry.tsx`). A search of ours in both
   // bundles. It costs a feature rather than the panel: without it the panel is
   // built and cannot be reached, and the game page's section, the launch check
@@ -391,7 +399,7 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "ViewPlaceholder", "feature", "widePages"),
   classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "Expanded", "feature", "widePages"),
 
-  // React's client module in Steam's registry, which the desktop surface
+  // React's client module among Steam's, which the desktop surface
   // mounts its own trees with (`desktop/desktopWindow.ts`). Asked only in the
   // build that carries that surface: in every other build the stamp folds this
   // entry away, and declaring the desktop modules free of side effects leaves
@@ -430,9 +438,8 @@ export const UNVERIFIABLE: Readonly<Record<string, string>> = {
  * Both answer with what they found and can find nothing, which is what keeps
  * them out of {@link UNVERIFIABLE}.
  *
- * What separates both from {@link STEAM_LOOKUPS} is the axis they search. A
- * module registry is one registry, the same one in Big Picture and in the
- * desktop client. What Steam has mounted and what has focus is neither — the
+ * What separates both from {@link STEAM_LOOKUPS} is the axis they search. Steam's
+ * modules are the same in Big Picture and in the desktop client. What Steam has mounted and what has focus is neither — the
  * same question answers differently a second later — so a reading taken when the
  * injector evaluates this bundle answers for a moment nobody chose, and refusing
  * to mount the panel on it reports a fault that does not exist.
@@ -468,20 +475,18 @@ export const PACKAGE_OWN: Readonly<Record<string, string>> = {
   afterPatch: "the package's own patcher",
   beforePatch: "the package's own patcher, asked to run before the original",
   createReactTreePatcher: "the package's own tree patcher",
-  findClassModule: "the class-map reader itself",
   findInReactTree: "the package's own tree walk",
-  findModule: "the module-cache reader itself",
-  findModuleByExport: "the module-cache reader itself, asked by export",
-  findModuleExport: "the module-cache reader itself, asked about exports rather than modules",
+  findModule: "the reader of Steam's module exports itself",
+  findVar: "the reader of Steam's module scopes itself",
   findInTree: "the package's own walk over any object graph, here a fiber's `return` chain",
   getReactInstance: "the package's own reader of the fiber a DOM element is mounted from",
   getReactRoot: "the package's own reader of a mounted React root",
   GamepadButton: "a TypeScript enum, compiled into the bundle",
   injectFCTrampoline: "the package's own function-component patcher; it searches for nothing",
-  modules:
-    "the module cache itself — the Map every `findModule` above reads, filled once when the " +
-    "package loads. It is always a Map, so asking whether it is there answers nothing; what an " +
-    "empty one costs is reported by the searches over it, each under its own name",
+  moduleScopes:
+    "the scopes of Steam's modules themselves — the Map every `findVar` reads, filled before the " +
+    "package's components are evaluated. It is always a Map, so asking whether it is there answers " +
+    "nothing; what an empty one costs is reported by the searches over it, each under its own name",
 };
 
 /** What the check found. */
@@ -661,8 +666,8 @@ const nothingAnswered = (report: StartupReport): boolean => report.missing.lengt
  * {@link describeSurvivedMiss} instead, in the log.
  *
  * All of them missing is not "many predicates broke at once" — it is the
- * globals bundle never having run, or Steam's registry having been read before
- * it was complete. That answer is about the bootstrap rather than about either
+ * globals bundle never having run, or Steam's modules having been read before
+ * they were complete. That answer is about the bootstrap rather than about either
  * copy of `@decky/ui`, so the searching copy does not enter it. The sentence
  * tells the reader Tender started before Steam was ready and to restart Steam;
  * that is the plain reading of the second cause only, and the first is not

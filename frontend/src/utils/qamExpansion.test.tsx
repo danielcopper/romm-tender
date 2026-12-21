@@ -49,7 +49,7 @@ const PROBE_CLASSES = { ActiveTab: ACTIVE_TAB_CLASS, TabGroupPanel: TAB_PANEL_CL
 type QamExpansion = typeof import("./qamExpansion");
 
 /**
- * A fresh copy of the module with `classes` as the webpack probe's answer.
+ * A fresh copy of the module with `classes` as the search's answer.
  * `vi.doMock` rather than a hoisted `vi.mock`: the hoisted factory's result is
  * cached for the file, so both probe outcomes could not be exercised in one run.
  */

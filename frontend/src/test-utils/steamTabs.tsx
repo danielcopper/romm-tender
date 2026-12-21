@@ -3,7 +3,7 @@ import { Focusable, type GamepadEvent } from "@decky/ui";
 import type { WideTabsProps } from "../utils/deckyUiInternals";
 
 /**
- * A stand-in for Steam's tabbed page, which is a webpack probe with no answer
+ * A stand-in for Steam's tabbed page, which is a search with no answer
  * under happy-dom: a tab button per tab, marked `aria-selected` while it is the
  * active one and holding its title and its `renderTabAddon`, and the active
  * tab's content. Steam's own falls back to the first

@@ -31,7 +31,7 @@ function navigateTo(path: string): void {
   (window as unknown as Manager).MainWindowBrowserManager = { m_lastLocation: { pathname: path } };
 }
 
-/** React's real client, standing in for the one in Steam's module registry, keeping every root it creates. */
+/** React's real client, standing in for the one among Steam's modules, keeping every root it creates. */
 function reactClient() {
   const roots: Root[] = [];
   const client = {

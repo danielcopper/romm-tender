@@ -28,7 +28,7 @@ export interface Column {
    * and is never remounted.
    *
    * A key rather than a ref that scrolls the region back: Steam's scroll panel
-   * is reached through a webpack probe and nothing establishes that it forwards
+   * is reached through a search and nothing establishes that it forwards
    * one, while a key needs no handle on the element at all.
    */
   regionKey?: string;

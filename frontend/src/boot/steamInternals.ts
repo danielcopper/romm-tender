@@ -290,7 +290,6 @@ export const STEAM_INTERNALS: readonly SteamInternal[] = [
   // `boot/steamGlobals.ts` asks the second where the first is missing.
   { path: "App.BFinishedInitBeforeLogin", asked: "call", ...STEAM_READY, oneOf: "init finished" },
   { path: "App.BFinishedInitStageOne", asked: "call", ...STEAM_READY, oneOf: "init finished" },
-  { path: "webpackChunksteamui", asked: "read", ...cost("gamePage") },
   { path: "steamloopback.host/customimages", asked: ADDRESS, ...THUMBNAILS, untypedIn: ["utils/artworkThumbs.ts"] },
 
   { path: "g_PopupManager", asked: "read", ...DESKTOP },
@@ -331,6 +330,7 @@ export const NOT_STEAM_INTERNALS: Readonly<Record<string, string>> = {
   DFL: "Decky Loader's",
   DeckyPluginLoader: "Decky Loader's",
   __TENDER_INSTALL_GLOBALS: "Tender's own",
+  __TENDER_STEAM_MODULES: "Tender's own",
   MutationObserver: "the DOM's, taken from the window it observes",
   ResizeObserver: "the DOM's, taken from the window it observes",
 };

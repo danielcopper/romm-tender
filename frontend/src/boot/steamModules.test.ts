@@ -90,11 +90,10 @@ function importedValueNames(): string[] {
  * Every name shipped source resolves off Steam FOR ITSELF, in the four shapes
  * one is written in today.
  *
- * The first is `export const X = findModule…(`. `findModule` and its siblings
- * are `@decky/ui`'s readers of Steam's module cache, but the predicate handed
- * to one is ours and runs in both bundles — which is the whole of what "Tender
- * runs this search itself" means, and the only thing that makes a repair
- * Tender's to name.
+ * The first is `export const X = findModule(` or `findVar(`. Both are
+ * `@decky/ui`'s readers of Steam's modules, but the predicate handed to one is
+ * ours and runs in both bundles — which is the whole of what "Tender runs this
+ * search itself" means, and the only thing that makes a repair Tender's to name.
  *
  * The second is `export const X = (window as …).X`, a global STEAM installs
  * that nothing in `@decky/ui` reaches at all. No copy of the package can be
@@ -103,16 +102,16 @@ function importedValueNames(): string[] {
  * Tender is what reads the old place. The exported name must match the
  * property read, or the entry is about a different global than it claims.
  *
- * The third is `export const X = searchSteamFactories(`, a reader of ours over
- * Steam's module FACTORIES. `@decky/ui` has no such reader — every one of its
- * own asks the loaded exports — so both the search and the predicate are
- * Tender's in both bundles, which is the same property the first shape carries
- * and is why the repair is the same.
+ * The third is `export const X = findComponentAt(`, a reader of ours over the
+ * scopes of Steam's modules (`utils/steamScopes.ts`), so both the search and the
+ * predicate are Tender's in both bundles, which is the same property the first
+ * shape carries and is why the repair is the same.
  *
  * The fourth is `classMapMember("map", () => map, "Member", …)`, an entry of
- * the check itself for a member Tender reads by name off a class map. Whose
- * search found the map does not matter to it: the member's name is the one
- * this version of Tender knows, so a newer Tender is the repair. The name the
+ * the check itself for a member Tender reads by name off a class map, asked of
+ * the running client. Whose copy the map came from does not matter to it: the
+ * member's name is the one this version of Tender knows, so a newer Tender is the
+ * repair. The name the
  * entry gives must match the map it reads, or the entry is about another map.
  *
  * **What the regexes see is narrower than those sentences**: a probe behind a
@@ -128,15 +127,13 @@ function tenderOwnSearchNames(): string[] {
   const names = new Set<string>();
   for (const relative of shippedSources()) {
     const source = readFileSync(`${SRC_DIR}${relative}`, "utf8");
-    for (const match of source.matchAll(
-      /export\s+const\s+(\w+)\s*(?::[^=]*?)?=\s*find(?:Module|ClassModule)\w*\s*\(/g,
-    )) {
+    for (const match of source.matchAll(/export\s+const\s+(\w+)\s*(?::[^=]*?)?=\s*find(?:Module|Var)\s*\(/g)) {
       names.add(match[1]!);
     }
     for (const match of source.matchAll(/export\s+const\s+(\w+)\s*:[^=]*?=\s*\(\s*window\s+as[^)]*\)\s*\.\s*(\w+)/g)) {
       if (match[1] === match[2]) names.add(match[1]!);
     }
-    for (const match of source.matchAll(/export\s+const\s+(\w+)\s*(?::[^=]*?)?=\s*searchSteamFactories\s*\(/g)) {
+    for (const match of source.matchAll(/export\s+const\s+(\w+)\s*(?::[^=]*?)?=\s*findComponentAt\s*\(/g)) {
       names.add(match[1]!);
     }
     for (const match of source.matchAll(/classMapMember\(\s*"(\w+)",\s*\(\)\s*=>\s*(\w+),\s*"(\w+)"/g)) {
@@ -154,7 +151,7 @@ const DIST_DIR = `${process.cwd()}/node_modules/@decky/ui/dist/`;
  *
  * `document.title` is `findSP`'s first question; the other two are the package's
  * own readers of the focus controller, which is where every navigation tree is
- * reached from. None of them asks Steam's module registry — they ask what Steam
+ * reached from. None of them asks Steam's modules — they ask what Steam
  * has mounted, which is what makes a start-up reading of them no verdict.
  */
 const RUNTIME_STATE_READS = ["getGamepadNavigationTrees(", "getFocusNavController(", "document.title"];
@@ -180,7 +177,7 @@ const RUNTIME_STATE_READERS = ["getFocusNavController", "getGamepadNavigationTre
  *
  * What the sweep cannot see it says nothing about: such a name can sit in
  * {@link STEAM_LOOKUPS} unflagged, which is the shape this cut removed by hand.
- * What the narrowness cannot do is put a registry search onto the live list in
+ * What the narrowness cannot do is put a search over Steam's modules onto the live list in
  * silence — a name the sweep did not derive fails the equality there.
  */
 /** Every shipped `.js` of the installed package — the source both sweeps below read. */
@@ -273,11 +270,11 @@ describe("the start-up check's coverage of what the panel imports", () => {
   });
 
   it("classifies as asked-live exactly the imported names that read Steam's runtime state", () => {
-    // The axis, mechanized: the check asks Steam's module registry or a
+    // The axis, mechanized: the check asks Steam's modules or a
     // bootstrap global, and a name answered by what Steam has mounted or focused
     // has no verdict to give at start-up. Both directions, because either one
     // alone is a hole — a live name left off the list is a panel refused over a
-    // tree Big Picture had not built yet, and a registry search moved onto it is
+    // tree Big Picture had not built yet, and a search moved onto it is
     // a search nothing asks any more.
     const imported = new Set(importedValueNames());
     expect(runtimeStateNames().filter((name) => imported.has(name))).toEqual(Object.keys(ASKED_LIVE).sort());
@@ -312,7 +309,7 @@ describe("the start-up check's coverage of what the panel imports", () => {
     // What `describeSurvivedMiss` says when nothing that missed is a @decky/ui
     // export: Tender looks these up itself, so a newer Tender is the repair.
     // True of `ControllerGlyph`, which `utils/deckyUiInternals.ts` reaches with
-    // a `findModule` predicate of ours in both bundles, and of
+    // a predicate of ours in both bundles, and of
     // `NotificationStore`, a global Steam itself installs that no copy of the
     // package reaches — and false of the `SP_*` globals, which a React
     // bootstrap installs and which the frontend cannot attribute to a program
@@ -334,9 +331,11 @@ describe("the start-up check's coverage of what the panel imports", () => {
   it("sweeps all four shapes a lookup of Tender's own is written in, so none can stop matching in silence", () => {
     // The guard the sweep above needs for itself: it answers a set, and an
     // empty one passes that filter for every name there is. One name per shape,
-    // because the four regexes fail independently — a probe read, a global
-    // read, a scan over Steam's module factories and a class map's member.
+    // because the four regexes fail independently — a search by one variable, a
+    // global read, a search by where a component is rendered and a class map's
+    // member.
     const ownSearches = new Set(tenderOwnSearchNames());
+    expect(ownSearches).toContain("ToastRenderer");
     expect(ownSearches).toContain("ControllerGlyph");
     expect(ownSearches).toContain("NotificationStore");
     expect(ownSearches).toContain("AppDetailsRoute");
@@ -422,7 +421,7 @@ describe("what the start-up check hands the log line", () => {
   });
 
   it("reports the FriendsUI store's search, when it finds nothing, with a loss that names the wide pages", () => {
-    // The suite's `findModuleExport` answers nothing, which is the store's
+    // The suite's `findVar` answers nothing, which is the store's
     // search missing on a Steam that moved it.
     const report = checkSteamModules();
     const missed = describeMissedLookups(report).missed.filter((name) => name.name === "FriendsUIStore");
@@ -437,9 +436,12 @@ describe("what the start-up check hands the log line", () => {
   describe("the class map's two classes the wide pages' wrapper reads", () => {
     const MEMBERS = ["quickAccessMenuClasses.ViewPlaceholder", "quickAccessMenuClasses.Expanded"];
 
-    /** Every name the check misses with *classes* for the QAM's class map. */
-    const missedWith = async (classes: Record<string, string> | undefined) => {
+    /** Every name the check misses with *classes* for the QAM's class map, on a client that uses *inSteam*. */
+    const missedWith = async (classes: Record<string, string> | undefined, inSteam: readonly string[]) => {
       vi.resetModules();
+      const { moduleScopes } = await import("@decky/ui");
+      moduleScopes.clear();
+      moduleScopes.set("chunk.js", { ...inSteam });
       vi.doMock("../utils/deckyUiInternals", async (importOriginal) => ({
         ...(await importOriginal<typeof import("../utils/deckyUiInternals")>()),
         quickAccessMenuClasses: classes,
@@ -449,8 +451,8 @@ describe("what the start-up check hands the log line", () => {
     };
 
     /** The check's misses among the two members with *classes* for the QAM's class map. */
-    const checkWith = async (classes: Record<string, string> | undefined) =>
-      (await missedWith(classes)).filter((name) => MEMBERS.includes(name.name));
+    const checkWith = async (classes: Record<string, string> | undefined, inSteam: readonly string[] = ["v", "e"]) =>
+      (await missedWith(classes, inSteam)).filter((name) => MEMBERS.includes(name.name));
 
     afterEach(() => {
       vi.doUnmock("../utils/deckyUiInternals");
@@ -469,12 +471,18 @@ describe("what the start-up check hands the log line", () => {
       expect(noticeFeatures(missed)).toEqual([STEAM_FEATURES.widePages]);
     });
 
-    it("finds both in a class map that carries them", async () => {
+    it("finds both in a class map that carries them, on a client that uses them", async () => {
       expect(await checkWith({ Title: "t", ViewPlaceholder: "v", Expanded: "e" })).toEqual([]);
     });
 
+    it("reports a class the running client no longer uses, which the table answers for all the same", async () => {
+      expect(await checkWith({ Title: "t", ViewPlaceholder: "v", Expanded: "e" }, ["v", "newer"])).toEqual([
+        { name: "quickAccessMenuClasses.Expanded", absenceCost: "feature", features: ["widePages"] },
+      ]);
+    });
+
     it("leaves a missing class map to its own entry rather than counting its members as Tender's misses", async () => {
-      const missed = await missedWith(undefined);
+      const missed = await missedWith(undefined, []);
 
       expect(missed.filter((name) => MEMBERS.includes(name.name))).toEqual([]);
       expect(missed).toContainEqual(expect.objectContaining({ name: "quickAccessMenuClasses" }));
@@ -532,7 +540,7 @@ describe("what the start-up check reports", () => {
 
   it("says something more basic happened when nothing at all resolved", () => {
     // The one fact that leads to a repair: a run of broken predicates and a
-    // registry that was never readable are different faults, and only the
+    // client whose modules were never readable are different faults, and only the
     // second is fixed by looking at the bootstrap rather than at Steam.
     const report = checkSteamModules([lookup("Focusable", false), lookup("Tabs", false)]);
     expect(describeFailure(report, ours)).toContain("Tender started before Steam was ready.");

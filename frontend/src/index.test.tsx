@@ -117,7 +117,7 @@ vi.mock("./boot/steamModules", async () => {
 // the install itself reaches Steam and is device-verified only. What this
 // file exercises is the factory, which it calls itself.
 vi.mock("./qam/installEntry", () => ({
-  installQuickAccessEntry: vi.fn(() => ({ patched: true })),
+  installQuickAccessEntry: vi.fn(),
 }));
 
 vi.mock("./bigpicture/patches/gameDetailPatch", () => ({
@@ -507,10 +507,10 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       checked: 33,
     };
     panelFactory();
-    const lines = linesOf("Steam's module registry");
+    const lines = linesOf("Steam's modules");
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(
-      'start-up check "Steam\'s module registry": missed — ControllerGlyph (appearance: controller button icons), ' +
+      'start-up check "Steam\'s modules": missed — ControllerGlyph (appearance: controller button icons), ' +
         "playSectionClasses (diagnostic). 2 of 33 searches into Steam's interface found nothing.",
     );
     expect(lines[0]!.split("2 of 33")).toHaveLength(2);
@@ -526,7 +526,7 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       checked: 33,
     };
     panelFactory();
-    expect(linesOf("Steam's module registry")).toEqual([
+    expect(linesOf("Steam's modules")).toEqual([
       expect.stringContaining("2 of 33 missed — Focusable (panel), ToastRenderer (feature: Tender's notifications)."),
     ]);
     expect(noticeMessage()).toBeUndefined();
@@ -3556,43 +3556,5 @@ describe("index.tsx — the panel appearing places no focus", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("index.tsx — the Quick Access entry's installation", () => {
-  // The bundle's last act, run again in a module registry of its own so the
-  // installer can answer otherwise than the one this file was loaded with.
-  async function loadWith(patched: boolean, moduleFound: boolean): Promise<void> {
-    vi.resetModules();
-    vi.doMock("./qam/installEntry", () => ({ installQuickAccessEntry: vi.fn(() => ({ patched })) }));
-    vi.doMock("./utils/deckyUiInternals", async () => ({
-      ...(await vi.importActual<typeof import("./utils/deckyUiInternals")>("./utils/deckyUiInternals")),
-      QuickAccessMenuBrowserView: moduleFound ? {} : undefined,
-    }));
-    try {
-      await import("./index");
-    } finally {
-      vi.doUnmock("./qam/installEntry");
-      vi.doUnmock("./utils/deckyUiInternals");
-    }
-  }
-  const installLines = (): unknown[] =>
-    logWarn.mock.calls.filter(([line]) => String(line).startsWith("Steam's Quick Access module was found"));
-
-  beforeEach(() => logWarn.mockClear());
-
-  it("logs a module the start-up check found that holds no renderer to patch", async () => {
-    await loadWith(false, true);
-    expect(installLines()).toHaveLength(1);
-  });
-
-  it("logs nothing where a renderer was patched", async () => {
-    await loadWith(true, true);
-    expect(installLines()).toHaveLength(0);
-  });
-
-  it("leaves a module that is missing to the start-up check's warning", async () => {
-    await loadWith(false, false);
-    expect(installLines()).toHaveLength(0);
   });
 });

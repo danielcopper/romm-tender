@@ -26,13 +26,13 @@ describe("the warning line a start-up check writes", () => {
   });
 
   it("leaves the count to the sentence that follows it where that sentence states one", () => {
-    expect(startupMissLine("Steam's module registry", [glyph], null)).toBe(
-      'start-up check "Steam\'s module registry": missed — ControllerGlyph (appearance: controller button icons).',
+    expect(startupMissLine("Steam's modules", [glyph], null)).toBe(
+      'start-up check "Steam\'s modules": missed — ControllerGlyph (appearance: controller button icons).',
     );
   });
 
   it("is empty where nothing missed", () => {
-    expect(startupMissLine("Steam's module registry", [], 35)).toBe("");
+    expect(startupMissLine("Steam's modules", [], 35)).toBe("");
   });
 });
 

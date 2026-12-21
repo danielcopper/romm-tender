@@ -164,7 +164,7 @@ vi.mock("@decky/ui", () => ({
 }));
 
 // The wide frame reaches Steam's tabbed page and its scroll panel through this
-// module — a webpack probe with no answer under happy-dom. Settings is untabbed,
+// module — a search with no answer under happy-dom. Settings is untabbed,
 // so only the absences matter here.
 vi.mock("../utils/deckyUiInternals", () => ({
   quickAccessMenuClasses: undefined,

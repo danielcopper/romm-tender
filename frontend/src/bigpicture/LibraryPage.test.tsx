@@ -11,7 +11,7 @@ import * as backend from "../api/backend";
 import type { Settings } from "../types";
 
 // The wide frame reaches Steam's tabbed page through this module, which is a
-// webpack probe with no answer under happy-dom. The stub renders a button per
+// search with no answer under happy-dom. The stub renders a button per
 // tab plus the active tab's content, which is what makes a switch drivable.
 vi.mock("../utils/deckyUiInternals", async () => {
   const { createElement: ce } = await import("react");

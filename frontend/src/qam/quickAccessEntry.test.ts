@@ -25,7 +25,7 @@ import { PanelErrorBoundary } from "../shared/PanelErrorBoundary";
 import { panelFailureCard } from "./PanelFailureCard";
 import type { PanelDefinition } from "../api/host";
 
-// The class map is a webpack probe, so the suite-wide `@decky/ui` stub answers
+// The class map comes from `@decky/ui`, so the suite-wide `@decky/ui` stub answers
 // `undefined` for it. A getter lets one case hand the entry a map and the next
 // take it away again, which a plain value fixed at mock time could not.
 const probe = vi.hoisted(() => ({ classes: undefined as Record<string, string> | undefined }));

@@ -4,7 +4,7 @@
  * one miss that notice cannot be reached past.
  *
  * Written by the panel factory in `index.tsx`: once from the searches into
- * Steam's module registry, before anything mounts, and once from the Steam
+ * Steam's modules, before anything mounts, and once from the Steam
  * internals, after Steam reports its services initialised — which can be after
  * Main has mounted, so Main subscribes (`useStartupMissNotice`). Each write
  * installs a new state object and notifies, for the reason

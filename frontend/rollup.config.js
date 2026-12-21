@@ -18,6 +18,13 @@ const STEAM_REACT_GLOBALS = {
   "react-dom": "SP_REACTDOM",
 };
 
+// Beside a running Decky the package is Decky's, its module system included: the
+// package's index re-exports that whole, so one global answers both.
+const DECKY_UI_GLOBALS = {
+  "@decky/ui": "DFL",
+  "@decky/ui/dist/module-system": "DFL",
+};
+
 // The build output belongs to the REPOSITORY, not to this package: the backend
 // serves it as `<code_dir>/dist` and must not know how the frontend arranges
 // itself internally — see `static_root` in `backend/main.py`, whose comment
@@ -27,38 +34,20 @@ const OUT_DIR = "../dist";
 
 // TREE-SHAKING.
 //
-// `@decky/ui` declares `"sideEffects": false` in its manifest and then runs
-// `initModuleCache()` at module scope — a sweep that executes every module in
-// Steam's live webpack registry and is the whole reason any of its exports
-// resolve to anything. The manifest is therefore a false statement to every
-// bundler that reads it, and a bundler that acted on it would drop the sweep.
-// The consequence would not be a build error: every search answers `undefined`,
-// the panel renders holes, and the start-up check reports a Steam client update
-// that never happened.
+// `@decky/ui` declares `"sideEffects": false` in its manifest and then runs its
+// searches at module scope, over maps the panel's first import fills. A bundler
+// that acted on the manifest could move or drop any of it, and the consequence
+// would not be a build error: a search answers `undefined`, the panel renders
+// holes, and the start-up check reports a Steam client update that never
+// happened.
 //
-// **The answer is Rollup's default, and it is measured rather than reasoned.**
-// Three builds of `src/index.tsx` with `@decky/ui` BUNDLED, against rollup
-// 4.62.2 and `@decky/ui` 4.12.0:
-//
-//   default treeshake                         initModuleCache present, 759,413 B
-//   preset "smallest"                         initModuleCache present, 759,092 B
-//   every @decky/ui module forced side-       initModuleCache present, 770,208 B
-//     effectful via a resolveId plugin
-//
-// The sweep survives all three, because it writes the module-level Map that
-// `findModule` reads and Rollup cannot treat such a call as removable. Forcing
-// the flag bought no behavioural difference and 10,795 bytes of `@decky/ui`'s
-// unused `EResult` / `EUIMode` enum tables, so it was measured, found inert, and
-// not kept — a setting that protects nothing still has to be maintained and read.
-//
-// What guards the sweep instead is an assertion on the ARTEFACT:
-// `frontend/scripts/check-bundle-shape.mjs` fails when the standalone bundle
-// does not contain it, or when the coexistence bundle does. It is a step of its
-// own (`pnpm check:bundle`, run after `pnpm build` by the gate and by CI) rather
-// than part of this build — `pnpm build` is `rm -rf ../dist && rollup -c` and
-// this file has no say in what runs next. The assertion holds across a Rollup
-// upgrade and a `@decky/ui` bump, neither of which a treeshake setting here
-// would survive being wrong about.
+// What guards it is an assertion on the ARTEFACT rather than a setting here:
+// `frontend/scripts/check-bundle-shape.mjs` fails when a bundle that has to carry
+// the package does not, when the coexistence bundle does, and when the standalone
+// panel searches before it has taken Steam's modules. It is a step of its own
+// (`pnpm check:bundle`, run after `pnpm build` by the gate and by CI) rather than
+// part of this build — `pnpm build` is `rm -rf ../dist && rollup -c` and this file
+// has no say in what runs next.
 
 /**
  * Ship `@decky/ui`'s licence beside the bundle that carries its code.
@@ -67,7 +56,7 @@ const OUT_DIR = "../dist";
  * LGPL-2.1: the licence text travels with the work.
  *
  * **Two of the three builds ship the package's code**, not one: `dist/index.js`
- * carries the components, and `dist/globals.js` carries its module-cache half.
+ * carries the components, and `dist/globals.js` carries its module system.
  * The coexistence bundle carries none of it — it takes the package from Decky's
  * own copy — so it is the one build a notice would be a false claim on.
  *
@@ -281,9 +270,8 @@ export const configure = ({ sourcemap, desktopSurface = false }) => [
   // The React bootstrap. Its own bundle, and that is load-bearing rather than
   // tidy: `@decky/ui`'s component half reads React internals while its modules
   // evaluate, so it cannot be in the import graph of the module that creates the
-  // globals — ESM evaluates the whole graph before any body runs. Decky splits it
-  // in the same place. It imports only `@decky/ui/dist/webpack`, the module-cache
-  // machinery without the components.
+  // globals — ESM evaluates the whole graph before any body runs. It imports only
+  // `@decky/ui/dist/module-system`, the machinery without the components.
   build({
     input: "./src/boot/steamGlobals.ts",
     file: "globals.js",
@@ -291,9 +279,7 @@ export const configure = ({ sourcemap, desktopSurface = false }) => [
     sourcemap,
   }),
 
-  // STANDALONE — `@decky/ui` bundled. What ships when Decky Loader is not
-  // running: our sweep of Steam's module registry is then the first of the
-  // session and carries.
+  // STANDALONE — `@decky/ui` bundled. The normal case: no Decky Loader running.
   build({
     input: "./src/index.tsx",
     file: "index.js",
@@ -305,29 +291,19 @@ export const configure = ({ sourcemap, desktopSurface = false }) => [
   }),
 
   // COEXISTENCE — `@decky/ui` taken from Decky's already-loaded copy through the
-  // `DFL` global.
-  //
-  // It is not a legacy form kept for politeness. Importing `@decky/ui` re-runs
-  // `initModuleCache()`, which re-executes every module in Steam's live webpack
-  // registry — and what makes that fatal is a consumer already RENDERING from
-  // those modules, not the number of sweeps. Measured on the device: a second
-  // sweep on the desktop client survives, a third with Big Picture open and the
-  // Quick Access view mounted survives, and starting Decky into that same
-  // session survives; Big Picture plus Quick Access plus Decky already
-  // rendering crashes with `Minified React error #31`, because a module
-  // re-executed underneath something holding its exports leaves an empty object
-  // where a component was. Steam's own interface is not such a consumer;
-  // Decky's is. This build carries no `initModuleCache` call at all.
+  // `DFL` global, and with it the modules Decky has already resolved. Why a second
+  // copy never goes in beside a running Decky is on
+  // `docs/architecture/frontend-bundles.md`, "Two panel bundles".
   //
   // WHICH of the two is loaded is the injector's decision and is not made here;
   // what is made here is the pair, and two file names to tell them apart.
   build({
     input: "./src/index.tsx",
     file: "index-coexistence.js",
-    external: [...Object.keys(STEAM_REACT_GLOBALS), "@decky/ui"],
+    external: [...Object.keys(STEAM_REACT_GLOBALS), ...Object.keys(DECKY_UI_GLOBALS)],
     bundleKind: "coexistence",
     desktopSurface,
-    extraPlugins: [externalGlobals({ "@decky/ui": "DFL" })],
+    extraPlugins: [externalGlobals(DECKY_UI_GLOBALS)],
     sourcemap,
   }),
 ];

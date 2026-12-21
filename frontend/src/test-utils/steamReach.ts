@@ -25,7 +25,7 @@ export interface SteamReach {
   readonly sourceFiles: number;
 }
 
-const DECKY_GLOBALS = /[\\/]@decky[\\/]ui[\\/]dist[\\/](?:globals[\\/].*|webpack\.d\.ts)$/;
+const DECKY_GLOBALS = /[\\/]@decky[\\/]ui[\\/]dist[\\/](?:globals[\\/].*|module-system\.d\.ts)$/;
 
 const isShipped = (file: string): boolean =>
   !/\.(test|spec)\.tsx?$/.test(file) && !/[\\/]test-utils[\\/]/.test(file) && !/[\\/]test-setup\.ts$/.test(file);
