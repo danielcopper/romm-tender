@@ -435,17 +435,19 @@ class TestTheIssue:
 
 
 class _FakeGh:
-    """``gh`` as a recording stand-in: an open issue or none, its texts, and whether the label exists."""
+    """``gh`` as a recording stand-in: an open issue or none, its texts, and the labels the search finds."""
 
-    def __init__(self, *, issue: int | None = None, texts: Sequence[str] = (), label: bool = True) -> None:
+    def __init__(
+        self, *, issue: int | None = None, texts: Sequence[str] = (), labels: Sequence[str] = ("steam-internals",)
+    ) -> None:
         self.calls: list[tuple[list[str], str | None]] = []
-        self._issue, self._texts, self._label = issue, list(texts), label
+        self._issue, self._texts, self._labels = issue, list(texts), labels
 
     def __call__(self, arguments: Sequence[str], stdin: str | None) -> str:
         self.calls.append((list(arguments), stdin))
         verb = tuple(arguments[:2])
         if verb == ("label", "list"):
-            return json.dumps([{"name": "steam-internals"}] if self._label else [{"name": "steam-internals-old"}])
+            return json.dumps([{"name": name} for name in self._labels]) if self._labels else ""
         if verb == ("issue", "list"):
             return json.dumps([] if self._issue is None else [{"number": self._issue}])
         if verb == ("issue", "view"):
@@ -472,8 +474,11 @@ class TestReporting:
         assert watch.report([_result()], watch.GitHub("o/r", gh), None) == "nothing to report"
         assert gh.calls == []
 
-    def test_with_no_issue_open_it_opens_one_with_the_label_creating_the_label_first(self) -> None:
-        gh = _FakeGh(label=False)
+    @pytest.mark.parametrize("labels", [(), ("steam-internals-old",)])
+    def test_with_no_issue_open_it_opens_one_with_the_label_creating_the_label_first(
+        self, labels: Sequence[str]
+    ) -> None:
+        gh = _FakeGh(labels=labels)
         results = _missing()
 
         assert watch.report(results, watch.GitHub("o/r", gh), _RUN) == "opened an issue"

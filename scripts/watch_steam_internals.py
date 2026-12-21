@@ -448,7 +448,9 @@ class GitHub:
         self._run = run
 
     def ensure_label(self) -> None:
-        listed = json.loads(self._run(["label", "list", *self._repo, "--search", LABEL, "--json", "name"], None))
+        # `gh label list` prints nothing, not `[]`, where no label matches the search.
+        answer = self._run(["label", "list", *self._repo, "--search", LABEL, "--json", "name"], None)
+        listed = json.loads(answer or "[]")
         if LABEL not in {label["name"] for label in listed}:
             create = ["label", "create", LABEL, *self._repo, "--description", LABEL_DESCRIPTION, "--color", LABEL_COLOR]
             self._run(create, None)
