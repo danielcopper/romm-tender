@@ -86,7 +86,8 @@ Every request path goes through `lib.path_safety.safe_join`, which resolves syml
 
 ## 7. The injection puts the token in one place and the panel in one context
 
-`host/inject/` evaluates one expression into Steam's renderer. Four properties of it have no check at all.
+`host/inject/` evaluates one expression into Steam's renderer, and reads the scopes of Steam's modules for it while it
+runs. Four properties of it have no check at all.
 
 **The token goes into the addresses and one field beside them, and nowhere a press or a log can reach it.** The panel
 reads its port and its token off the URL it was imported from (`api/host.ts` hands `import.meta.url` to

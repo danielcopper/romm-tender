@@ -4,23 +4,34 @@ Which bundles are loaded beside Decky Loader, the globals installer, the crash w
 listed app runs, and the focus watcher in Desktop Mode. How an entry reads and binds, and the other areas:
 [the register's index](index.md).
 
-- **`dist/globals.js` is never evaluated into Steam where Decky Loader is serving, and what decides that is read from
-  the MACHINE rather than from the window** — test + prompt-only — `tests/host/inject/test_bundles.py` pins both choices
-  in both directions (the globals bundle absent beside a serving loader, and the standalone panel absent too, since it
-  carries the same sweep), and `tests/host/inject/test_injector.py::TestBesideDeckyLoader` pins it end to end over a
-  real socket with something answering on the loader's port. It is the only crash cause ever observed here: that bundle
-  carries `@decky/ui`'s module sweep at import scope, and re-running it under an interface already rendering from those
-  modules takes the Big Picture window down. **The rule spans three modules and nothing joins them.**
-  `host/inject/machine.py` asks whether Decky Loader's server answers, `host/inject/bundles.py` turns that into a file
-  list, and `host/inject/injector.py` evaluates it. Prompt-only: the file list comes only from `host/inject/bundles.py`
-  over `host/inject/machine.py`'s answer, never from another caller or a window probe. A fourth caller building its own
-  file list, or one reading the window instead, goes green: at the moment the question has to be answered every Decky
-  marker on the window — `DFL`, `DeckyPluginLoader`, `DeckyBackend`, `deckyAuthToken`, `deckyHasLoaded` — is still
-  `undefined`, so a window probe answers "no Decky" on a machine that has one, picks the globals, and crashes the
-  interface. Prompt-only too: the gap between "the loader's server answers" and "Decky is rendering" is deliberately
-  left on the safe side, and the ordering measurement (Tender loading first is safe) may not be leant on to close it the
-  other way: a reconnect puts the same question at a moment when Steam has been up for an hour. Detail:
-  `docs/architecture/loading-the-panel.md`
+- **Neither `dist/globals.js` nor the standalone panel is ever evaluated into Steam where Decky Loader is serving, and
+  what decides that is read from the MACHINE rather than from the window** — test + prompt-only —
+  `tests/host/inject/test_bundles.py` pins the choices, and `tests/host/inject/test_injector.py::TestBesideDeckyLoader`
+  pins it end to end over a real socket with something answering on the loader's port. Both files carry a second copy of
+  `@decky/ui`. On Steam's webpack client, importing one under a Decky that was already rendering took the Big Picture
+  window down; what it does on the ES module client has not been measured, and the rule does not wait for that. **The
+  rule spans three modules and nothing joins them.** `host/inject/machine.py` asks whether Decky Loader's server
+  answers, `host/inject/bundles.py` turns that into a file list, and `host/inject/injector.py` evaluates it.
+  Prompt-only: the file list comes only from `host/inject/bundles.py` over `host/inject/machine.py`'s answer, never from
+  another caller or a window probe. A fourth caller building its own file list, or one reading the window instead, goes
+  green: at the moment the question has to be answered every Decky marker on the window — `DFL`, `DeckyPluginLoader`,
+  `DeckyBackend`, `deckyAuthToken`, `deckyHasLoaded` — is still `undefined`, so a window probe answers "no Decky" on a
+  machine that has one. Prompt-only too: the gap between "the loader's server answers" and "Decky is rendering" is
+  deliberately left on the safe side. Detail: `docs/architecture/loading-the-panel.md`
+- **Beside a Decky Loader that ships `@decky/ui` 4 nothing is loaded and the load-failure card says so; a Decky whose
+  age is not known is waited for, never called too old** — test — `tests/host/inject/test_machine.py` pins the reading
+  (`TestAskingHowOldDeckyIs`: too old only with the old build's mark and without the new one's),
+  `tests/host/inject/test_injector.py::TestBesideADeckyLoaderThatIsTooOld` that nothing is imported, that the context is
+  told once, that the crash watchdog counts nothing, and that a newer Decky that is only slow is waited for. The marks
+  were read off the published builds, and nothing here notices a later Decky that spells neither: it reads as unknown,
+  and the wait for `DFL.moduleScopes` is what keeps the panel off a package it cannot use
+- **While the page reads Steam's modules, a scope the backend cannot read costs that scope alone, and nothing of it
+  outlives the injection** — test — `tests/host/inject/test_module_scopes.py`, against a node process with its inspector
+  open for what V8 answers, and against the fake debugger for the refusals: a refused, unanswered or absent scope is
+  answered as none, at most ten functions are tried for a module, the page gives up on its own after its budget where
+  the backend falls silent, the desk is taken off the window and the object group released. Unseen: what Steam's own
+  modules answer, and a scope read from a function another module declared — an exported name that is an import puts the
+  other module's variables under this one's file
 - **Where the globals bundle is loaded, its installer is CALLED between the import that defines it and the panel import,
   and the panel is not imported unless the report says every global it names is installed** — test + prompt-only —
   `tests/host/inject/test_bootstrap.py::TestItRunsUnderNode` runs the bootstrap under node against a stub page, with the

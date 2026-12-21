@@ -32,15 +32,15 @@ the other areas: [the register's index](index.md).
   a write to anything but `style` — a class, another attribute, a node moved — and a change to an element its test's
   page does not hold; beside a launch question, any change but its container and its window's listeners
 - **No code under `frontend/src/desktop/` names one of Steam's minified class hashes** (dev build only) — check — a
-  class hash is webpack's, and a Steam update may change it, so a selector that names one finds nothing after that
+  class hash is the build's, and a Steam update may change it, so a selector that names one finds nothing after that
   update and the surface goes inert without an error. The finders resolve through the selector ladder instead
   (`docs/architecture/desktop-dom-architecture.md`, "The selector ladder"), whose first rung takes the exact class
-  `@decky/ui` resolved from Steam's own modules at run time — the one place a hash may appear, because it was never
-  written down. `frontend/eslint.config.js` (`no-restricted-syntax`, `NO_CLASS_HASHES`) fails a string literal, regex
-  literal or template part under `frontend/src/desktop/` that holds a token of twelve or more letters, digits, `_` and
-  `-` with a digit, a capital and a small letter in it; test files are left out, because a test builds Steam's page out
-  of such classes. `frontend/src/eslintNoClassHashes.test.ts` keeps the rule reporting, and holds that the block, which
-  replaces the package-wide `no-restricted-syntax` options for those files, still carries the rule that no name calls
-  Tender a plugin. Unseen by it: a hash with no digit, no capital or no small letter in it, one shorter than twelve
-  characters, and one built at run time. This list is the one home of what the check misses; the config and the rules
-  file point here
+  `@decky/ui` names for the running client — the one place a hash may appear, because this code never wrote it down.
+  `frontend/eslint.config.js` (`no-restricted-syntax`, `NO_CLASS_HASHES`) fails a string literal, regex literal or
+  template part under `frontend/src/desktop/` that holds a token of twelve or more letters, digits, `_` and `-` with a
+  digit, a capital and a small letter in it; test files are left out, because a test builds Steam's page out of such
+  classes. `frontend/src/eslintNoClassHashes.test.ts` keeps the rule reporting, and holds that the block, which replaces
+  the package-wide `no-restricted-syntax` options for those files, still carries the rule that no name calls Tender a
+  plugin. Unseen by it: a hash with no digit, no capital or no small letter in it, one shorter than twelve characters,
+  and one built at run time. This list is the one home of what the check misses; the config and the rules file point
+  here

@@ -90,6 +90,19 @@ controller were among those not found: tap the buttons instead. Under the other 
 update: where it names Decky Loader alone, the update is Decky Loader's; where Tender started before Steam was ready,
 restart Steam; and where it asks for a report, send one with the names.
 
+## "Decky Loader is too old"
+
+**Symptom**: Tender is not in the Quick Access Menu, and a small card in Steam's lower left corner says "Tender did not
+load: Decky Loader is too old".
+
+**Explanation**: Valve rebuilt Steam's interface, and Decky Loader before version 4 cannot read it. Tender cannot run
+beside such a Decky Loader. Tender itself does not need Decky Loader. Steam and your library are unchanged.
+
+**Fix**: Update Decky Loader to version 4 or newer, or remove it. Then restart Steam.
+
+If you removed Decky Loader and Tender still does not appear, restart the device and then Steam once more: Decky's
+uninstaller takes away the setting Tender reaches Steam through, and Tender puts it back when it starts.
+
 ## Main Says "Steam has changed"
 
 **Symptom**: Tender's panel works, and Main shows a notice titled "Steam has changed": "This Steam version is missing

@@ -30,7 +30,7 @@ without restating it. The width mechanism's decision record is
 | `frontend/src/bigpicture/DownloadQueue.tsx`                                                                               | Downloads                                                                                                                                                           |
 | `frontend/src/bigpicture/library/`                                                                                        | The Library tabs: `usePlatformsPage`, `PlatformsTab`, `PlatformDetail`; `useCollectionsPage`, `collectionKinds`, `CollectionsTab`, `CollectionsDetail`              |
 | `frontend/src/bigpicture/bios/`                                                                                           | The BIOS part a platform's pane and a game's BIOS tab both draw: `BiosFiles` (table, buttons) and `useBiosFocus`, with marks and presses in `frontend/src/utils/`   |
-| `frontend/src/utils/deckyUiInternals.ts`                                                                                  | Honest typing for `@decky/ui` values that come from a webpack probe: the frame's class names, `Tabs`, `ScrollPanel`, the controller glyph                           |
+| `frontend/src/utils/deckyUiInternals.ts`                                                                                  | Honest typing for `@decky/ui` values that a search may not find: the frame's class names, `Tabs`, `ScrollPanel`, the controller glyph                               |
 | `frontend/src/utils/qamExpansion.ts`                                                                                      | The panel's width: the expand and hide messages, the injected `max-width` rule and the four paths that clear both, and the call that installs the wrapper           |
 | `frontend/src/utils/qamWidthPatch.ts`                                                                                     | The wrapper on Steam's QAM host, the half decidable without Steam: the host, one render widened, the console lines                                                  |
 | `frontend/src/utils/installQamWidthPatch.ts`                                                                              | The wrapper's install, through Big Picture's document, the live fibers and `@decky/ui`'s `afterPatch`                                                               |
@@ -465,8 +465,8 @@ so it cannot undo the sideways clipping the bounds deliberately leave to Steam.
 
 **A list-and-detail page's detail region is keyed on the selection**, so choosing another entry mounts a fresh region
 and its detail opens at its own top rather than at the offset the previous one was left at. A key rather than a ref,
-because the panel is reached through a webpack probe and nothing establishes that it forwards one; and it is safe
-because focus is in the list when the selection changes — that is what changed it — so nothing focused is unmounted.
+because the panel is reached through a search and nothing establishes that it forwards one; and it is safe because focus
+is in the list when the selection changes — that is what changed it — so nothing focused is unmounted.
 
 `ScrollPanelGroup` — the sibling that binds gamepad direction to scrolling, and would carry unfocusable content — was
 tried on the device and rejected. It is focusable and its OK button focuses its first visible child, so each region
@@ -515,9 +515,9 @@ it is exactly as far away as the user walked in, and the last press is never swa
 in its footer legend, which this makes true rather than misleading, so no legend entry of ours is needed. The chip stays
 as the discoverable half and as the mouse path, and it carries **Steam's own B glyph** — drawn for the controller in the
 user's hands, so it is ○ on a PlayStation pad and the swapped face button under a Nintendo layout. `@decky/ui` does not
-re-export that component, so `frontend/src/utils/deckyUiInternals.ts` reaches it by a module probe and types it as
-possibly absent; the chip falls back to its chevron the day the probe misses. The button number it passes is Steam's own
-action-button enum (`A=0, B=1, X=2, Y=3`), **not** `@decky/ui`'s `GamepadButton`, where 1 is A — the two disagree on
+re-export that component, so `frontend/src/utils/deckyUiInternals.ts` finds it by where Steam renders it and types it as
+possibly absent; the chip falls back to its chevron the day the search misses. The button number it passes is Steam's
+own action-button enum (`A=0, B=1, X=2, Y=3`), **not** `@decky/ui`'s `GamepadButton`, where 1 is A — the two disagree on
 every value, and the wrong one draws the wrong glyph without failing.
 
 **A tabbed wide page has to get out of the way for that to work.** Steam's tabbed page renders its content pane as
@@ -723,9 +723,9 @@ back on a spinner would put focus nowhere.
 A region scrolls by focus, and that is the whole of it for a page a reader walks. A page whose content advances on its
 own has no focus move to ride on — the sync run walks its own unit rows — so it scrolls the region itself, and names the
 region (`ScrollRegion`'s `testId`) to find it. A name rather than a ref: Steam's scroll panel is reached through a
-webpack probe and nothing establishes that it forwards one, while the attribute lands on the element either way. Such a
-scroll is clamped to the region's own ends, so a first or last row is left where it sits rather than centred past the
-start or the end of the list, and a region whose content already fits is not scrolled at all.
+search and nothing establishes that it forwards one, while the attribute lands on the element either way. Such a scroll
+is clamped to the region's own ends, so a first or last row is left where it sits rather than centred past the start or
+the end of the list, and a region whose content already fits is not scrolled at all.
 
 ### Room for the focus ring
 
@@ -812,8 +812,8 @@ from: a `Focusable` the stick crosses horizontally, and a `ScrollRegion` per col
 takes what is left, and may name a **region key** — joined to the column's id to form the React key its region carries —
 so that changing it remounts that one column and its content opens at its own top rather than at the offset the previous
 content was left at. A column that names none keeps one constant key and is never remounted. A key rather than a ref
-that scrolls the region back: Steam's scroll panel is reached through a webpack probe and nothing establishes that it
-forwards one.
+that scrolls the region back: Steam's scroll panel is reached through a search and nothing establishes that it forwards
+one.
 
 List and detail is `Columns` with two columns. The Sync page's table beside its controls column is the next.
 
@@ -1014,8 +1014,8 @@ was the pre-rename plugin folder, which went with the plugin loader.
 
 The row for Steam lacking parts Tender uses is the one condition read from the **start-up checks' reports** rather than
 from a backend answer or an event, and it is the one home of everything both checks missed that the panel survives
-(#2455 D3): the searches into Steam's module registry, settled before anything mounts, and the Steam internals, asked
-once Steam reports its services initialised — so it can appear after Main has mounted, and Main subscribes to it
+(#2455 D3): the searches into Steam's modules, settled before anything mounts, and the Steam internals, asked once Steam
+reports its services initialised — so it can appear after Main has mounted, and Main subscribes to it
 (`utils/startupMissNotice.ts`). It names what does not work, by the short labels both lists share (`STEAM_FEATURES`,
 `boot/steamInternals.ts`), each once — "Not working: starting a game, setting artwork." — and asks for a report; a miss
 whose absence nothing the reader sees depends on (a `diagnostic` one) still raises it, without a list: "Everything still

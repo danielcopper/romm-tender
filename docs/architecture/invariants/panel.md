@@ -62,30 +62,24 @@ entry reads and binds, and the other areas: [the register's index](index.md).
   entry under `"above_decky"`, the default; last under `"below_decky"` or with no such entry); nothing binds to the
   Quick Access window at module scope. Detail: `docs/architecture/qam-panel.md` → The entry
 - **Tender's section reaches Steam's game page through the ROUTE component's `renderFunc`, and never through the page
-  component's own `type`** — test + prompt-only — `frontend/src/bigpicture/patches/gamePageSeam.test.ts` pins the half
-  that is decidable without Steam: the factory predicate in both directions, that two matching factories answer as no
-  match, the shape predicate that decides whose sources are read at all, the memo selection (including an export whose
-  getter throws), and the per-render decision — wrapped once per PROPS object, never per component and never per
-  `renderFunc`. Each case mutation-checked. **Everything the install does with those answers is device-only**: obtaining
-  Steam's webpack `require`, reading the factory sources, patching the memo and adopting a mounted page are
-  `installGamePagePatch.ts`, which is coverage-exempt because a suite that faked any of it would assert against a
-  registry and a fiber tree it wrote itself. The rule spans that file, the seam module, the patch it installs
-  (`gameDetailPatch.tsx`) and the start-up check, and nothing joins them. **Why the page component is the wrong seam is
-  the half a reader will re-derive wrongly**: `@decky/ui`'s tree patcher caches the wrapped component per ORIGINAL type
-  (`dist/utils/react/treepatcher.js`, `handleStep`), so once any plugin has wrapped the page component every later
-  render goes through that cached copy and a patch installed on the original is never entered again. That is the
-  ordinary case rather than a corner: this backend starts after Steam has been running, so Decky's plugins have already
-  wrapped the page. The failure is silent and machine-dependent — green suite, green gate, and the section simply never
-  appears on a machine that runs Decky Loader while appearing on one that does not, which is the difference this program
-  exists not to depend on. Two further halves nothing checks: the install patches EVERY memo export of that module whose
-  `type` is a function rather than picking the route out (nothing on an export says which one it is, and on any other
-  export the handler finds no `renderFunc` to wrap), and the start-up check's `AppDetailsRoute` entry costs a `feature`
-  beside `appDetailsClasses`, which costs one for the same reason — every read of it is in that same patch. Moving
-  either to `panel` takes the whole interface off the air for a section outside it; moving a panel name to `feature`
-  beside them renders a hole. Prompt-only: the install patches every memo export whose `type` is a function, and the
-  start-up check's `AppDetailsRoute` and `appDetailsClasses` cost `feature`, never `panel`, and no panel name moves to
-  `feature` beside them (that renders a hole). Detail: `docs/architecture/frontend-bundles.md` → Tender's section on
-  Steam's game page
+  component's own `type`** — test + prompt-only — `frontend/src/bigpicture/patches/gamePageSeam.test.ts` pins which
+  component the pattern names and the per-render decision — wrapped once per PROPS object, never per component and never
+  per `renderFunc` — and `installGamePagePatch.test.ts` that the section arrives in what the route draws. Each case
+  mutation-checked. **Adopting a page that is already open is device-only**: it walks React's live fiber tree, which is
+  why `installGamePagePatch.ts` is coverage-exempt — a suite would assert against a tree it wrote itself. The rule spans
+  that file, the seam module, the patch it installs (`gameDetailPatch.tsx`) and the start-up check, and nothing joins
+  them. **Why the page component is the wrong seam is the half a reader will re-derive wrongly**: `@decky/ui`'s tree
+  patcher caches the wrapped component per ORIGINAL type (`dist/utils/react/treepatcher.js`, `handleStep`), so once any
+  plugin has wrapped the page component every later render goes through that cached copy and a patch installed on the
+  original is never entered again. That is the ordinary case rather than a corner: this backend starts after Steam has
+  been running, so Decky's plugins have already wrapped the page. The failure is silent and machine-dependent — green
+  suite, green gate, and the section simply never appears on a machine that runs Decky Loader while appearing on one
+  that does not, which is the difference this program exists not to depend on. One further half nothing checks: the
+  start-up check's `AppDetailsRoute` entry costs a `feature` beside `appDetailsClasses`, which costs one for the same
+  reason — every read of it is in that same patch. Moving either to `panel` takes the whole interface off the air for a
+  section outside it; moving a panel name to `feature` beside them renders a hole. Prompt-only: the start-up check's
+  `AppDetailsRoute` and `appDetailsClasses` cost `feature`, never `panel`, and no panel name moves to `feature` beside
+  them (that renders a hole). Detail: `docs/architecture/frontend-bundles.md` → Tender's section on Steam's game page
 - **While the panel is stranded it offers no press that cannot work: the stranded card stands in place of Tender's whole
   Quick Access panel and of a game page's section, the play row keeps only Resume for its game while that game runs,
   Steam's own Play on a RomM shortcut that is not running is refused** — test + prompt-only
