@@ -13,7 +13,7 @@ import json
 import logging
 import re
 import subprocess
-from typing import TYPE_CHECKING, Any
+from typing import IO, TYPE_CHECKING, Any
 
 import pytest
 
@@ -38,6 +38,7 @@ globalThis.load = (url) => import(url);
 globalThis.document = { createElement: () => ({ style: {}, appendChild() {}, addEventListener() {} }),
                         body: { appendChild() {} } };
 setInterval(() => {}, 1000);
+console.error("page ready");
 """
 
 # Like a chunk of Steam's: what matters is declared and used, and not exported.
@@ -47,6 +48,15 @@ const page = { draws: "the game page" };
 export { router as a };
 export const b = Math.max;
 """
+
+
+def _read_until_ready(stderr: IO[str]) -> str:
+    said = ""
+    for line in stderr:
+        said += line
+        if line == "page ready\n":
+            break
+    return said
 
 
 @pytest.fixture
@@ -60,9 +70,10 @@ async def page(tmp_path: Path) -> AsyncIterator[CdpConnection]:
     )
     try:
         assert process.stderr is not None
-        line = await asyncio.get_running_loop().run_in_executor(None, process.stderr.readline)
-        found = re.search(r"127\.0\.0\.1:(\d+)", line)
-        assert found is not None, line
+        # The inspector answers before the script has run, so its address alone is no page yet.
+        said = await asyncio.get_running_loop().run_in_executor(None, _read_until_ready, process.stderr)
+        found = re.search(r"127\.0\.0\.1:(\d+)", said)
+        assert found is not None, said
         (target,) = await list_targets(int(found.group(1)))
         connection = await CdpConnection.connect(target.websocket_url, logger=LOGGER)
         try:
