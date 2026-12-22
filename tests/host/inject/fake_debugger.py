@@ -21,7 +21,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from host.inject.bootstrap import marker_owner_expression, outcome_expression
-from host.inject.module_scopes import NEXT_EXPRESSION
+from host.inject.module_scopes import DESK, NEXT_EXPRESSION
 from host.inject.recovery import RELOAD_EXPRESSION, RUNNING_APPS_EXPRESSION
 from lib.http_messages import HEAD_TERMINATOR, build_response_head, parse_request_head
 from lib.websocket_frames import (
@@ -47,6 +47,8 @@ class FakeTarget:
     type: str = "page"
 
 
+_ON_THE_DESK = f"window[{json.dumps(DESK)}]"
+
 _THREW = {"result": {"type": "undefined"}, "exceptionDetails": {"text": "Uncaught TypeError"}}
 
 
@@ -67,7 +69,8 @@ class FakePage:
 
     ``ready`` answers every condition of ``ready_when`` alike, or each its own.
     ``loads_in_silence`` leaves a bootstrap unanswered; how it went is then what
-    the marker says.
+    the marker says. ``scopes_asked_for`` is what the page's desk hands out, once;
+    it no longer holds any of the functions.
     """
 
     marker_expression: str
@@ -84,6 +87,7 @@ class FakePage:
     bootstrap_answer: dict[str, Any] = field(default_factory=lambda: {"ok": True})
     bootstrap_raises: bool = False
     loads_in_silence: bool = False
+    scopes_asked_for: list[dict[str, str]] | None = None
     running_apps: list[str] | None = field(default_factory=list)
     apps_status_unread: list[str] = field(default_factory=list)
     apps_script: list[list[str] | None] = field(default_factory=list)
@@ -115,7 +119,10 @@ class FakePage:
             listed = self.apps_script.pop(0) if self.apps_script else self.running_apps
             return {"result": {"type": "object", "value": self._apps_answer(listed)}}
         if expression == NEXT_EXPRESSION:
-            return {"result": {"type": "object", "subtype": "null", "value": None}}
+            asked, self.scopes_asked_for = self.scopes_asked_for, None
+            return {"result": {"type": "object", "value": asked}}
+        if expression.startswith(_ON_THE_DESK):
+            return {"result": {"type": "undefined"}}
         if expression == self.reload_expression:
             return (
                 _THREW if self.reload_answer is None else {"result": {"type": "boolean", "value": self.reload_answer}}
@@ -166,9 +173,12 @@ class FakePage:
             self.apps_expression,
             self.reload_expression,
             outcome_expression(),
-            NEXT_EXPRESSION,
         )
-        return [expression for expression in self.evaluated if expression not in known]
+        return [
+            expression
+            for expression in self.evaluated
+            if expression not in known and not expression.startswith(_ON_THE_DESK)
+        ]
 
 
 def _facts_of(bootstrap: str) -> dict[str, Any]:

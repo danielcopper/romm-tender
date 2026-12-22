@@ -229,7 +229,8 @@ class PanelInjector:
         self._connection: CdpConnection | None = None
         self._takedowns = 0
         self._outcome_owed = False
-        self._card_is_up = False
+        self._stop_button_may_be_up = False
+        self._scope_failures: Mapping[str, str] = {}
         self._decky_troubles_said: set[str] = set()
         self._reload_limit = ReloadLimit(os.path.join(setup.state_dir, RELOAD_LIMIT_FILENAME))
         self._recovery = StrandedPanelRecovery(
@@ -531,7 +532,9 @@ class PanelInjector:
 
     async def _bootstrap(self, connection: CdpConnection, choice: BundleChoice, steam: str) -> None:
         """Evaluate the bootstrap for *choice*, answer what it asks meanwhile, and report how it went."""
-        binding = await self._install_the_cards_callback(connection)
+        refused = await self._install_the_cards_callback(connection)
+        if refused:
+            self._logger.info(f"inject: the debugger refused the card's callback ({refused}); it will draw no button")
         source = build_bootstrap(
             build_facts(
                 instance=self._instance,
@@ -542,9 +545,10 @@ class PanelInjector:
                 urls=tuple(self._asset_url(name) for name in choice.files),
                 globals_at=choice.globals_at,
                 token=self._token,
-                binding=binding,
+                binding="" if refused else STOP_BINDING,
             )
         )
+        self._stop_button_may_be_up = not refused
         self._outcome_owed = True
         try:
             async with asyncio.timeout(EVALUATE_TIMEOUT_SECONDS):
@@ -555,18 +559,19 @@ class PanelInjector:
                 f"unknown; asking for it when Steam is attached to again"
             )
             raise
-        await self._settle(connection, answer)
+        await self._settle(connection, answer, refused)
 
-    async def _settle(self, connection: CdpConnection, answer: dict[str, Any]) -> None:
+    async def _settle(self, connection: CdpConnection, answer: dict[str, Any], refused: str) -> None:
         self._outcome_owed = False
-        self._card_is_up = self._report(answer)
-        if self._card_is_up:
-            await self._listen_for_a_press(connection)
+        self._stop_button_may_be_up = self._report(answer) and self._stop_button_may_be_up
+        await self._listen_for_a_press(connection, refused)
 
     async def _take_up_the_earlier_load(self, connection: CdpConnection) -> None:
         """Learn how this process's load of this context went, if that is owed, and hear its card on *connection*."""
+        if not self._outcome_owed and not self._stop_button_may_be_up:
+            return
+        refused = await self._install_the_cards_callback(connection)
         if self._outcome_owed:
-            await self._install_the_cards_callback(connection)
             try:
                 async with asyncio.timeout(EVALUATE_TIMEOUT_SECONDS):
                     answer = await connection.call(
@@ -575,16 +580,17 @@ class PanelInjector:
                     )
             except (CdpUnavailableError, TimeoutError) as exc:
                 self._outcome_owed = False
+                await self._abandon_alive_check()
                 self._logger.warning(
                     f"inject: the earlier load did not say how it went ({type(exc).__name__}: {exc}); not asking "
                     f"again. If Tender's panel is missing, restart Steam"
                 )
+            else:
+                await self._abandon_alive_check()
+                say_what_the_page_got(self._logger, _ledger_in(answer), self._scope_failures)
+                await self._settle(connection, answer, refused)
                 return
-            say_what_the_page_got(self._logger, _ledger_in(answer), {})
-            await self._settle(connection, answer)
-        elif self._card_is_up:
-            await self._install_the_cards_callback(connection)
-            await self._listen_for_a_press(connection)
+        await self._listen_for_a_press(connection, refused)
 
     async def _evaluate_answering_scopes(
         self, connection: CdpConnection, source: str, choice: BundleChoice
@@ -596,6 +602,7 @@ class PanelInjector:
         # Created second, so the bootstrap is on the wire first: a task writes its
         # command before it first suspends, and tasks start in the order they are made.
         reader = ModuleScopeReader(connection, self._logger)
+        self._scope_failures = reader.failures
         reading = asyncio.ensure_future(reader.answer_the_page()) if choice.globals_at is not None else None
         try:
             answer = await loading
@@ -613,7 +620,7 @@ class PanelInjector:
                     self._logger.error("inject: reading Steam's module scopes failed unexpectedly", exc_info=ended)
 
     async def _install_the_cards_callback(self, connection: CdpConnection) -> str:
-        """Put the card's one callback on the page; answer its name, or ``""``.
+        """Put the card's one callback on the page; answer why it could not be, or ``""``.
 
         Installed BEFORE the source that may draw the card is evaluated, so the
         button is wired from the moment it exists — and re-installed on every
@@ -625,34 +632,29 @@ class PanelInjector:
             async with asyncio.timeout(COMMAND_TIMEOUT_SECONDS):
                 await connection.call("Runtime.addBinding", {"name": STOP_BINDING})
         except (CdpUnavailableError, TimeoutError) as exc:
-            self._logger.info(f"inject: the debugger refused the card's callback ({exc}); it will draw no button")
-            return ""
-        return STOP_BINDING
+            return str(exc) or type(exc).__name__
+        return ""
 
-    async def _listen_for_a_press(self, connection: CdpConnection) -> None:
-        """Turn on the domain whose event carries a press — only once a card is up.
+    async def _listen_for_a_press(self, connection: CdpConnection, refused: str) -> None:
+        """Turn on the domain whose event carries a press, where a stop button is up or may still come.
 
         ``Runtime.bindingCalled`` is a Runtime event, so it arrives only while
         that domain is enabled, and enabling it turns on every other Runtime
-        event for this connection as well. That cost is paid where it is worth
-        paying: after a load that failed, where the card is the only thing left
-        to act on, and never on the path where the panel came up.
+        event for this connection as well. *refused* is why the callback is not
+        on this connection's page.
         """
-        try:
-            async with asyncio.timeout(COMMAND_TIMEOUT_SECONDS):
-                await connection.call("Runtime.enable")
-        except (CdpUnavailableError, TimeoutError) as exc:
-            # The one state this design calls worse than no button: it is drawn,
-            # because the binding went on, and a press reaches nothing. Taking
-            # the button back is POSSIBLE — ``Runtime.evaluate`` needs no enabled
-            # domain, which is why every other evaluate here works without one —
-            # and it is not worth doing: a second round trip on a connection
-            # this very refusal suggests is going, to reach a card that keeps no
-            # handle for one to find. So the log says it instead, and names the
-            # way out, which is not inside Steam either.
+        if not self._stop_button_may_be_up:
+            return
+        if not refused:
+            try:
+                async with asyncio.timeout(COMMAND_TIMEOUT_SECONDS):
+                    await connection.call("Runtime.enable")
+            except (CdpUnavailableError, TimeoutError) as exc:
+                refused = str(exc) or type(exc).__name__
+        if refused:
             self._logger.warning(
-                f"inject: the load-failure card is up and its button cannot reach this backend ({exc}); pressing it "
-                f"will only take the card off the screen. To stop the attempts, restart this backend with "
+                f"inject: the load-failure card's button cannot reach this backend ({refused}); pressing it will only "
+                f"take the card off the screen. To stop the attempts, restart this backend with "
                 f"{INJECT_ENV}={INJECT_OFF}."
             )
 

@@ -1031,6 +1031,23 @@ class TestALoadNothingWasHeardBackFrom:
 
         assert "a.js" in logged(caplog, "went without their scope")[0]
 
+    async def test_a_reason_known_before_the_answer_was_lost_is_kept(self, injecting, caplog):
+        page = a_page()
+        page.loads_in_silence = True
+        page.scopes_asked_for = [{"key": "1", "file": "a.js"}]
+        page.bootstrap_answer = {
+            "ok": True,
+            "scopes": {"read": 3, "unreadFiles": ["a.js", "b.js"], "overran": False, "seconds": 1},
+        }
+        with caplog.at_level(logging.INFO, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: any('.give("1")' in expression for expression in page.evaluated))
+            await running.debugger.drop_connections()
+            await wait_until(lambda: logged(caplog, "the panel is loaded"))
+
+        (line,) = logged(caplog, "went without their scope")
+        assert "a.js: the page no longer holds the function; b.js: no answer reached the page" in line
+
     async def test_a_load_that_never_ends_is_asked_about_once_more_and_then_left(self, injecting, monkeypatch, caplog):
         monkeypatch.setattr(injector_module, "EVALUATE_TIMEOUT_SECONDS", 0.1)
         page = a_page()
@@ -1048,6 +1065,8 @@ class TestALoadNothingWasHeardBackFrom:
             await wait_until(lambda: attachments(running) == 3)
             await asyncio.sleep(0.2)
 
+        # On the attachment that gave up asking, and on the one after it: the card can still come.
+        assert listens(running) == 2
         assert "restart Steam" in logged(caplog, "did not say how it went")[0]
         assert [params.get("expression") for _, params in running.debugger.calls].count(outcome_expression()) == 1
         assert attachments(running) == 3
@@ -1063,6 +1082,59 @@ class TestALoadNothingWasHeardBackFrom:
             await wait_until(lambda: listens(running) == 2)
 
         assert len(logged(caplog, "the panel did not load")) == 1
+
+    async def test_a_callback_refused_on_the_new_connection_is_no_missing_button(self, injecting, caplog):
+        page = a_page()
+        page.loads_in_silence = True
+        page.bootstrap_answer = CARD_IS_UP
+        with caplog.at_level(logging.INFO, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: page.bootstraps)
+            running.debugger.handlers["Runtime.addBinding"] = lambda _params: refuse("not today")
+            await running.debugger.drop_connections()
+            await wait_until(lambda: logged(caplog, "cannot reach this backend"))
+            await running.debugger.drop_connections()
+            await wait_until(lambda: len(logged(caplog, "cannot reach this backend")) == 2)
+
+        assert all("not today" in line for line in logged(caplog, "cannot reach this backend"))
+        assert logged(caplog, "will draw no button") == []
+
+    async def test_a_card_drawn_without_a_button_is_neither_listened_for_nor_warned_about(self, injecting, caplog):
+        page = a_page()
+        page.bootstrap_answer = CARD_IS_UP
+        with caplog.at_level(logging.INFO, logger="test_injector"):
+            running = await injecting(page=page, handlers={"Runtime.addBinding": lambda _params: refuse("not today")})
+            await wait_until(lambda: logged(caplog, "the panel did not load"))
+            await running.debugger.drop_connections()
+            await wait_until(lambda: attachments(running) == 2)
+            await asyncio.sleep(0.1)
+
+        assert listens(running) == 0
+        assert logged(caplog, "cannot reach this backend") == []
+
+    @pytest.mark.parametrize("answers", [True, False], ids=["heard", "never-heard"])
+    async def test_its_crash_record_is_closed_once_the_load_is_taken_up(self, injecting, monkeypatch, caplog, answers):
+        page = a_page()
+        page.loads_in_silence = True
+        if not answers:
+            monkeypatch.setattr(injector_module, "EVALUATE_TIMEOUT_SECONDS", 0.1)
+            evaluate = page.evaluate
+            monkeypatch.setattr(
+                page,
+                "evaluate",
+                lambda params: (
+                    never_answer(params) if params["expression"] == outcome_expression() else evaluate(params)
+                ),
+            )
+        with caplog.at_level(logging.INFO, logger="test_injector"):
+            running = await injecting(page=page, targets=WITH_BIG_PICTURE)
+            await wait_until(lambda: page.bootstraps)
+            assert running.watchdog_record()["open"] is True
+            await running.debugger.drop_connections()
+            await wait_until(lambda: logged(caplog, "the panel is loaded") or logged(caplog, "did not say how it went"))
+            await wait_until(lambda: running.watchdog_record()["open"] is False)
+
+        assert running.watchdog_record()["failures"] == 0
 
 
 EARLIER = "an-earlier-backend"

@@ -171,8 +171,10 @@ written before markers carried one reads as an empty instance, which no running 
 
 **The marker also holds how the load went.** The debugger connection can go, or the sixty seconds run out, while the
 expression is still working; the backend then logs that the outcome is unknown. When it attaches again and finds its own
-marker, it asks the marker once for that outcome and reports it as it would have, and where a card is up it listens for
-its button on the new connection. An outcome that does not come either is one WARNING that says to restart Steam.
+marker, it asks the marker once for that outcome and reports it as it would have, with the reasons it already knew for
+scopes that could not be read, and where a card is up it listens for its button on the new connection. An outcome that
+does not come either is one WARNING that says to restart Steam; the button is listened for all the same, since the card
+can still come. Either way [the crash record](#the-crash-watchdog) of that load is closed without being counted.
 
 ## A panel an earlier backend left behind
 
@@ -341,9 +343,9 @@ What is watched instead is the other side of it:
 2. **The check sits ten seconds after the injection** — three times the one measured interval between the evaluate
    returning and the targets going. Waiting longer costs only a record staying open a few seconds more; waiting less
    would record a crash as a survival.
-3. **An attempt nothing could be established about is not counted.** If the debugger stopped answering, if the backend
-   is shutting down, if there was no other page target when the panel was loaded, or if this backend itself took the
-   interface away since the panel was loaded
+3. **An attempt nothing could be established about is not counted.** If the debugger stopped answering, if the load's
+   own answer was lost, if the backend is shutting down, if there was no other page target when the panel was loaded, or
+   if this backend itself took the interface away since the panel was loaded
    ([a panel an earlier backend left behind](#a-panel-an-earlier-backend-left-behind)), there was no collapse of the
    panel's making to observe — and an unobserved attempt recorded as a failure would stop the injection over a user
    closing Steam.
@@ -416,8 +418,9 @@ Two properties of the binding decide where it is installed:
   button.
 
 `Runtime.bindingCalled` is a Runtime-domain event, so it arrives only while that domain is enabled — and enabling it
-turns on every other Runtime event for that connection. So it is enabled **only once a card is up**, where the card is
-the only thing left to act on, and never on the path where the panel can be opened.
+turns on every other Runtime event for that connection. So it is enabled **only where a stop button is up, or may still
+come** from a load that never said how it went. Where the callback cannot be installed on a later connection while such
+a button is on screen, a WARNING says that pressing it only takes the card away.
 
 **Checking for an update is text rather than a button.** Installing one is an action of the panel's, under Settings ›
 Updates, and the panel is what did not load; and no way to open a web page out of Steam's UI has been measured here, so

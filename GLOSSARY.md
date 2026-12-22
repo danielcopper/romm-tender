@@ -302,8 +302,8 @@ happened; two in a row stop the injection, and a change in the **fingerprint** �
 bundle bytes, Steam's client build — drops the count so it starts trying again by itself.
 
 An attempt the record says nothing about is **not counted**: the debugger stopped answering, the backend is shutting
-down, nothing but the renderer was open, or a second injection began before the check that answers for the first could
-run — in each of those there was no collapse to observe.
+down, nothing but the renderer was open, the load's own answer was lost, or a second injection began before the check
+that answers for the first could run — in each of those there was no collapse to observe.
 
 _Avoid_: **crash counter**, which is what this replaced — the crash leaves the marker standing, so within one Steam
 session it can happen at most once and counting inside a session counts to one for ever.

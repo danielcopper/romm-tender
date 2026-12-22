@@ -115,9 +115,9 @@ to that button. A full-screen overlay here would be worse than the fault it repo
 the card over a loaded panel has another, which closes it and tells the backend nothing. `Runtime.addBinding` goes on
 before the source that may draw the card is evaluated and is re-installed on every injection, because whether a binding
 survives a JS-context rebuild is not established here. `Runtime.enable` is what makes a press arrive — and it turns on
-every other Runtime event for that connection — so it is called only after a load that failed, never on the path where
-the panel came up. A refused binding is carried into the card as "no button": a button that cannot report a press is
-worse on that card than none.
+every other Runtime event for that connection — so it is called only where a stop button is up or may still come. A
+refused binding is carried into the card as "no button": a button that cannot report a press is worse on that card than
+none.
 
 Which bundles are loaded, and the record that stops the injection when it takes the interface down, are in the invariant
 register's `docs/architecture/invariants/host.md` — they span more than this package.

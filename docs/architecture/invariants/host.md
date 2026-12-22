@@ -54,9 +54,9 @@ listed app runs, and the focus watcher in Desktop Mode. How an entry reads and b
 - **A load whose answer was lost is said, and its outcome is asked for once on the next attachment** — test —
   `tests/host/inject/test_injector.py::TestALoadNothingWasHeardBackFrom` pins the warning for a lost connection and for
   the time limit, the report by the next attachment of the same backend, the one question an outcome that never comes
-  gets, and that a card's button is heard on the new connection; `test_bootstrap.py` pins under node that the marker
-  holds the outcome. Without it a load that failed while the connection was gone left a card nobody listened to and a
-  log that ended in the middle
+  gets, that a card's button is heard on the new connection, one that comes late included, and that the load's crash
+  record is closed; `test_bootstrap.py` pins under node that the marker holds the outcome. Without it a load that failed
+  while the connection was gone left a card nobody listened to and a log that ended in the middle
 - **An injection that could not be observed is never counted as a crash, and this process answers for its own record
   before it reads one** — test + prompt-only — `tests/host/inject/test_watchdog.py` pins the state machine in every
   direction and which of the three answers settles an armed record;
