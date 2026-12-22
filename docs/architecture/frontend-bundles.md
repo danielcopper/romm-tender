@@ -137,9 +137,10 @@ marked with the build of Steam it was read from, and takes the newest one that i
   is a failed load and the [load-failure card](loading-the-panel.md#the-load-failure-card). Beside Decky Loader it is
   Decky's own load that fails, `DFL` never appears and the injector goes on waiting for it.
 
-The table of 5.0.4 has one list. Its `toastClasses` names what Steam lays out an entry of the notification list with and
-the box of the Big Picture popup, but not the classes Steam lays out the text of its popups with, nor its desktop
-popup's template. Tender's popups carry [styles of their own](#talking-to-the-backend) for those.
+The table of 5.0.4 has one list. Its `toastClasses` names what Steam lays out an entry of the notification list with. Of
+the Big Picture popup it names the box and not the classes of the text; of the desktop popup it names the classes of the
+text and not the template they apply inside, nor their multi-line variant. Tender's popups carry
+[styles of their own](#talking-to-the-backend) for their text.
 
 ## Steam's React, and why it is a separate file
 
@@ -708,18 +709,18 @@ lines was the thing the tab was chosen to avoid. The entry grows with it — Ste
 wrapped subtext would run out of over the next row.
 
 The entry in the tab is drawn with Steam's classes, from `@decky/ui`'s `toastClasses`
-([the class table](#the-class-table)). The popups' text is not: Steam's rules for those names apply only inside its own
-templates, and the table does not name the classes of the popups' text. Inline styles in `utils/steamToast.tsx` lay it
-out with the values of Steam's stylesheet, read from the Stable client (manifest 1797451042,
-`steamui/css/chunk~5ad53110ba.css`): the rules inside `kg8VJS07NZk-` for Big Picture and inside `PqHuV1F7Sv8-` for the
-desktop client. The line height of the desktop title is Tender's, since Steam sets none. A change of Steam's look does
-not reach these styles. The Big Picture popup takes its box, 300 px wide and at most 60 px tall, from `ShortTemplate`
-and `TwoLine`; the desktop popup's box is drawn by Steam's wrapper around the notification.
+([the class table](#the-class-table)). The popups' text is not, because the table lacks a part of what Steam draws each
+with. Inline styles in `utils/steamToast.tsx` lay it out with the values of Steam's stylesheet, read from the Stable
+client (manifest 1797451042, `steamui/css/chunk~5ad53110ba.css`): the rules inside `kg8VJS07NZk-` for Big Picture and
+inside `PqHuV1F7Sv8-` for the desktop client. The line heights of the desktop title and of its one-line body and subtext
+are Tender's, since Steam sets none. A change of Steam's look does not reach these styles. The Big Picture popup takes
+its box, 300 px wide and at most 60 px tall, from `ShortTemplate` and `TwoLine`; the desktop popup's box is drawn by
+Steam's wrapper around the notification.
 
 Every line that does not fit ends in an ellipsis. The Big Picture popup shows one line of title and two of body. The
 desktop popup is a window of 283x70 px, 50 px of it inside the padding: one line of title and two of body, or one of
-title, one of body and one of subtext where the toast has a subtext. The full text of such a toast is in the Quick
-Access tab.
+title, one of body and one of subtext where the toast has a subtext. The Quick Access tab shows the subtext of such a
+toast in full, and its body on one line too.
 
 The toaster does not reach Decky's loader API when one happens to be present, and what decides that is not purity: it
 was the loader's own, and one that borrowed wherever it found one would behave differently on a machine running Decky
