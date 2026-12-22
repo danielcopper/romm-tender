@@ -317,8 +317,9 @@ and every frame and event it sends — is the name the `platform_names` cache ho
 slug), else the `name` kept with the record (below), else the folder or the slug itself
 ([#2573](https://github.com/danielcopper/romm-tender/issues/2573) D1). The emulator list's reason is then that case's,
 and an uninstalled game's save answer and the launch are not established. Where the platform has no landing system
-either, nothing is downloaded, the platform's BIOS download and an adoption's replace are refused the same way, and the
-search for a copy already on disk finds nothing.
+either, no game is downloaded, an adoption's replace is refused the same way, and the search for a copy already on disk
+finds nothing; the platform's BIOS downloads still land in Tender's firmware store and are linked nowhere
+(`store_only`).
 
 **Each source is asked for itself.** A download, and every question about where one would land — an uninstalled game's
 save answer, whether the target is taken, the search for a copy already there, an adoption's target — asks
