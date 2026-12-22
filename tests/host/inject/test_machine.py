@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import logging
 import os
 import signal
@@ -12,8 +13,9 @@ import pytest
 
 from host.inject import machine
 from host.inject.machine import (
+    DeckyAge,
     decky_loader_is_serving,
-    decky_loader_is_too_old,
+    read_decky_age,
     read_steam_build,
     terminate_steam_webhelper,
 )
@@ -135,34 +137,109 @@ class TestAskingWhetherDeckyIsServing:
                 await ticking
 
 
+def sends(*parts: bytes, pause: float = 0.0):
+    """A handler that sends *parts*, *pause* seconds apart, and closes."""
+
+    async def serve(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        await reader.readuntil(b"\r\n\r\n")
+        with contextlib.suppress(OSError):
+            for part in parts:
+                writer.write(part)
+                await writer.drain()
+                await asyncio.sleep(pause)
+        writer.close()
+
+    return serve
+
+
+_OLD = DECKY_3_FRONTEND.encode()
+
+
 class TestAskingHowOldDeckyIs:
     @pytest.mark.parametrize(
-        ("frontend", "too_old"),
+        ("frontend", "age"),
         [
-            (DECKY_3_FRONTEND, True),
-            (DECKY_4_FRONTEND, False),
-            (DECKY_3_FRONTEND + DECKY_4_FRONTEND, False),
-            ("some other build", False),
-            (None, False),
+            (DECKY_3_FRONTEND, DeckyAge.TOO_OLD),
+            (DECKY_4_FRONTEND, DeckyAge.CURRENT),
+            (DECKY_3_FRONTEND + DECKY_4_FRONTEND, DeckyAge.CURRENT),
+            ("some other build", DeckyAge.UNKNOWN),
+            (None, DeckyAge.UNKNOWN),
         ],
         ids=["decky-3", "decky-4", "both-marks", "neither", "not-served"],
     )
-    async def test_it_is_read_off_the_frontend_decky_serves(self, frontend, too_old):
+    async def test_it_is_read_off_the_frontend_decky_serves(self, frontend, age):
         server, port = await decky_loader(frontend)
         try:
-            assert await decky_loader_is_too_old(port) is too_old
+            reading = await read_decky_age(port)
         finally:
             await close_listener(server)
+        assert reading.age is age
+        assert bool(reading.why) is (age is DeckyAge.UNKNOWN)
 
-    async def test_a_port_that_closes_without_an_answer_calls_nothing_too_old(self):
-        server = await asyncio.start_server(close_at_once, host="127.0.0.1", port=0)
+    @pytest.mark.parametrize(
+        ("handler", "why"),
+        [
+            (close_at_once, ""),
+            (sends(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n" + _OLD), "its answer broke off"),
+            (sends(b"HTTP/1.1 200 OK\r\n\r\n" + _OLD), "how long its answer is"),
+            (sends(b"HTTP/1.1 200 OK\r\nContent-Length: 999999999\r\n\r\n" + _OLD), "over the"),
+            (sends(b"not HTTP at all\r\n\r\n"), "malformed status line"),
+            (sends(b"HTTP/1.1 200 OK\r\nX: " + b"x" * 200_000 + b"\r\n\r\n"), "could not be read"),
+        ],
+        ids=["closes", "breaks-off", "no-length", "too-long", "not-http", "endless-header"],
+    )
+    async def test_an_answer_that_is_not_one_whole_frontend_is_an_unknown_age(self, handler, why):
+        server = await asyncio.start_server(handler, host="127.0.0.1", port=0)
         try:
-            assert await decky_loader_is_too_old(server.sockets[0].getsockname()[1]) is False
+            reading = await read_decky_age(server.sockets[0].getsockname()[1])
+        finally:
+            await close_listener(server)
+        assert reading.age is DeckyAge.UNKNOWN
+        assert why in reading.why
+        assert reading.why
+
+    @pytest.mark.parametrize(
+        "handler",
+        [
+            sends(b"HTTP/1.1 200 OK\r\n", *[b"X: y\r\n"] * 40, pause=0.05),
+            sends(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\n\r\n", *[b"x"] * 40, pause=0.05),
+        ],
+        ids=["in-the-headers", "in-the-body"],
+    )
+    async def test_the_whole_answer_has_one_deadline(self, handler):
+        server = await asyncio.start_server(handler, host="127.0.0.1", port=0)
+        try:
+            async with asyncio.timeout(1.5):
+                reading = await read_decky_age(server.sockets[0].getsockname()[1], deadline=0.3)
+        finally:
+            await close_listener(server)
+        assert reading.age is DeckyAge.UNKNOWN
+        assert "0.3s" in reading.why
+
+    async def test_a_redirect_is_not_followed(self):
+        target, elsewhere = await decky_loader(DECKY_3_FRONTEND)
+        location = f"http://127.0.0.1:{elsewhere}/frontend/index.js"
+        moved = f"HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\n\r\n".encode()
+        server = await asyncio.start_server(sends(moved), host="127.0.0.1", port=0)
+        try:
+            reading = await read_decky_age(server.sockets[0].getsockname()[1])
+        finally:
+            await close_listener(server)
+            await close_listener(target)
+        assert reading.age is DeckyAge.UNKNOWN
+        assert "302" in reading.why
+
+    async def test_no_proxy_is_asked(self, monkeypatch):
+        monkeypatch.setenv("http_proxy", f"http://127.0.0.1:{free_port()}")
+        monkeypatch.delenv("no_proxy", raising=False)
+        server, port = await decky_loader(DECKY_3_FRONTEND)
+        try:
+            assert (await read_decky_age(port)).age is DeckyAge.TOO_OLD
         finally:
             await close_listener(server)
 
-    async def test_nothing_there_is_not_too_old(self):
-        assert await decky_loader_is_too_old(free_port()) is False
+    async def test_nothing_there_is_an_unknown_age(self):
+        assert (await read_decky_age(free_port())).age is DeckyAge.UNKNOWN
 
 
 class TestEnsuringSteamsDebuggerMarker:

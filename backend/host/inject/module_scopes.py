@@ -23,13 +23,13 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import time
 from typing import TYPE_CHECKING, Any
 
 from host.inject.cdp import CdpConnection, CdpConnectionLost, CdpUnavailableError
 
 if TYPE_CHECKING:
     import logging
+    from collections.abc import Mapping
 
 DESK = "__TENDER_MODULE_SCOPES"
 
@@ -52,9 +52,13 @@ _MODULE_SCOPE = "Module"
 # V8 hands a scope back to the page as an object holding the variables under
 # ``object``, which is the shape ``initModules`` reads one from.
 DESK_SOURCE = """
-  const openTheDesk = () => {
+  const openTheDesk = (attemptsPerModule, budgetMs) => {
     const parked = new Map();
     const attempts = new Map();
+    const read = new Set();
+    let started = null;
+    let took = 0;
+    let overran = false;
     let arrived = [];
     let asking = null;
     let closed = false;
@@ -71,11 +75,18 @@ DESK_SOURCE = """
       const waiting = parked.get(key);
       parked.delete(key);
       if (waiting) {
+        if (scope) {
+          read.add(waiting.file);
+        }
         waiting.answer(scope);
       }
     };
     const close = () => {
+      if (closed) {
+        return;
+      }
       closed = true;
+      took = started === null ? 0 : Date.now() - started;
       clearTimeout(deadline);
       arrived = [];
       for (const key of [...parked.keys()]) {
@@ -83,26 +94,36 @@ DESK_SOURCE = """
       }
       answerTheAsker();
     };
-    const resolve = (declared, file) => {
+    const runOut = () => {
+      overran = true;
+      close();
+    };
+    const resolve = (declared, path) => {
+      const file = String(path);
       const tried = attempts.get(file) || 0;
-      if (closed || tried >= T.scope_attempts) {
+      attempts.set(file, tried + 1);
+      if (closed || tried >= attemptsPerModule) {
         return undefined;
       }
-      attempts.set(file, tried + 1);
-      deadline = deadline || setTimeout(close, T.scope_budget_ms);
+      if (started === null) {
+        started = Date.now();
+        deadline = setTimeout(runOut, budgetMs);
+      }
       last += 1;
       const key = String(last);
       return new Promise((answer) => {
-        parked.set(key, { declared, answer });
-        arrived.push({ key, file: String(file) });
+        parked.set(key, { declared, file, answer });
+        arrived.push({ key, file });
         answerTheAsker();
       });
     };
+    const unread = () => [...attempts.keys()].filter((file) => !read.has(file));
+    const ledger = () => ({ read: read.size, unread: unread(), overran, seconds: took / 1000 });
     const next = () => new Promise((answer) => {
       asking = answer;
       answerTheAsker();
     });
-    return { resolve, next, give, close, declared: (key) => parked.get(key)?.declared };
+    return { resolve, next, give, close, unread, ledger, declared: (key) => parked.get(key)?.declared };
   };
 """
 
@@ -131,8 +152,12 @@ class ModuleScopeReader:
     def __init__(self, connection: CdpConnection, logger: logging.Logger) -> None:
         self._connection = connection
         self._logger = logger
-        self._read: set[str] = set()
-        self._unread: dict[str, str] = {}
+        self._refused: dict[str, str] = {}
+
+    @property
+    def refused(self) -> Mapping[str, str]:
+        """Why a scope was not handed over, by the file of its module, for each that was not."""
+        return self._refused
 
     async def answer_the_page(self) -> None:
         """Answer until the page closes its desk; never raises for what the debugger does.
@@ -140,14 +165,10 @@ class ModuleScopeReader:
         The bootstrap has to be on the wire before this is entered: a page
         without a desk is one that asks for nothing.
         """
-        started = time.monotonic()
-        try:
-            async with asyncio.TaskGroup() as answering:
-                while (asked := await self._next()) is not None:
-                    for key, file in asked:
-                        answering.create_task(self._answer(key, file))
-        finally:
-            self._say_what_was_read(time.monotonic() - started)
+        async with asyncio.TaskGroup() as answering:
+            while (asked := await self._next()) is not None:
+                for key, file in asked:
+                    answering.create_task(self._answer(key, file))
         with contextlib.suppress(CdpConnectionLost, CdpUnavailableError, TimeoutError):
             async with asyncio.timeout(ONE_SCOPE_SECONDS):
                 await self._connection.call("Runtime.releaseObjectGroup", {"objectGroup": _OBJECT_GROUP})
@@ -158,12 +179,21 @@ class ModuleScopeReader:
                 "Runtime.evaluate", {"expression": NEXT_EXPRESSION, "awaitPromise": True, "returnByValue": True}
             )
         except (CdpConnectionLost, CdpUnavailableError) as exc:
-            self._logger.debug(f"inject: the page could not be asked for modules any more: {exc}")
-            return None
+            return self._stop_asking(str(exc))
+        if "exceptionDetails" in answer:
+            return self._stop_asking(f"the page threw: {answer['exceptionDetails']}")
         asked = _object(answer.get("result")).get("value")
-        if not isinstance(asked, list):
+        if asked is None:
             return None
+        if not isinstance(asked, list):
+            return self._stop_asking(f"the page answered {asked!r}")
         return [(str(_object(one).get("key")), str(_object(one).get("file"))) for one in asked]
+
+    def _stop_asking(self, why: str) -> None:
+        self._logger.warning(
+            f"inject: the page could not be asked which of Steam's modules it needs read ({why}); it goes without the "
+            f"scopes it has not been given"
+        )
 
     async def _answer(self, key: str, file: str) -> None:
         """Hand the page the scope *key* stands for, or nothing where it cannot be read."""
@@ -171,15 +201,17 @@ class ModuleScopeReader:
             async with asyncio.timeout(ONE_SCOPE_SECONDS):
                 why = await self._hand_over(key)
         except TimeoutError:
-            why = f"no answer within {ONE_SCOPE_SECONDS:.0f}s"
+            why = f"no answer within {ONE_SCOPE_SECONDS:g}s"
         except CdpUnavailableError as exc:
             why = str(exc)
         except CdpConnectionLost:
             return
+        except Exception as exc:
+            self._logger.exception(f"inject: reading the scope of {file} failed unexpectedly")
+            why = f"an unexpected {type(exc).__name__}"
         if why is None:
-            self._read.add(file)
             return
-        self._unread[file] = why
+        self._refused[file] = why
         with contextlib.suppress(CdpConnectionLost, CdpUnavailableError, TimeoutError):
             async with asyncio.timeout(ONE_SCOPE_SECONDS):
                 await self._connection.call("Runtime.evaluate", {"expression": _give_nothing(key)})
@@ -216,15 +248,30 @@ class ModuleScopeReader:
         rows = answer.get(which)
         return rows if isinstance(rows, list) else []
 
-    def _say_what_was_read(self, seconds: float) -> None:
-        self._logger.info(f"inject: read the scopes of {len(self._read)} of Steam's modules in {seconds:.1f}s")
-        unread = {file: why for file, why in self._unread.items() if file not in self._read}
-        if unread:
-            named = "; ".join(f"{file}: {why}" for file, why in sorted(unread.items()))
-            self._logger.warning(
-                f"inject: {len(unread)} of Steam's modules would not show their scope, so what they declare is "
-                f"missing from the panel's searches — {named}"
-            )
+
+def say_what_the_page_got(logger: logging.Logger, ledger: object, refused: Mapping[str, str]) -> None:
+    """Log *ledger*, the desk's own count, with the reasons in *refused*; nothing for an answer that carries none."""
+    if not isinstance(ledger, dict):
+        return
+    unread = [str(file) for file in ledger.get("unread") or ()]
+    if ledger.get("read"):
+        logger.info(
+            f"inject: read the scopes of {ledger['read']} of Steam's modules in {ledger.get('seconds', 0):.1f}s"
+        )
+    else:
+        logger.warning("inject: read the scope of none of Steam's modules, so the panel can find nothing they declare")
+    if ledger.get("overran"):
+        logger.warning(
+            f"inject: the page stopped waiting for Steam's modules after its limit of {BUDGET_SECONDS:g}s; what was "
+            f"not read by then is missing"
+        )
+    if unread:
+        otherwise = "the page had stopped waiting for it" if ledger.get("overran") else "no answer reached the page"
+        named = "; ".join(f"{file}: {refused.get(file, otherwise)}" for file in sorted(unread))
+        logger.warning(
+            f"inject: {len(unread)} of Steam's modules went without their scope, so what they declare is missing from "
+            f"the panel's searches — {named}"
+        )
 
 
 def _object(value: object) -> dict[str, Any]:

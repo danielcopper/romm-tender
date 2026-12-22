@@ -18,8 +18,10 @@ from typing import IO, TYPE_CHECKING, Any
 import pytest
 
 import host.inject.module_scopes as module_scopes
-from host.inject.bootstrap import GLOBALS_INSTALLER, build_bootstrap, build_facts
+from host.inject.bootstrap import GLOBALS_INSTALLER, MODULES_UNREAD, build_bootstrap, build_facts
+from host.inject.bundles import choose_bundles
 from host.inject.cdp import CdpConnection, list_targets
+from host.inject.injector import InjectionSetup, PanelInjector
 from host.inject.module_scopes import DESK, ModuleScopeReader
 from tests.host.inject.fake_debugger import FakeDebugger, FakeTarget, never_answer, refuse
 from tests.host.inject.test_bootstrap import node_or_skip
@@ -85,11 +87,13 @@ async def page(tmp_path: Path) -> AsyncIterator[CdpConnection]:
         process.communicate()
 
 
-def _bootstrap(tmp_path: Path, installer: str) -> str:
+def _bootstrap(tmp_path: Path, installer: str, *, react_found: bool = True) -> str:
     """The real bootstrap around a globals bundle whose installer runs *installer*, and a panel that loads."""
     globals_bundle = tmp_path / "globals.mjs"
-    body = f"{installer}; return {{ installed: {{ SP_REACT: true }} }};"
-    globals_bundle.write_text(f"window.{GLOBALS_INSTALLER} = async (resolve) => {{ {body} }};", encoding="utf-8")
+    body = f"{installer}; return {{ installed: {{ SP_REACT: {json.dumps(react_found)} }} }};"
+    globals_bundle.write_text(
+        f"window.{GLOBALS_INSTALLER} = async (resolve, unread) => {{ {body} }};", encoding="utf-8"
+    )
     panel = tmp_path / "panel.mjs"
     panel.write_text("window.panel = true;", encoding="utf-8")
     source = build_bootstrap(
@@ -108,16 +112,37 @@ def _bootstrap(tmp_path: Path, installer: str) -> str:
     return source.replace("await import(", "await load(")
 
 
-async def _run(connection: CdpConnection, source: str) -> Any:
-    """Evaluate *source* the way the injector does, answering what it asks."""
+class _NoPanel:
+    connected = False
+
+    async def wait_connected(self) -> None:
+        await asyncio.Event().wait()
+
+
+async def _run(connection: CdpConnection, source: str) -> dict[str, Any]:
+    """Have the injector evaluate *source* and answer what it asks; what came back, without the seconds it took."""
+    injector = PanelInjector(
+        setup=InjectionSetup(static_root="", state_dir="", user_home="", version="1.2.3"),
+        asset_url=str,
+        token="",
+        panel=_NoPanel(),
+        terminate_webhelper=lambda: 0,
+        logger=LOGGER,
+    )
     async with asyncio.timeout(20):
-        loading = asyncio.ensure_future(
-            connection.call("Runtime.evaluate", {"expression": source, "awaitPromise": True, "returnByValue": True})
-        )
-        reading = asyncio.ensure_future(ModuleScopeReader(connection, LOGGER).answer_the_page())
-        answer = await loading
-        await reading
-    return answer["result"]["value"]
+        answer = await injector._evaluate_answering_scopes(connection, source, choose_bundles(None))
+    value = answer["result"]["value"]
+    value["scopes"].pop("seconds")
+    return value
+
+
+def _loaded(read: int, *unread: str, overran: bool = False) -> dict[str, Any]:
+    """The answer of a load that worked, in which *read* modules gave their scope and *unread* did not."""
+    return {"ok": True, "scopes": {"read": read, "unread": list(unread), "overran": overran}}
+
+
+def _lines(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
+    return [record.message for record in caplog.records if record.levelno == level]
 
 
 async def _read(connection: CdpConnection, expression: str) -> Any:
@@ -127,7 +152,6 @@ async def _read(connection: CdpConnection, expression: str) -> Any:
 
 class TestAgainstV8:
     async def test_the_page_gets_what_a_module_declares_without_exporting_it(self, page, tmp_path, caplog):
-        """The whole way: Steam's client answers no ``webpackChunksteamui``, and none is asked for."""
         chunk = (tmp_path / "chunk.mjs").as_uri()
         installer = (
             f"const chunk = await load({json.dumps(chunk)});"
@@ -137,9 +161,10 @@ class TestAgainstV8:
         with caplog.at_level(logging.INFO, logger="test_module_scopes"):
             answer = await _run(page, _bootstrap(tmp_path, installer))
 
-        assert answer == {"ok": True}
+        assert answer == _loaded(1)
         assert await _read(page, "[window.found, window.same, window.panel]") == ["the game page", True, True]
-        assert any("read the scopes of 1 of Steam's modules" in record.message for record in caplog.records)
+        assert any("read the scopes of 1 of Steam's modules" in line for line in _lines(caplog, logging.INFO))
+        assert _lines(caplog, logging.WARNING) == []
 
     async def test_a_function_of_no_module_costs_that_one_and_the_next_is_asked(self, page, tmp_path, caplog):
         chunk = (tmp_path / "chunk.mjs").as_uri()
@@ -152,11 +177,11 @@ class TestAgainstV8:
         with caplog.at_level(logging.WARNING, logger="test_module_scopes"):
             answer = await _run(page, _bootstrap(tmp_path, installer))
 
-        assert answer == {"ok": True}
+        assert answer == _loaded(1, "native.js")
         assert await _read(page, "[window.none, window.other, window.found]") == [True, True, "the game page"]
-        (line,) = [record.message for record in caplog.records]
-        assert "1 of Steam's modules would not show their scope" in line
-        assert "native.js" in line
+        (line,) = _lines(caplog, logging.WARNING)
+        assert "1 of Steam's modules went without their scope" in line
+        assert "native.js: the function" in line
         assert "chunk.js" not in line
 
     async def test_many_at_once_each_get_their_own(self, page, tmp_path):
@@ -167,7 +192,7 @@ class TestAgainstV8:
             "window.right = scopes.every((scope, n) => scope.object.mine === n)"
         )
 
-        assert await _run(page, _bootstrap(tmp_path, installer)) == {"ok": True}
+        assert await _run(page, _bootstrap(tmp_path, installer)) == _loaded(40)
         assert await _read(page, "window.right") is True
 
     async def test_a_module_whose_functions_show_none_is_given_up_on(self, page, tmp_path, monkeypatch):
@@ -176,7 +201,7 @@ class TestAgainstV8:
         monkeypatch.setattr(ModuleScopeReader, "_hand_over", lambda _self, key: _recorded(asked, key))
         installer = "for (let n = 0; n < 50; n += 1) await resolve(Math.max, 'chunk.js')"
 
-        assert await _run(page, _bootstrap(tmp_path, installer)) == {"ok": True}
+        assert await _run(page, _bootstrap(tmp_path, installer)) == _loaded(0, "chunk.js")
         assert len(asked) == 3
 
     async def test_nothing_of_it_is_left_on_the_page(self, page, tmp_path):
@@ -200,8 +225,69 @@ class TestAgainstV8:
                 {"expression": _bootstrap(tmp_path, installer), "awaitPromise": True, "returnByValue": True},
             )
 
-        assert answer["result"]["value"] == {"ok": True}
+        assert answer["result"]["value"]["ok"] is True
         assert await _read(page, "[window.none, window.later, window.panel]") == [True, True, True]
+
+    async def test_what_the_page_no_longer_waited_for_is_said_with_the_limit_and_never_counted_as_read(
+        self, page, tmp_path, monkeypatch, caplog
+    ):
+        monkeypatch.setattr("host.inject.bootstrap.BUDGET_SECONDS", 0.2)
+        monkeypatch.setattr(module_scopes, "BUDGET_SECONDS", 0.2)
+        read = ModuleScopeReader._hand_over
+
+        async def late(self, key):
+            await asyncio.sleep(0.5)
+            return await read(self, key)
+
+        monkeypatch.setattr(ModuleScopeReader, "_hand_over", late)
+        chunk = json.dumps((tmp_path / "chunk.mjs").as_uri())
+        installer = (
+            f"const chunk = await load({chunk});"
+            "await resolve(chunk.a, 'slow.js');"
+            "await resolve(chunk.a, 'later.js');"
+            "window.told = unread()"
+        )
+
+        with caplog.at_level(logging.INFO, logger="test_module_scopes"):
+            answer = await _run(page, _bootstrap(tmp_path, installer))
+
+        assert answer == _loaded(0, "slow.js", "later.js", overran=True)
+        assert await _read(page, "window.told") == ["slow.js", "later.js"]
+        assert not any("read the scopes of" in line for line in _lines(caplog, logging.INFO))
+        warned = "\n".join(_lines(caplog, logging.WARNING))
+        assert "read the scope of none of Steam's modules" in warned
+        assert "after its limit of 0.2s" in warned
+        assert "later.js: the page had stopped waiting for it; slow.js: the page" in warned
+
+    async def test_a_load_in_which_no_scope_was_asked_for_is_said(self, page, tmp_path, caplog):
+        with caplog.at_level(logging.INFO, logger="test_module_scopes"):
+            assert await _run(page, _bootstrap(tmp_path, "")) == _loaded(0)
+
+        (line,) = _lines(caplog, logging.WARNING)
+        assert "read the scope of none of Steam's modules" in line
+
+    async def test_globals_missing_from_a_load_with_unread_modules_send_the_user_to_a_restart(self, page, tmp_path):
+        installer = "await resolve(Math.max, 'chunk.js')"
+
+        answer = await _run(page, _bootstrap(tmp_path, installer, react_found=False))
+
+        assert answer["ok"] is False
+        assert MODULES_UNREAD in answer["reason"]
+
+    async def test_a_reader_that_breaks_is_logged_with_its_traceback(self, page, tmp_path, monkeypatch, caplog):
+        monkeypatch.setattr("host.inject.bootstrap.BUDGET_SECONDS", 0.2)
+
+        async def broken(_self):
+            raise KeyError("nobody planned for this")
+
+        monkeypatch.setattr(ModuleScopeReader, "_next", broken)
+        with caplog.at_level(logging.ERROR, logger="test_module_scopes"):
+            answer = await _run(page, _bootstrap(tmp_path, "await resolve(() => 1, 'chunk.js')"))
+
+        assert answer == _loaded(0, "chunk.js", overran=True)
+        (record,) = [record for record in caplog.records if record.levelno == logging.ERROR]
+        assert record.exc_info is not None
+        assert "nobody planned for this" in caplog.text
 
 
 async def _recorded(asked: list[str], key: str) -> str:
@@ -266,7 +352,7 @@ class TestWhatCannotBeRead:
         assert sorted(given) == ["module-1", "module-2"]
 
     @pytest.mark.parametrize("trouble", [lambda _: refuse("Cannot find object"), never_answer])
-    async def test_one_the_debugger_will_not_show_costs_that_one_alone(self, scripted, monkeypatch, caplog, trouble):
+    async def test_one_the_debugger_will_not_show_costs_that_one_alone(self, scripted, monkeypatch, trouble):
         monkeypatch.setattr(module_scopes, "ONE_SCOPE_SECONDS", 0.2)
         debugger, connection, given = scripted
         properties = debugger.handlers["Runtime.getProperties"]
@@ -274,12 +360,44 @@ class TestWhatCannotBeRead:
             trouble(params) if params["objectId"] == "function-1" else properties(params)
         )
 
+        reader = ModuleScopeReader(connection, LOGGER)
+        await reader.answer_the_page()
+
+        assert sorted(given) == ["module-2", "nothing for 1"]
+        assert list(reader.refused) == ["bad.js"]
+
+    async def test_one_that_fails_in_a_way_nobody_planned_for_costs_that_one_alone(self, scripted, monkeypatch, caplog):
+        _debugger, connection, given = scripted
+        read = ModuleScopeReader._hand_over
+
+        async def broken(self, key):
+            if key == "1":
+                raise KeyError("nobody planned for this")
+            return await read(self, key)
+
+        monkeypatch.setattr(ModuleScopeReader, "_hand_over", broken)
+        reader = ModuleScopeReader(connection, LOGGER)
+        with caplog.at_level(logging.ERROR, logger="test_module_scopes"):
+            await reader.answer_the_page()
+
+        assert sorted(given) == ["module-2", "nothing for 1"]
+        assert reader.refused == {"bad.js": "an unexpected KeyError"}
+        assert "Traceback" in caplog.text
+
+    @pytest.mark.parametrize(
+        "answer",
+        [refuse("no context"), {"exceptionDetails": {"text": "Uncaught"}}, {"result": {"value": "what"}}],
+        ids=["refused", "threw", "not-a-list"],
+    )
+    async def test_a_page_that_cannot_be_asked_what_it_needs_is_said(self, scripted, caplog, answer):
+        debugger, connection, given = scripted
+        debugger.handlers["Runtime.evaluate"] = lambda _params: answer
+
         with caplog.at_level(logging.WARNING, logger="test_module_scopes"):
             await ModuleScopeReader(connection, LOGGER).answer_the_page()
 
-        assert sorted(given) == ["module-2", "nothing for 1"]
-        assert "bad.js" in caplog.text
-        assert "good.js" not in caplog.text
+        assert given == []
+        assert any("could not be asked which of Steam's modules it needs read" in line for line in caplog.messages)
 
     async def test_what_it_held_on_the_page_is_let_go(self, scripted):
         debugger, connection, _given = scripted
@@ -292,11 +410,12 @@ class TestWhatCannotBeRead:
         ]
         assert released == list(groups)
 
-    async def test_a_connection_that_goes_ends_it_quietly(self, scripted):
+    @pytest.mark.parametrize("waiting_for", ["Runtime.getProperties", "Runtime.evaluate"])
+    async def test_a_connection_that_goes_ends_it_without_an_exception(self, scripted, waiting_for):
         debugger, connection, _given = scripted
-        debugger.handlers["Runtime.getProperties"] = never_answer
+        debugger.handlers[waiting_for] = never_answer
         reading = asyncio.ensure_future(ModuleScopeReader(connection, LOGGER).answer_the_page())
-        while not any(method == "Runtime.getProperties" for method, _ in debugger.calls):
+        while not any(method == waiting_for for method, _ in debugger.calls):
             await asyncio.sleep(0.01)
 
         await debugger.drop_connections()

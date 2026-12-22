@@ -26,6 +26,7 @@ load-failure card and nothing else, so it is no attempt the crash watchdog count
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import os
 import secrets
@@ -41,6 +42,7 @@ from host.inject.bootstrap import (
     build_facts,
     marker_owner_expression,
     marker_present_expression,
+    outcome_expression,
     read_panel_marker,
 )
 from host.inject.bundles import REFUSED, BundleChoice, bundle_digest, choose_bundles
@@ -57,11 +59,12 @@ from host.inject.cdp import (
 )
 from host.inject.machine import (
     DECKY_LOADER_PORT,
+    DeckyAge,
     decky_loader_is_serving,
-    decky_loader_is_too_old,
+    read_decky_age,
     read_steam_build,
 )
-from host.inject.module_scopes import ModuleScopeReader
+from host.inject.module_scopes import ModuleScopeReader, say_what_the_page_got
 from host.inject.recovery import ListedApp, PanelPresence, StrandedPanelRecovery, read_running_apps
 from host.inject.reload_limit import RELOAD_LIMIT_FILENAME, ReloadLimit
 from host.inject.watchdog import (
@@ -93,11 +96,7 @@ RECONNECT_SECONDS = 5.0
 DISCOVERY_POLL_SECONDS = 0.25
 DISCOVERY_WINDOW_SECONDS = 15.0
 
-# How long the page is given to become something the panel can load into. The
-# longer of the two conditions is the one beside Decky Loader — its copy of the
-# package — and measured from the debugger port answering, ``DFL`` was still
-# absent at +4.65 s and Decky had finished at +10.6 s with ten plugins. This is
-# roughly six times that.
+# How long the page is given to become something the panel can load into.
 READY_POLL_SECONDS = 0.25
 READY_WINDOW_SECONDS = 60.0
 
@@ -229,6 +228,9 @@ class PanelInjector:
         self._instance = secrets.token_hex(8)
         self._connection: CdpConnection | None = None
         self._takedowns = 0
+        self._outcome_owed = False
+        self._card_is_up = False
+        self._why_decky_is_unknown = ""
         self._reload_limit = ReloadLimit(os.path.join(setup.state_dir, RELOAD_LIMIT_FILENAME))
         self._recovery = StrandedPanelRecovery(
             evaluate=self._evaluate_attached,
@@ -340,13 +342,15 @@ class PanelInjector:
         loaded, holding a token this server refuses. Loading over it is not
         possible — the marker is what keeps a second panel out — so it is handed
         to the recovery, which replaces it by having Steam rebuild the context.
+        A refusal loaded nothing, so an earlier backend's is loaded over.
         """
         marker = await self._marker_on(connection)
-        if marker is None:
+        if marker is None or (marker.is_a_refusal and marker.instance != self._instance):
             self._recovery.cleared()
             return await self._inject(connection, target)
         if marker.instance == self._instance:
             self._recovery.cleared()
+            await self._take_up_the_earlier_load(connection)
         else:
             self._recovery.seen(marker)
         return True
@@ -460,13 +464,14 @@ class PanelInjector:
         stopped the injection, where there is nothing left to try at all.
         """
         choice = await self._choose()
-        if not await self._wait_until_ready(connection, choice.ready_when):
+        missing = await self._wait_until_ready(connection, choice.ready_when)
+        if missing:
             # The expression rather than a summary of it: on a machine where
             # something that is not Decky Loader answers on its port, this line
             # naming ``DFL`` is the only thing that says why no panel appears.
             self._logger.warning(
                 f"inject: Steam's interface was not ready within {READY_WINDOW_SECONDS:.0f}s "
-                f"(waiting for {choice.ready_when}); will attach again"
+                f"(waiting for {' and '.join(missing)}); will attach again"
             )
             return False
 
@@ -507,10 +512,16 @@ class PanelInjector:
 
     async def _choose(self) -> BundleChoice:
         port = self._setup.decky_port
-        serving = await decky_loader_is_serving(port)
-        return choose_bundles(
-            decky_is_serving=serving, decky_is_too_old=serving and await decky_loader_is_too_old(port)
-        )
+        if not await decky_loader_is_serving(port):
+            return choose_bundles(None)
+        decky = await read_decky_age(port)
+        if decky.age is DeckyAge.UNKNOWN and decky.why != self._why_decky_is_unknown:
+            self._why_decky_is_unknown = decky.why
+            self._logger.warning(
+                f"inject: cannot tell how old the Decky Loader that is serving is ({decky.why}); waiting for its "
+                f"interface as for a current one"
+            )
+        return choose_bundles(decky.age)
 
     async def _refuse(self, connection: CdpConnection, choice: BundleChoice) -> None:
         """Tell the user why nothing is loaded; the marker keeps this context from being asked again."""
@@ -532,39 +543,74 @@ class PanelInjector:
                 globals_at=choice.globals_at,
                 token=self._token,
                 binding=binding,
-                decky_too_old=choice.kind == REFUSED,
             )
         )
-        async with asyncio.timeout(EVALUATE_TIMEOUT_SECONDS):
-            answer = await self._evaluate_answering_scopes(connection, source, choice)
-        if self._report(answer):
+        self._outcome_owed = True
+        try:
+            async with asyncio.timeout(EVALUATE_TIMEOUT_SECONDS):
+                answer = await self._evaluate_answering_scopes(connection, source, choice)
+        except (CdpConnectionLost, CdpUnavailableError, TimeoutError) as exc:
+            self._logger.warning(
+                f"inject: nothing was heard back from the load ({type(exc).__name__}: {exc}), so its outcome is "
+                f"unknown; asking for it when Steam is attached to again"
+            )
+            raise
+        await self._settle(connection, answer)
+
+    async def _settle(self, connection: CdpConnection, answer: dict[str, Any]) -> None:
+        self._outcome_owed = False
+        self._card_is_up = self._report(answer)
+        if self._card_is_up:
+            await self._listen_for_a_press(connection)
+
+    async def _take_up_the_earlier_load(self, connection: CdpConnection) -> None:
+        """Learn how this process's load of this context went, if that is owed, and hear its card on *connection*."""
+        if self._outcome_owed:
+            await self._install_the_cards_callback(connection)
+            try:
+                async with asyncio.timeout(EVALUATE_TIMEOUT_SECONDS):
+                    answer = await connection.call(
+                        _EVALUATE,
+                        {"expression": outcome_expression(MARKER), "awaitPromise": True, "returnByValue": True},
+                    )
+            except (CdpUnavailableError, TimeoutError) as exc:
+                self._outcome_owed = False
+                self._logger.warning(
+                    f"inject: the earlier load did not say how it went ({type(exc).__name__}: {exc}); not asking "
+                    f"again. If Tender's panel is missing, restart Steam"
+                )
+                return
+            say_what_the_page_got(self._logger, _ledger_in(answer), {})
+            await self._settle(connection, answer)
+        elif self._card_is_up:
+            await self._install_the_cards_callback(connection)
             await self._listen_for_a_press(connection)
 
     async def _evaluate_answering_scopes(
         self, connection: CdpConnection, source: str, choice: BundleChoice
     ) -> dict[str, Any]:
-        """Evaluate *source*, and read Steam's module scopes for it where it installs the globals."""
+        """Evaluate *source*, reading Steam's module scopes for it meanwhile where it installs the globals."""
         loading = asyncio.ensure_future(
             connection.call(_EVALUATE, {"expression": source, "awaitPromise": True, "returnByValue": True})
         )
         # Created second, so the bootstrap is on the wire first: a task writes its
         # command before it first suspends, and tasks start in the order they are made.
-        reading = (
-            asyncio.ensure_future(ModuleScopeReader(connection, self._logger).answer_the_page())
-            if choice.globals_at is not None
-            else None
-        )
+        reader = ModuleScopeReader(connection, self._logger)
+        reading = asyncio.ensure_future(reader.answer_the_page()) if choice.globals_at is not None else None
         try:
             answer = await loading
             if reading is not None:
                 # The page closed its desk before it answered, so this is the tidying up.
                 await asyncio.wait({reading}, timeout=COMMAND_TIMEOUT_SECONDS)
+            say_what_the_page_got(self._logger, _ledger_in(answer), reader.refused)
             return answer
         finally:
             loading.cancel()
             if reading is not None:
                 reading.cancel()
-                await asyncio.gather(reading, return_exceptions=True)
+                (ended,) = await asyncio.gather(reading, return_exceptions=True)
+                if isinstance(ended, Exception):
+                    self._logger.error("inject: reading Steam's module scopes failed unexpectedly", exc_info=ended)
 
     async def _install_the_cards_callback(self, connection: CdpConnection) -> str:
         """Put the card's one callback on the page; answer its name, or ``""``.
@@ -610,17 +656,20 @@ class PanelInjector:
                 f"{INJECT_ENV}={INJECT_OFF}."
             )
 
-    async def _wait_until_ready(self, connection: CdpConnection, expression: str) -> bool:
-        """Poll *expression* until the page says it is ready, or the window closes."""
-        try:
+    async def _wait_until_ready(self, connection: CdpConnection, conditions: tuple[str, ...]) -> tuple[str, ...]:
+        """Poll *conditions* until the page meets them all; answer the ones it did not before the window closed."""
+        missing = conditions
+        asked = {"expression": f"[{', '.join(conditions)}]", "returnByValue": True}
+        with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(READY_WINDOW_SECONDS):
                 while True:
-                    answer = await connection.call(_EVALUATE, {"expression": expression, "returnByValue": True})
-                    if bool(_value_of(answer)):
-                        return True
+                    met = _value_of(await connection.call(_EVALUATE, asked))
+                    if isinstance(met, list) and len(met) == len(conditions):
+                        missing = tuple(one for one, holds in zip(conditions, met, strict=True) if holds is not True)
+                    if not missing:
+                        break
                     await asyncio.sleep(READY_POLL_SECONDS)
-        except TimeoutError:
-            return False
+        return missing
 
     async def _fingerprint(self, files: tuple[str, ...]) -> Fingerprint:
         """The three readings whose change lets a stopped injector start again."""
@@ -643,17 +692,20 @@ class PanelInjector:
         if not isinstance(value, dict):
             self._logger.error(f"inject: the bootstrap answered something unreadable: {value!r}")
             return False
+        shown = (
+            "the load-failure card is up"
+            if value.get("shown")
+            else "and the load-failure card could not be drawn either"
+        )
+        if value.get("unreachable"):
+            self._logger.error(f"inject: the panel is loaded and cannot be opened ({shown}): {value.get('reason')}")
+            return bool(value.get("shown"))
         if value.get("ok"):
             if value.get("already"):
                 self._logger.info("inject: this context already carries the panel")
             else:
                 self._logger.info("inject: the panel is loaded")
             return False
-        shown = (
-            "the load-failure card is up"
-            if value.get("shown")
-            else "and the load-failure card could not be drawn either"
-        )
         self._logger.error(f"inject: the panel did not load ({shown}): {value.get('reason')}")
         return bool(value.get("shown"))
 
@@ -732,6 +784,12 @@ def _is_the_stop_press(event: dict[str, Any]) -> bool:
     if not isinstance(params, dict):
         return False
     return params.get("name") == STOP_BINDING and params.get("payload") == STOP_PAYLOAD
+
+
+def _ledger_in(answer: dict[str, Any]) -> object:
+    """The desk's count of what the page got, off a bootstrap's *answer*; ``None`` where it carries none."""
+    value = _value_of(answer)
+    return value.get("scopes") if isinstance(value, dict) else None
 
 
 def _value_of(answer: dict[str, Any]) -> Any:

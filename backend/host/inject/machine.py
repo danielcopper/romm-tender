@@ -22,12 +22,13 @@ import asyncio
 import os
 import re
 import signal
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from http.client import HTTPException
+from enum import Enum
 from typing import TYPE_CHECKING
-from urllib.request import urlopen
 
 from host.single_instance import someone_listening
+from lib.http_messages import HEAD_TERMINATOR, HttpParseError, parse_response_head
 
 if TYPE_CHECKING:
     import logging
@@ -95,9 +96,8 @@ async def decky_loader_is_serving(port: int = DECKY_LOADER_PORT, *, connect_time
     answers ``True`` for it. Treating that as rendering costs a machine with
     Decky nothing (it gets the bundle that shares Decky's copy of the package,
     which is what it wants either way), where the other direction puts a second
-    copy of the package beside Decky's. The ordering measurement — Tender loading first is safe — cannot
-    be leant on, because a reconnect can put this question at a moment when
-    Steam has been up for an hour and Decky has long since rendered.
+    copy of the package beside Decky's: a reconnect can put this question at a
+    moment when Steam has been up for an hour and Decky has long since rendered.
 
     **What the safe direction costs, said plainly:** something that is not Decky
     answering on this port is read as Decky. The coexistence panel is then
@@ -115,26 +115,62 @@ async def decky_loader_is_serving(port: int = DECKY_LOADER_PORT, *, connect_time
     return await loop.run_in_executor(None, lambda: someone_listening(port, connect_timeout))
 
 
-async def decky_loader_is_too_old(port: int = DECKY_LOADER_PORT, *, read_timeout: float = 5.0) -> bool:
-    """Does the Decky Loader serving on *port* ship the ``@decky/ui`` that searches webpack?
+class DeckyAge(Enum):
+    """Can the panel run beside the Decky Loader that is serving?"""
+
+    CURRENT = "current"
+    TOO_OLD = "too old"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class DeckyReading:
+    """How old the Decky Loader that is serving is; ``why`` says what kept an unknown age unknown."""
+
+    age: DeckyAge
+    why: str = ""
+
+
+async def read_decky_age(port: int = DECKY_LOADER_PORT, *, deadline: float = 5.0) -> DeckyReading:
+    """Read off the frontend served on *port* which generation of ``@decky/ui`` it searches Steam with.
 
     Read from what Decky serves and not from the window: there an old Decky and
-    one that is still starting look the same, for ten seconds and more.
-    ``False`` is therefore also the answer to a frontend that could not be read.
+    one that is still starting look the same. *deadline* bounds the whole of it.
     """
-    loop = asyncio.get_running_loop()
     try:
-        frontend = await loop.run_in_executor(None, _fetch_decky_frontend, port, read_timeout)
-    except (OSError, HTTPException):
-        return False
-    return _DECKY_WEBPACK_MARK in frontend and _DECKY_RESOLVER_MARK not in frontend
+        async with asyncio.timeout(deadline):
+            frontend = await _fetch_decky_frontend(port)
+    except TimeoutError:
+        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend did not arrive whole within {deadline:g}s")
+    except asyncio.IncompleteReadError:
+        return DeckyReading(DeckyAge.UNKNOWN, "its answer broke off")
+    except (OSError, asyncio.LimitOverrunError, HttpParseError) as exc:
+        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend could not be read: {exc}")
+    if _DECKY_RESOLVER_MARK in frontend:
+        return DeckyReading(DeckyAge.CURRENT)
+    if _DECKY_WEBPACK_MARK in frontend:
+        return DeckyReading(DeckyAge.TOO_OLD)
+    return DeckyReading(DeckyAge.UNKNOWN, "its frontend is neither generation this Tender knows")
 
 
-def _fetch_decky_frontend(port: int, timeout: float) -> bytes:
-    with urlopen(
-        f"http://127.0.0.1:{port}{_DECKY_FRONTEND}", timeout=timeout
-    ) as response:  # loopback, address built here
-        return response.read(_DECKY_FRONTEND_MAX_BYTES)
+async def _fetch_decky_frontend(port: int) -> bytes:
+    """The frontend served on *port*; an answer that is not one whole file is an :class:`HttpParseError`."""
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        # HTTP/1.0, so the body is not chunked.
+        writer.write(f"GET {_DECKY_FRONTEND} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode("ascii"))
+        await writer.drain()
+        head = parse_response_head((await reader.readuntil(HEAD_TERMINATOR))[: -len(HEAD_TERMINATOR)])
+        if head.status != 200:
+            raise HttpParseError(f"it answered with status {head.status}")
+        length = head.headers.get("content-length", "")
+        if not (length.isascii() and length.isdigit()):
+            raise HttpParseError("it did not say how long its answer is")
+        if int(length) > _DECKY_FRONTEND_MAX_BYTES:
+            raise HttpParseError(f"its answer of {length} bytes is over the {_DECKY_FRONTEND_MAX_BYTES} cap")
+        return await reader.readexactly(int(length))
+    finally:
+        writer.close()
 
 
 def read_steam_build(user_home: str) -> str | None:

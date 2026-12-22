@@ -24,6 +24,8 @@ import hashlib
 import os
 from dataclasses import dataclass
 
+from host.inject.machine import DeckyAge
+
 # What the frontend build produces; ``docs/architecture/frontend-bundles.md``
 # owns what each one is.
 GLOBALS_BUNDLE = "globals.js"
@@ -37,25 +39,28 @@ REFUSED = "refused"
 
 # Steam's own word for having started, asked of its boot object: the first name,
 # or the second on a client without it. Before it, modules the panel searches may
-# not have been evaluated. ``frontend/src/boot/steamGlobals.ts`` asks the same.
+# not have been evaluated.
 _STEAM_READY = "(window.App?.BFinishedInitBeforeLogin?.() ?? window.App?.BFinishedInitStageOne?.() ?? false) === true"
 
 # Decky's copy of ``@decky/ui``, read by the coexistence bundle while it
 # evaluates, with the modules it has resolved: ``DFL`` without them is the
 # package's version 4, which this client cannot be searched with. Waiting for it
 # is not a reading of whether Decky is there — the machine has already answered
-# that — it is waiting for something known to be coming, which Decky sets last.
+# that — it is waiting for something known to be coming.
 _DECKY_UI_READY = 'Boolean(window["DFL"]?.moduleScopes)'
 
 
 @dataclass(frozen=True)
 class BundleChoice:
-    """One decision about what to load, with the reason it was taken."""
+    """One decision about what to load, with the reason it was taken.
+
+    ``ready_when`` holds one expression per condition, each answering a boolean.
+    """
 
     files: tuple[str, ...]
     kind: str
     because: str
-    ready_when: str
+    ready_when: tuple[str, ...]
 
     @property
     def globals_at(self) -> int | None:
@@ -71,27 +76,27 @@ class BundleChoice:
         return self.files.index(GLOBALS_BUNDLE) if GLOBALS_BUNDLE in self.files else None
 
 
-def choose_bundles(*, decky_is_serving: bool, decky_is_too_old: bool = False) -> BundleChoice:
-    """Pick the bundles to load, given whether Decky Loader is serving and which generation of it."""
-    if decky_is_serving and decky_is_too_old:
+def choose_bundles(decky: DeckyAge | None) -> BundleChoice:
+    """Pick the bundles to load beside a Decky Loader of age *decky*, or alone where it is ``None``."""
+    if decky is DeckyAge.TOO_OLD:
         return BundleChoice(
             files=(),
             kind=REFUSED,
             because="the Decky Loader that is serving is too old for this Steam client to run Tender beside",
-            ready_when=_STEAM_READY,
+            ready_when=(_STEAM_READY,),
         )
-    if decky_is_serving:
+    if decky is not None:
         return BundleChoice(
             files=(COEXISTENCE_PANEL,),
             kind=COEXISTENCE,
             because="Decky Loader is serving, so the panel takes @decky/ui and the React globals it installed",
-            ready_when=f"{_STEAM_READY} && {_DECKY_UI_READY}",
+            ready_when=(_STEAM_READY, _DECKY_UI_READY),
         )
     return BundleChoice(
         files=(GLOBALS_BUNDLE, STANDALONE_PANEL),
         kind=STANDALONE,
         because="nothing else is loading into Steam, so Tender installs the React globals itself",
-        ready_when=_STEAM_READY,
+        ready_when=(_STEAM_READY,),
     )
 
 

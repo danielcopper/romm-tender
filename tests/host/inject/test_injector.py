@@ -22,9 +22,11 @@ from host.inject.bootstrap import (
     STOP_BINDING,
     STOP_PAYLOAD,
     marker_present_expression,
+    outcome_expression,
 )
-from host.inject.bundles import COEXISTENCE_PANEL, GLOBALS_BUNDLE, STANDALONE_PANEL, choose_bundles
+from host.inject.bundles import COEXISTENCE_PANEL, GLOBALS_BUNDLE, REFUSED, STANDALONE_PANEL, choose_bundles
 from host.inject.injector import InjectionSetup, PanelInjector
+from host.inject.machine import DeckyAge
 from host.inject.module_scopes import NEXT_EXPRESSION
 from host.inject.recovery import RUNNING_APPS_EXPRESSION, ListedApp
 from host.inject.reload_limit import RELOAD_LIMIT_FILENAME, RELOAD_WINDOW_SECONDS
@@ -39,7 +41,7 @@ from tests.host.conftest import (
     free_port,
     wait_until,
 )
-from tests.host.inject.fake_debugger import FakeDebugger, FakePage, FakeTarget, refuse
+from tests.host.inject.fake_debugger import FakeDebugger, FakePage, FakeTarget, never_answer, refuse
 
 LOGGER = logging.getLogger("test_injector")
 TOKEN = "an-admission-token"
@@ -63,7 +65,7 @@ def quick_timings(monkeypatch):
 def a_page(*, decky_is_serving: bool = False) -> FakePage:
     return FakePage(
         marker_expression=marker_present_expression(MARKER),
-        ready_expression=choose_bundles(decky_is_serving=decky_is_serving).ready_when,
+        ready_when=choose_bundles(DeckyAge.CURRENT if decky_is_serving else None).ready_when,
     )
 
 
@@ -599,6 +601,47 @@ class TestBesideADeckyLoaderThatIsTooOld:
         finally:
             await close_listener(server)
 
+    @pytest.mark.parametrize(
+        ("met", "named", "unnamed"),
+        [([True, False], "DFL", "BFinishedInit"), ([False, True], "BFinishedInit", "DFL")],
+    )
+    async def test_the_warning_names_the_half_that_was_missing(
+        self, injecting, monkeypatch, caplog, met, named, unnamed
+    ):
+        monkeypatch.setattr(injector_module, "READY_WINDOW_SECONDS", 0.2)
+        server, port = await decky_loader(DECKY_4_FRONTEND)
+        try:
+            page = a_page(decky_is_serving=True)
+            page.ready = met
+            with caplog.at_level(logging.WARNING, logger="test_injector"):
+                await injecting(page=page, decky_port=port)
+                await wait_until(lambda: logged(caplog, "was not ready"))
+        finally:
+            await close_listener(server)
+
+        line = logged(caplog, "was not ready")[0]
+        assert named in line
+        assert unnamed not in line
+
+    async def test_an_age_that_cannot_be_told_is_waited_for_and_said_once(self, injecting, monkeypatch, caplog):
+        monkeypatch.setattr(injector_module, "READY_WINDOW_SECONDS", 0.05)
+        server, port = await decky_loader(None)
+        try:
+            page = a_page(decky_is_serving=True)
+            page.ready = False
+            with caplog.at_level(logging.WARNING, logger="test_injector"):
+                await injecting(page=page, decky_port=port)
+                await wait_until(lambda: len(logged(caplog, "was not ready")) >= 3)
+            assert page.bootstraps == []
+            (line,) = logged(caplog, "cannot tell how old the Decky Loader")
+            assert "status 404" in line
+
+            page.ready = True
+            await wait_until(lambda: page.bootstraps)
+            assert COEXISTENCE_PANEL in page.bootstraps[0]
+        finally:
+            await close_listener(server)
+
 
 class TestReadingSteamsModuleScopes:
     async def test_the_page_is_asked_for_modules_once_the_bootstrap_is_on_its_way(self, injecting):
@@ -863,6 +906,110 @@ class TestWhatItSaysAboutAFailedLoad:
             await injecting(page=page)
             await wait_until(lambda: any("could not be evaluated" in r.message for r in caplog.records))
 
+    async def test_a_panel_nobody_can_open_is_reported_and_its_card_listened_for(self, injecting, caplog):
+        page = a_page()
+        page.bootstrap_answer = {"ok": True, "unreachable": True, "reason": "no entry", "shown": True}
+        with caplog.at_level(logging.ERROR, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: any(method == "Runtime.enable" for method, _ in running.debugger.calls))
+
+        (line,) = logged(caplog, "cannot be opened")
+        assert "no entry" in line
+        assert "the load-failure card is up" in line
+
+
+CARD_IS_UP = {"ok": False, "reason": "TypeError: undefined", "shown": True}
+
+
+def attachments(running: Running) -> int:
+    return [method for method, _ in running.debugger.calls].count("Page.enable")
+
+
+def listens(running: Running) -> int:
+    return [method for method, _ in running.debugger.calls].count("Runtime.enable")
+
+
+class TestALoadNothingWasHeardBackFrom:
+    async def test_a_connection_lost_during_it_is_said_and_the_next_attachment_reports_it(self, injecting, caplog):
+        page = a_page()
+        page.loads_in_silence = True
+        page.bootstrap_answer = CARD_IS_UP
+        with caplog.at_level(logging.INFO, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: page.bootstraps)
+            await running.debugger.drop_connections()
+            await wait_until(lambda: listens(running) == 1)
+
+        (unknown,) = [record for record in caplog.records if "its outcome is unknown" in record.message]
+        assert unknown.levelno == logging.WARNING
+        assert "TypeError: undefined" in logged(caplog, "the panel did not load")[0]
+        assert len(page.bootstraps) == 1
+
+        methods = [method for method, _ in running.debugger.calls]
+        second = methods.index("Page.enable", methods.index("Page.enable") + 1)
+        assert "Runtime.addBinding" in methods[second:]
+        await running.debugger.emit("Runtime.bindingCalled", {"name": STOP_BINDING, "payload": STOP_PAYLOAD})
+        await wait_until(lambda: running.task.done())
+
+    async def test_the_time_limit_is_no_different(self, injecting, monkeypatch, caplog):
+        monkeypatch.setattr(injector_module, "EVALUATE_TIMEOUT_SECONDS", 0.2)
+        page = a_page()
+        page.loads_in_silence = True
+        with caplog.at_level(logging.INFO, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: logged(caplog, "the panel is loaded"))
+            await asyncio.sleep(0.1)
+
+        assert any("TimeoutError" in line for line in logged(caplog, "its outcome is unknown"))
+        assert len(page.bootstraps) == 1
+        assert page.evaluated.count(outcome_expression()) == 1
+        assert listens(running) == 0
+
+    async def test_what_the_page_got_is_reported_with_it(self, injecting, caplog):
+        page = a_page()
+        page.loads_in_silence = True
+        page.bootstrap_answer = {"ok": True, "scopes": {"read": 3, "unread": ["a.js"], "overran": False, "seconds": 1}}
+        with caplog.at_level(logging.INFO, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: page.bootstraps)
+            await running.debugger.drop_connections()
+            await wait_until(lambda: logged(caplog, "the panel is loaded"))
+
+        assert "a.js" in logged(caplog, "went without their scope")[0]
+
+    async def test_a_load_that_never_ends_is_asked_about_once_more_and_then_left(self, injecting, monkeypatch, caplog):
+        monkeypatch.setattr(injector_module, "EVALUATE_TIMEOUT_SECONDS", 0.1)
+        page = a_page()
+        page.loads_in_silence = True
+        evaluate = page.evaluate
+        monkeypatch.setattr(
+            page,
+            "evaluate",
+            lambda params: never_answer(params) if params["expression"] == outcome_expression() else evaluate(params),
+        )
+        with caplog.at_level(logging.WARNING, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: logged(caplog, "did not say how it went"))
+            await running.debugger.drop_connections()
+            await wait_until(lambda: attachments(running) == 3)
+            await asyncio.sleep(0.2)
+
+        assert "restart Steam" in logged(caplog, "did not say how it went")[0]
+        assert [params.get("expression") for _, params in running.debugger.calls].count(outcome_expression()) == 1
+        assert attachments(running) == 3
+        assert len(page.bootstraps) == 1
+
+    async def test_a_card_already_reported_is_listened_for_again_on_a_new_connection(self, injecting, caplog):
+        page = a_page()
+        page.bootstrap_answer = CARD_IS_UP
+        with caplog.at_level(logging.ERROR, logger="test_injector"):
+            running = await injecting(page=page)
+            await wait_until(lambda: listens(running) == 1)
+            await running.debugger.drop_connections()
+            await wait_until(lambda: listens(running) == 2)
+
+        assert len(logged(caplog, "the panel did not load")) == 1
+
 
 EARLIER = "an-earlier-backend"
 WITH_BIG_PICTURE = [FakeTarget(id=RENDERER, title="SharedJSContext"), FakeTarget(id="bpm", title="Big Picture")]
@@ -905,6 +1052,20 @@ class TestAPanelAnEarlierBackendLeftBehind:
         assert running.webhelper.terminations == 0
         assert logged(caplog, "an earlier backend loaded (Tender 0.33.0)")
         assert logged(caplog, "no app is running; reloading Steam's JS context")
+
+    async def test_a_refusal_it_left_is_loaded_over_and_costs_no_reload(self, injecting):
+        page = stranded_page()
+        page.marker_kind = REFUSED
+        running = await injecting(page=page)
+        await wait_until(lambda: page.bootstraps)
+        await asyncio.sleep(0.1)
+
+        carried = carried_facts(page.bootstraps[0])
+        assert carried["instance"] == running.injector.instance
+        assert carried["globals_at"] == 0
+        assert page.reloads == 0
+        assert running.webhelper.terminations == 0
+        assert await running.injector.reload_outlook() is ReloadOutlook.NO_RELOAD
 
     async def test_what_names_this_backend_on_the_marker_is_its_own_and_not_the_token(self, injecting):
         first = await injecting()

@@ -51,6 +51,7 @@ from __future__ import annotations
 import json
 from dataclasses import asdict, dataclass
 
+from host.inject.bundles import REFUSED
 from host.inject.module_scopes import ATTEMPTS_PER_MODULE, BUDGET_SECONDS, DESK, DESK_SOURCE
 
 # The global that says this context already has the panel. Measured: a JS-context
@@ -81,10 +82,15 @@ _SOURCE = """
 (() => {
   const T = __TENDER_FACTS__;
   const win = window;
-  if (win[T.marker]) {
+  const found = win[T.marker];
+  if (found && found.kind !== T.refused) {
     return Promise.resolve({ ok: true, already: true });
   }
+  if (found && found.card) {
+    found.card.remove();
+  }
   win[T.marker] = { version: T.version, kind: T.kind, instance: T.instance };
+  const mark = win[T.marker];
 
   const redact = (value) => {
     const text = String(value);
@@ -92,7 +98,7 @@ _SOURCE = """
   };
 
 __TENDER_SCOPE_DESK__
-  const desk = T.globals_at === null ? null : openTheDesk();
+  const desk = T.globals_at === null ? null : openTheDesk(T.scope_attempts, T.scope_budget_ms);
   if (desk) {
     win[T.scopes] = desk;
   }
@@ -108,7 +114,7 @@ __TENDER_SCOPE_DESK__
     if (typeof install !== "function") {
       throw new Error(`${T.no_installer} ${T.installer}`);
     }
-    const report = await install(desk.resolve).finally(closeTheDesk);
+    const report = await install(desk.resolve, desk.unread).finally(closeTheDesk);
     const installed = (report && report.installed) || {};
     const names = Object.keys(installed);
     if (names.length === 0) {
@@ -116,9 +122,8 @@ __TENDER_SCOPE_DESK__
     }
     const missing = names.filter((name) => !installed[name]);
     if (missing.length > 0) {
-      throw new Error(
-        `${T.globals_missing} ${missing.join(", ")}. ${report.steamReady ? T.steam_ready : T.steam_not_ready}`
-      );
+      const unread = desk.unread().length > 0 ? ` ${T.modules_unread}` : "";
+      throw new Error(`${T.globals_missing} ${missing.join(", ")}.${unread}`);
     }
   };
 
@@ -126,12 +131,14 @@ __TENDER_SCOPE_DESK__
     if (T.refusal) {
       throw T.refusal;
     }
+    let panel;
     for (let i = 0; i < T.urls.length; i += 1) {
-      await import(T.urls[i]);
+      panel = await import(T.urls[i]);
       if (i === T.globals_at) {
         await installTheGlobals();
       }
     }
+    return typeof panel.unreachable === "string" ? panel.unreachable : "";
   };
 
   const el = (tag, style, text) => {
@@ -150,7 +157,7 @@ __TENDER_SCOPE_DESK__
     return line;
   };
 
-  const showLoadFailure = (reason) => {
+  const showLoadFailure = (title, explanation, reason) => {
     const card = el("div", {
       position: "fixed",
       left: "16px",
@@ -167,8 +174,8 @@ __TENDER_SCOPE_DESK__
       font: "14px/1.45 system-ui, sans-serif",
       pointerEvents: "none"
     });
-    card.appendChild(el("div", { fontSize: "16px", fontWeight: "600", marginBottom: "8px" }, T.title));
-    card.appendChild(el("p", { margin: "0 0 10px" }, T.explanation));
+    card.appendChild(el("div", { fontSize: "16px", fontWeight: "600", marginBottom: "8px" }, title));
+    card.appendChild(el("p", { margin: "0 0 10px" }, explanation));
     card.appendChild(el("div", {
       margin: "0 0 10px",
       padding: "8px",
@@ -206,20 +213,25 @@ __TENDER_SCOPE_DESK__
       card.appendChild(el("p", { margin: "8px 0 0", fontSize: "12px", opacity: "0.75" }, T.stop_note));
     }
     win.document.body.appendChild(card);
+    mark.card = card;
   };
 
-  return loadAll().finally(closeTheDesk).then(
-    () => ({ ok: true }),
-    (error) => {
-      const reason = redact((error && error.stack) || error);
-      try {
-        showLoadFailure(reason);
-        return { ok: false, reason: reason, shown: true };
-      } catch (drawing) {
-        return { ok: false, reason: reason, shown: false, drawing: redact(drawing) };
-      }
+  const drawn = (title, explanation, reason) => {
+    try {
+      showLoadFailure(title, explanation, reason);
+      return { reason: reason, shown: true };
+    } catch (drawing) {
+      return { reason: reason, shown: false, drawing: redact(drawing) };
     }
-  );
+  };
+
+  mark.outcome = loadAll().finally(closeTheDesk).then(
+    (unreachable) => unreachable
+      ? { ok: true, unreachable: true, ...drawn(T.unreachable_title, T.unreachable_explanation, redact(unreachable)) }
+      : { ok: true },
+    (error) => ({ ok: false, ...drawn(T.title, T.explanation, redact((error && error.stack) || error)) })
+  ).then((told) => (desk ? { ...told, scopes: desk.ledger() } : told));
+  return mark.outcome;
 })()
 """.replace(_DESK_PLACEHOLDER, DESK_SOURCE)
 
@@ -252,9 +264,11 @@ class BootstrapFacts:
     stop_note: str
     globals_missing: str
     globals_unreported: str
-    steam_ready: str
-    steam_not_ready: str
+    modules_unread: str
     no_installer: str
+    unreachable_title: str
+    unreachable_explanation: str
+    refused: str
     refusal: str
     scopes: str
     scope_attempts: int
@@ -288,16 +302,20 @@ GLOBALS_MISSING = "The panel was not loaded: the globals it renders through coul
 # answer naming nothing names no missing global either — and an answer this
 # unreadable is no evidence about Steam, so it claims none.
 GLOBALS_UNREPORTED = "The panel was not loaded: the installer answered without saying what it installed."
-STEAM_READY = "Steam had reported that its interface was started."
-STEAM_NOT_READY = "Steam had not reported that its interface was started, so a search may have come too early."
+MODULES_UNREAD = (
+    "Some of Steam's modules could not be read during this load; restarting Steam is the first thing to try."
+)
 # The globals bundle was imported and left nothing to call. A panel imported
 # after it would throw on its first read of a global — the fault this path
 # exists to report rather than reproduce.
 NO_INSTALLER = "The panel was not loaded: the globals bundle left no installer on the window under the name"
 
-# What the card says where the panel is not loaded because of the Decky Loader
-# beside it. Steam has to be restarted by hand: a context that carries our marker
-# is not loaded into again.
+UNREACHABLE_TITLE = "Tender is running, but its panel cannot be opened"
+UNREACHABLE_EXPLANATION = (
+    "Tender could not add its entry to Steam's Quick Access menu, nor show a notification about it. "
+    "Steam is unaffected and nothing in your library has been changed."
+)
+
 DECKY_TOO_OLD_TITLE = "Tender did not load: Decky Loader is too old"
 DECKY_TOO_OLD_EXPLANATION = (
     "Update Decky Loader to version 4 or newer, or remove it — Tender does not need it. Then restart Steam. "
@@ -321,7 +339,6 @@ def build_facts(
     globals_at: int | None,
     token: str,
     binding: str = "",
-    decky_too_old: bool = False,
 ) -> BootstrapFacts:
     """Assemble what the evaluated source is given.
 
@@ -339,8 +356,10 @@ def build_facts(
     is worse on this card than no button, because this is the page a user reads
     when nothing else worked.
 
-    *decky_too_old* has the source load nothing and draw the card saying so.
+    A *kind* of ``bundles.REFUSED`` has the source load nothing and draw the
+    card saying so.
     """
+    decky_too_old = kind == REFUSED
     return BootstrapFacts(
         marker=MARKER,
         instance=instance,
@@ -361,9 +380,11 @@ def build_facts(
         stop_note=STOP_NOTE,
         globals_missing=GLOBALS_MISSING,
         globals_unreported=GLOBALS_UNREPORTED,
-        steam_ready=STEAM_READY,
-        steam_not_ready=STEAM_NOT_READY,
+        modules_unread=MODULES_UNREAD,
         no_installer=NO_INSTALLER,
+        unreachable_title=UNREACHABLE_TITLE,
+        unreachable_explanation=UNREACHABLE_EXPLANATION,
+        refused=REFUSED,
         refusal=DECKY_TOO_OLD_REFUSAL if decky_too_old else "",
         scopes=DESK,
         scope_attempts=ATTEMPTS_PER_MODULE,
@@ -391,6 +412,12 @@ class PanelMarker:
 
     instance: str
     version: str
+    kind: str = ""
+
+    @property
+    def is_a_refusal(self) -> bool:
+        """Does it stand for a context nothing was loaded into?"""
+        return self.kind == REFUSED
 
 
 def marker_owner_expression(marker: str = MARKER) -> str:
@@ -400,18 +427,24 @@ def marker_owner_expression(marker: str = MARKER) -> str:
         f" const found = window[{json.dumps(marker)}];"
         ' if (typeof found === "undefined") { return null; }'
         ' const text = (value) => (typeof value === "string" ? value : "");'
-        " return found ? { instance: text(found.instance), version: text(found.version) }"
-        ' : { instance: "", version: "" };'
+        " return found ? { instance: text(found.instance), version: text(found.version), kind: text(found.kind) }"
+        ' : { instance: "", version: "", kind: "" };'
         " })()"
     )
+
+
+def outcome_expression(marker: str = MARKER) -> str:
+    """An expression answering, once it is settled, how the load behind this context's marker went."""
+    return f"window[{json.dumps(marker)}]?.outcome ?? null"
 
 
 def read_panel_marker(value: object) -> PanelMarker | None:
     """Read what :func:`marker_owner_expression` answered; ``None`` is no marker."""
     if not isinstance(value, dict):
         return None
-    instance, version = value.get("instance"), value.get("version")
+    instance, version, kind = value.get("instance"), value.get("version"), value.get("kind")
     return PanelMarker(
         instance=instance if isinstance(instance, str) else "",
         version=version if isinstance(version, str) else "",
+        kind=kind if isinstance(kind, str) else "",
     )
