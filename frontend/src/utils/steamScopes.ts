@@ -30,6 +30,17 @@ export function sourceOf(value: unknown): string | undefined {
   }
 }
 
+function* memoComponentsRenderedAt(scope: Scope, everySite: RegExp): Generator<object> {
+  for (const name of Object.keys(scope)) {
+    const source = sourceOf(scope[name]);
+    if (source === undefined) continue;
+    for (const [, renderedAs] of source.matchAll(everySite)) {
+      const component = renderedAs === undefined ? undefined : scope[renderedAs];
+      if (isMemoComponent(component)) yield component;
+    }
+  }
+}
+
 /**
  * The one memo component that code of Steam's renders at *site*, a pattern whose
  * first group captures the name the component is rendered by.
@@ -45,15 +56,9 @@ export function soleComponentAt(scopes: Iterable<Scope | undefined>, site: RegEx
   let sole: object | undefined;
   for (const scope of scopes) {
     if (!scope) continue;
-    for (const name of Object.keys(scope)) {
-      const source = sourceOf(scope[name]);
-      if (source === undefined) continue;
-      for (const [, renderedAs] of source.matchAll(everySite)) {
-        const component = renderedAs === undefined ? undefined : scope[renderedAs];
-        if (!isMemoComponent(component)) continue;
-        if (sole !== undefined && sole !== component) return undefined;
-        sole = component;
-      }
+    for (const component of memoComponentsRenderedAt(scope, everySite)) {
+      if (sole !== undefined && sole !== component) return undefined;
+      sole = component;
     }
   }
   return sole;
