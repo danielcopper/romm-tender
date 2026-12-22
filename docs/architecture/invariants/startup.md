@@ -16,9 +16,9 @@ what the start-up check asks, logs and shows. How an entry reads and binds, and 
   `frontend/scripts/check-bundle-shape.mjs` compares where the two stand in the built `index.js`, since a bundle's
   modules stand in the order they are evaluated; `frontend/src/boot/steamModuleHandover.test.ts` pins the hand-over
   itself. `globals.js` walks Steam's modules once; the panel's own copy of `@decky/ui` starts with empty maps, and a
-  search that runs over them answers `undefined` for good. The order is carried by one import being the first in
-  `frontend/src/index.tsx`, which an import sorter could move. Unseen: a search in a shape the check's pattern does not
-  know
+  search that runs over them answers `undefined` for good, so a standalone panel that is handed no scope at all throws.
+  The order is carried by one import being the first in `frontend/src/index.tsx`, which an import sorter could move.
+  Unseen: a search in a shape the check's pattern does not know
 - **Every third-party package a bundle carries has a budget of its own in `frontend/package-budgets.json`, and a package
   without one, a package over its budget, or a budget for a package the bundle no longer carries fails the package
   check** — check — `frontend/scripts/check-package-budgets.mjs` (`pnpm -C frontend check:packages`), over the record
@@ -160,8 +160,8 @@ what the start-up check asks, logs and shows. How an entry reads and binds, and 
   prompt-only — the table answers for every client, also with a name Steam has since changed, so
   `quickAccessMenuClasses` and the other maps being there proves nothing. `classMapMember`
   (`frontend/src/boot/steamModules.ts`) asks whether a module of Steam's still uses the name; `steamModules.test.ts`
-  pins that a name the client no longer uses is a miss. Prompt-only: a class newly read for more than decoration joins
-  those entries. Detail: [frontend-bundles.md](../frontend-bundles.md#the-class-table)
+  pins it for every such entry, and that each entry read by the check has a case. Prompt-only: a class newly read for
+  more than decoration joins those entries. Detail: [frontend-bundles.md](../frontend-bundles.md#the-class-table)
 - **Whether every search answered and whether the panel may MOUNT are two questions, and a miss that costs less than the
   panel never takes the interface off the air** — check + test + prompt-only — the type carries the first half:
   `SteamLookup.absenceCost` is required, so a new entry does not compile until it states which of the four its absence
@@ -208,12 +208,13 @@ what the start-up check asks, logs and shows. How an entry reads and binds, and 
   name with its cost and losses — whether the panel mounts or the fallback page stands in its place; every miss the
   panel survives reaches the one notice on Main** — check + test + prompt-only
 
-  A missed Quick Access search also raises one toast, under the panel and under the fallback page alike, unless one of
-  `NOTIFICATION_LOOKUPS` missed too; the Steam-internals check asks once Steam reports its services initialised, or once
-  the 30-second deadline has passed, under the fallback page too, for the log alone; a group of alternatives none of
-  whose members is there is a miss like any other, while a member missing beside an alternative that is there or cannot
-  be asked is logged and raises no notice; and what only the desktop surface reaches is asked only where the build stamp
-  `virtual:tender-desktop-surface` says the surface is in the build
+  A missed Quick Access search also raises one toast, under the panel and under the fallback page alike, or, where one
+  of `NOTIFICATION_LOOKUPS` missed too, is said on the load-failure card; a miss in a load that could not read all of
+  Steam's modules asks for a restart of Steam and claims nothing about its version; the Steam-internals check asks once
+  Steam reports its services initialised, or once the 30-second deadline has passed, under the fallback page too, for
+  the log alone; a group of alternatives none of whose members is there is a miss like any other, while a member missing
+  beside an alternative that is there or cannot be asked is logged and raises no notice; and what only the desktop
+  surface reaches is asked only where the build stamp `virtual:tender-desktop-surface` says the surface is in the build
 
   A miss that reached only Steam's JS console was a miss no bug report carried, and the lost glyph of #2454 was found
   only because the fallback page happened to list every name (#2455). So both checks, the searches into Steam's modules
@@ -225,30 +226,30 @@ what the start-up check asks, logs and shows. How an entry reads and binds, and 
   names stay in the log. Its one blind spot is the Quick Access entry's own search, without which neither the panel, nor
   the fallback page in its place, nor Main can be reached, so that miss also raises one toast at start-up on either
   branch — none where one of the three searches a toast is raised through (`NOTIFICATION_LOOKUPS`) missed as well, when
-  the log line alone carries it (#2509 D10); a missing `NotificationStore.ProcessNotification` is not one of them and is
-  asked only after the toast is decided, under which the toast is raised into a store that refuses it. The
-  Steam-internals check asks once Steam reports its services initialised (#2509 D11), since the panel is loaded the
-  moment Steam reports its init finished and whether Steam's stores are assigned by then is not established; asked
-  earlier it could raise a false notice on every cold start, and past the 30-second deadline it asks anyway and says
-  Steam was not ready. The notice can therefore appear after Main has mounted, which is why Main subscribes. Under the
-  fallback page the check is asked as well and only logged, since the log is to be complete whatever the user saw. Where
-  the code falls back from one internal to another, the two are one group of alternatives (`oneOf`, #2509 D13): a group
-  none of whose members is there is a miss like any other, logged and on Main, and a member missing while an alternative
-  is there, or while the alternative cannot be asked at start-up, is logged under its own name and raises no notice —
-  the log stays whole, and a Steam that drops one half raises no false notice. Asked alone, each member would raise one;
-  counting an alternative that cannot be asked as present would drop a miss the check sees from the log too. A log level
-  set to `error` drops the warning like any other, and nothing sees that. What only the desktop surface reaches —
-  `ReactClient`'s search and the desktop internals — is asked only where the build stamp
-  `virtual:tender-desktop-surface` says the surface is in the build (#2509 D12); every other build answers `false`,
-  declares the desktop modules free of side effects so the search is left out with the folded entry, and
-  `frontend/scripts/check-bundle-shape.mjs` holds the release bundles to both (both release panel bundles stamped
-  `DESKTOP_SURFACE = false` and carrying no `createRoot` search); unseen by the bundle check: a desktop search that
-  spells no `createRoot`. Each half fails quietly: a miss logged nowhere is the fault this entry removes, and a release
-  bundle asking after the desktop surface tells every user about a surface their build does not have. Pinned by
-  `frontend/src/index.test.tsx` (one warning for a survived and for a fallback miss, the internals line once Steam is
-  ready, past the deadline and under the fallback page, a failed check logged, a miss an alternative stands in for
-  logged with no notice, the panel mounting over an internals miss, the toast on both branches and its two absences);
-  `frontend/src/boot/steamInternalsCheck.test.ts` (with the groups of alternatives),
+  the load-failure card carries it, through the `unreachable` export the injected expression reads (#2509 D10); a
+  missing `NotificationStore.ProcessNotification` is not one of them and is asked only after the toast is decided, under
+  which the toast is raised into a store that refuses it. The Steam-internals check asks once Steam reports its services
+  initialised (#2509 D11), since the panel is loaded the moment Steam reports its init finished and whether Steam's
+  stores are assigned by then is not established; asked earlier it could raise a false notice on every cold start, and
+  past the 30-second deadline it asks anyway and says Steam was not ready. The notice can therefore appear after Main
+  has mounted, which is why Main subscribes. Under the fallback page the check is asked as well and only logged, since
+  the log is to be complete whatever the user saw. Where the code falls back from one internal to another, the two are
+  one group of alternatives (`oneOf`, #2509 D13): a group none of whose members is there is a miss like any other,
+  logged and on Main, and a member missing while an alternative is there, or while the alternative cannot be asked at
+  start-up, is logged under its own name and raises no notice — the log stays whole, and a Steam that drops one half
+  raises no false notice. Asked alone, each member would raise one; counting an alternative that cannot be asked as
+  present would drop a miss the check sees from the log too. A log level set to `error` drops the warning like any
+  other, and nothing sees that. What only the desktop surface reaches — `ReactClient`'s search and the desktop internals
+  — is asked only where the build stamp `virtual:tender-desktop-surface` says the surface is in the build (#2509 D12);
+  every other build answers `false`, declares the desktop modules free of side effects so the search is left out with
+  the folded entry, and `frontend/scripts/check-bundle-shape.mjs` holds the release bundles to both (both release panel
+  bundles stamped `DESKTOP_SURFACE = false` and carrying no `createRoot` search); unseen by the bundle check: a desktop
+  search that spells no `createRoot`. Each half fails quietly: a miss logged nowhere is the fault this entry removes,
+  and a release bundle asking after the desktop surface tells every user about a surface their build does not have.
+  Pinned by `frontend/src/index.test.tsx` (one warning for a survived and for a fallback miss, the internals line once
+  Steam is ready, past the deadline and under the fallback page, a failed check logged, a miss an alternative stands in
+  for logged with no notice, the panel mounting over an internals miss, the toast on both branches and its two
+  absences); `frontend/src/boot/steamInternalsCheck.test.ts` (with the groups of alternatives),
   `frontend/src/boot/startupMiss.test.ts`, `frontend/src/bigpicture/MainPage.test.tsx` (the card with and without a
   list, an answer landing after Main mounted, no card) and `frontend/src/utils/steamReadyForToasts.test.ts`.
   Prompt-only: the warning is worded only by `boot/startupMiss.ts` and written only by the panel factory; nothing else

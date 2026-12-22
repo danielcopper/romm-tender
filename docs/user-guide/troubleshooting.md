@@ -60,6 +60,7 @@ was not found. The sentence says which case this is:
 - Steam has changed and Decky Loader does not know its way around it yet, and something else is missing too — updating
   Decky Loader fixes that part; if the page still appears afterwards, please report it.
 - Tender started before Steam was ready — restarting Steam is the first thing to try.
+- Tender could not read all of Steam's interface this time — restarting Steam is the first thing to try.
 - Tender could not find the parts it needs from Steam — please report it.
 
 The list of names is what to include when you report it.
@@ -87,8 +88,8 @@ The list of names is what to include when you report it.
 
 Where the page says "Use the touch screen to press these.", the parts of Steam that make a button reachable with the
 controller were among those not found: tap the buttons instead. Under the other sentences the page offers no Tender
-update: where it names Decky Loader alone, the update is Decky Loader's; where Tender started before Steam was ready,
-restart Steam; and where it asks for a report, send one with the names.
+update: where it names Decky Loader alone, the update is Decky Loader's; where Tender started before Steam was ready or
+could not read all of Steam's interface, restart Steam; and where it asks for a report, send one with the names.
 
 ## "Decky Loader is too old"
 
@@ -120,19 +121,26 @@ Advanced** is set to **Error**, set it back to **Warn** and restart Steam first,
 it is a newer Tender, or, where you also run Decky Loader, possibly a newer Decky Loader; where the log line names a
 repair, it names which. The notice has no button because there is nothing to do inside Tender.
 
+Where the notice is titled "Steam was not read completely" instead, Tender did not get to see all of Steam's interface
+when it started, and what is missing may be there after all. Restart Steam. If the notice comes back, report it with the
+log.
+
 ## Tender's Quick Access Entry Is Missing
 
 **Symptom**: A notification says "Tender couldn't add its Quick Access entry with this Steam version. Please report
-this.", and Tender's entry is not in the Quick Access menu.
+this.", and Tender's entry is not in the Quick Access menu. Or it says "Tender couldn't add its Quick Access entry this
+time. Restart Steam; if it stays missing, please report it." Or a small card in Steam's lower left corner says "Tender
+is running, but its panel cannot be opened".
 
-**Explanation**: The part of Steam that Tender's entry is put into was not found in this Steam version, so the panel
-cannot be opened. Where nothing else is missing, Tender keeps running without it: its section on a game's page, the
-check before a game starts and the save sync around a game still run. A library sync and Sync All Saves start from the
-panel, so they cannot be started until the entry is back. Where something Tender needs to draw its panel is missing as
-well, none of these run, and the log names what was missing.
+**Explanation**: The part of Steam that Tender's entry is put into was not found, so the panel cannot be opened: in this
+Steam version, or only this time, where Tender could not read all of Steam's interface. Where nothing else is missing,
+Tender keeps running without it: its section on a game's page, the check before a game starts and the save sync around a
+game still run. A library sync and Sync All Saves start from the panel, so they cannot be started until the entry is
+back. Where something Tender needs to draw its panel is missing as well, none of these run, and the log names what was
+missing.
 
-**What to do**: Report it, with Tender's log. Where Steam's notifications are affected as well, no notification appears,
-and the log alone says so.
+**What to do**: Where the message says so, restart Steam first. Otherwise, or if it comes back, report it with Tender's
+log. The card appears where Steam's notifications are affected as well; it lists what was missing and where the log is.
 
 ## Tender Says It Was Restarted
 

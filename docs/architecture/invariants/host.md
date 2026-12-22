@@ -8,30 +8,34 @@ listed app runs, and the focus watcher in Desktop Mode. How an entry reads and b
   what decides that is read from the MACHINE rather than from the window** — test + prompt-only —
   `tests/host/inject/test_bundles.py` pins the choices, and `tests/host/inject/test_injector.py::TestBesideDeckyLoader`
   pins it end to end over a real socket with something answering on the loader's port. Both files carry a second copy of
-  `@decky/ui`. On Steam's webpack client, importing one under a Decky that was already rendering took the Big Picture
-  window down; what it does on the ES module client has not been measured, and the rule does not wait for that. **The
-  rule spans three modules and nothing joins them.** `host/inject/machine.py` asks whether Decky Loader's server
-  answers, `host/inject/bundles.py` turns that into a file list, and `host/inject/injector.py` evaluates it.
-  Prompt-only: the file list comes only from `host/inject/bundles.py` over `host/inject/machine.py`'s answer, never from
-  another caller or a window probe. A fourth caller building its own file list, or one reading the window instead, goes
-  green: at the moment the question has to be answered every Decky marker on the window — `DFL`, `DeckyPluginLoader`,
-  `DeckyBackend`, `deckyAuthToken`, `deckyHasLoaded` — is still `undefined`, so a window probe answers "no Decky" on a
-  machine that has one. Prompt-only too: the gap between "the loader's server answers" and "Decky is rendering" is
-  deliberately left on the safe side. Detail: `docs/architecture/loading-the-panel.md`
+  `@decky/ui` or of its module system. On Steam's webpack client, importing one under a Decky that was already rendering
+  took the Big Picture window down; what it does on the ES module client has not been measured, and the rule does not
+  wait for that. **The rule spans three modules and nothing joins them.** `host/inject/machine.py` asks whether Decky
+  Loader's server answers, `host/inject/bundles.py` turns that into a file list, and `host/inject/injector.py` evaluates
+  it. Prompt-only: the file list comes only from `host/inject/bundles.py` over `host/inject/machine.py`'s answer, never
+  from another caller or a window probe. A fourth caller building its own file list, or one reading the window instead,
+  goes green: at the moment the question has to be answered every Decky marker on the window — `DFL`,
+  `DeckyPluginLoader`, `DeckyBackend`, `deckyAuthToken`, `deckyHasLoaded` — is still `undefined`, so a window probe
+  answers "no Decky" on a machine that has one. Prompt-only too: the gap between "the loader's server answers" and
+  "Decky is rendering" is deliberately left on the safe side. Detail: `docs/architecture/loading-the-panel.md`
 - **Beside a Decky Loader that ships `@decky/ui` 4 nothing is loaded and the load-failure card says so; a Decky whose
   age is not known is waited for, never called too old** — test — `tests/host/inject/test_machine.py` pins the reading
-  (`TestAskingHowOldDeckyIs`: too old only with the old build's mark and without the new one's),
+  (`TestAskingHowOldDeckyIs`: too old only with the old build's mark and without the new one's, unknown with its reason
+  for an answer that is slow, broken off or a redirect),
   `tests/host/inject/test_injector.py::TestBesideADeckyLoaderThatIsTooOld` that nothing is imported, that the context is
-  told once, that the crash watchdog counts nothing, and that a newer Decky that is only slow is waited for. The marks
-  were read off the published builds, and nothing here notices a later Decky that spells neither: it reads as unknown,
-  and the wait for `DFL.moduleScopes` is what keeps the panel off a package it cannot use
-- **While the page reads Steam's modules, a scope the backend cannot read costs that scope alone, and nothing of it
-  outlives the injection** — test — `tests/host/inject/test_module_scopes.py`, against a node process with its inspector
-  open for what V8 answers, and against the fake debugger for the refusals: a refused, unanswered or absent scope is
-  answered as none, at most ten functions are tried for a module, the page gives up on its own after its budget where
-  the backend falls silent, the desk is taken off the window and the object group released. Unseen: what Steam's own
-  modules answer, and a scope read from a function another module declared — an exported name that is an import puts the
-  other module's variables under this one's file
+  told once, that the crash watchdog counts nothing, and that a newer Decky that is only slow and one of unknown age are
+  waited for. A refusal leaves nothing but its card, so a later backend loads over it without a reload
+  (`::TestAPanelAnEarlierBackendLeftBehind`). The marks were read off the published builds, and nothing here notices a
+  later Decky that spells neither: it reads as unknown, and the wait for `DFL.moduleScopes` is what keeps the panel off
+  a package it cannot use
+- **While the page reads Steam's modules, a scope the backend cannot read costs that scope alone, every module that went
+  without one is logged and told to the panel, and nothing of the reading outlives the injection** — test —
+  `tests/host/inject/test_module_scopes.py`, against a node process with its inspector open for what V8 answers, and
+  against the fake debugger for the refusals: a refused, unanswered or absent scope is answered as none, at most ten
+  functions are tried for a module, the page gives up on its own after its budget where the backend falls silent, what
+  it no longer waited for counts as unread, the desk is taken off the window and the object group released. Unseen: what
+  Steam's own modules answer, and a scope read from a function another module declared — an exported name that is an
+  import puts the other module's variables under this one's file
 - **Where the globals bundle is loaded, its installer is CALLED between the import that defines it and the panel import,
   and the panel is not imported unless the report says every global it names is installed** — test + prompt-only —
   `tests/host/inject/test_bootstrap.py::TestItRunsUnderNode` runs the bootstrap under node against a stub page, with the
@@ -44,9 +48,14 @@ listed app runs, and the focus watcher in Desktop Mode. How an entry reads and b
   stubs**: the stub report is written from the TypeScript interface rather than derived from it, so a `GlobalsReport`
   that renamed the `installed` field passes every test named here and fails on a device the same silent way — the
   bootstrap reads no keys, refuses, and leaves no panel, a card, and a green suite. Renaming the keys INSIDE `installed`
-  costs nothing, because the gate is generic over whatever the report names; renaming `steamReady` costs only the
-  readiness sentence, and nothing on either side holds one spelling to the other. Prompt-only: the stub report's keys
-  (`installed`, `steamReady`) agree with `GlobalsReport` in `frontend/src/boot/steamGlobals.ts`
+  costs nothing, because the gate is generic over whatever the report names. Prompt-only: the stub report's key
+  (`installed`) agrees with `GlobalsReport` in `frontend/src/boot/steamGlobals.ts`
+- **A load whose answer was lost is said, and its outcome is asked for once on the next attachment** — test —
+  `tests/host/inject/test_injector.py::TestALoadNothingWasHeardBackFrom` pins the warning for a lost connection and for
+  the time limit, the report by the next attachment of the same backend, the one question an outcome that never comes
+  gets, and that a card's button is heard on the new connection; `test_bootstrap.py` pins under node that the marker
+  holds the outcome. Without it a load that failed while the connection was gone left a card nobody listened to and a
+  log that ended in the middle
 - **An injection that could not be observed is never counted as a crash, and this process answers for its own record
   before it reads one** — test + prompt-only — `tests/host/inject/test_watchdog.py` pins the state machine in every
   direction and which of the three answers settles an armed record;

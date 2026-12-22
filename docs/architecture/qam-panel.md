@@ -12,7 +12,8 @@ The structure below is the target decided in [#1809](https://github.com/danielco
 rebuilt one page at a time under [#1808](https://github.com/danielcopper/romm-tender/issues/1808). Where today's panel
 differs, the difference is stated; the PR that lands a page updates its row in the page table. The vocabulary — **QAM
 page**, **Main**, **wide page**, **list and detail**, **notice**, **home** — is defined in GLOSSARY.md and used here
-without restating it. The width mechanism's decision record is
+without restating it. Readings here that cite `steamui/sp.js` or `steamui/css/sp.css` were taken from Steam's webpack
+client, whose files those are; its current client has neither. The width mechanism's decision record is
 [ADR-0029](../adr/0029-wide-qam-pages-drive-steams-friends-expansion.md).
 
 ## Where the code lives
@@ -1019,14 +1020,16 @@ reports its services initialised — so it can appear after Main has mounted, an
 (`utils/startupMissNotice.ts`). It names what does not work, by the short labels both lists share (`STEAM_FEATURES`,
 `boot/steamInternals.ts`), each once — "Not working: starting a game, setting artwork." — and asks for a report; a miss
 whose absence nothing the reader sees depends on (a `diagnostic` one) still raises it, without a list: "Everything still
-works; please report this." (#2455 D4). The names themselves go to the backend log only. Lookups whose absence costs the
-panel never reach it: the fallback page stands in the panel's place instead. Tender's own notifications are one of the
-losses it can name, and a miss of what they are raised through has no other home: syncs and downloads run, and most
-results a toast would have announced are on their page as well, but not all of them — known cases, not a complete list:
-a sync that fails before its work queue is built, which writes no run, so only the Sync page's status line and Main's
-transient line say it, each only if it is open when the sync fails (§ Sync); a removed-game cleanup that the game page's
-version picker cannot prepare for one version, which it answers with a toast alone; and a play-button download that is
-refused or fails before it is queued, which never reaches the download queue.
+works; please report this." (#2455 D4). Where some of Steam's modules could not be read in that load, its title is
+**Steam was not read completely** and it asks for a restart of Steam first
+([why](frontend-bundles.md#a-load-that-could-not-read-everything)). The names themselves go to the backend log only.
+Lookups whose absence costs the panel never reach it: the fallback page stands in the panel's place instead. Tender's
+own notifications are one of the losses it can name, and a miss of what they are raised through has no other home: syncs
+and downloads run, and most results a toast would have announced are on their page as well, but not all of them — known
+cases, not a complete list: a sync that fails before its work queue is built, which writes no run, so only the Sync
+page's status line and Main's transient line say it, each only if it is open when the sync fails (§ Sync); a
+removed-game cleanup that the game page's version picker cannot prepare for one version, which it answers with a toast
+alone; and a play-button download that is refused or fails before it is queued, which never reaches the download queue.
 
 The one start-up miss this notice cannot carry is Tender's Quick Access entry's own search: without it neither the
 panel, nor the fallback page in its place, nor Main can be reached, so the panel factory raises one toast at start-up

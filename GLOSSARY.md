@@ -195,12 +195,13 @@ distinguishes SOME searches missing from ALL of them (the React bootstrap never 
 they were complete, neither of them `@decky/ui`'s doing), which is the first fact that leads to a repair.
 
 A **miss the panel survives** costs less than the panel: it mounts as usual, the backend log carries the missing names,
-and Main's notice ("Steam has changed") names what does not work. Every miss writes that warning, the fallback page's
-included. The log line answers the same question the page does — whose copy of `@decky/ui` ran the search — rather than
-naming a repair of its own, because the costs below the panel do not all belong to the same program: `ControllerGlyph`
-is a search Tender runs itself, and `playSectionClasses` is a `@decky/ui` export whose search is Decky's in the
-coexistence bundle. _Avoid_ **cosmetic miss** for the pair: it is true of the glyph and false of `playSectionClasses`,
-whose absence nothing draws in the first place.
+and Main's notice ("Steam has changed", or "Steam was not read completely" where some of Steam's modules went unread)
+names what does not work. Every miss writes that warning, the fallback page's included. The log line answers the same
+question the page does — whose copy of `@decky/ui` ran the search — rather than naming a repair of its own, because the
+costs below the panel do not all belong to the same program: `ControllerGlyph` is a search Tender runs itself, and
+`playSectionClasses` is a `@decky/ui` export whose search is Decky's in the coexistence bundle. _Avoid_ **cosmetic
+miss** for the pair: it is true of the glyph and false of `playSectionClasses`, whose absence nothing draws in the first
+place.
 
 The second fact that leads to a repair is the **searching copy**: which installed copy of `@decky/ui` ran the predicate
 that went stale, since the coexistence bundle runs Decky Loader's rather than ours. It is read ONCE per start and worded
@@ -277,9 +278,11 @@ of the three events is meant.
 
 ### Load-failure card
 
-The small card the injected expression draws into Steam's own document when the panel bundle did not load — Tender's
-version, Steam's build, the log path, where releases are listed, and the reason the import gave. Plain nodes and inline
-styles: it uses neither React nor `@decky/ui`, because its own subject is that those may be exactly what is missing.
+The small card the injected expression draws into Steam's own document when there is no panel to open: the bundle did
+not load, a Decky Loader too old to run beside kept it from being loaded, or the panel runs and neither its Quick Access
+entry nor a toast could be had. It states Tender's version, Steam's build, the log path, where releases are listed —
+Decky Loader's where that is what has to be updated — and the reason. Plain nodes and inline styles: it uses neither
+React nor `@decky/ui`, because its own subject is that those may be exactly what is missing.
 
 It carries **one action** — stop trying until Tender restarts — which reaches the backend through a **debugger binding**
 and nothing else, and takes the card off the screen. The restart meant there is the **backend's own process**, the same

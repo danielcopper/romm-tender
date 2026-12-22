@@ -52,8 +52,8 @@ every member is a search predicate that finds one of Steam's minified modules an
 uses it rather than keeping such predicates itself.
 
 `dist/index.js` — the bundle for a machine with no Decky Loader — contains a copy of the package. `dist/globals.js`
-contains its module-cache half. `dist/index-coexistence.js` contains none of it: that bundle takes the package from the
-copy Decky Loader has already loaded, so it distributes nothing.
+contains its module system. `dist/index-coexistence.js` contains none of it: that bundle takes the package from the copy
+Decky Loader has already loaded, so it distributes nothing.
 
 As LGPL-2.1 requires, you may replace the bundled copy with your own. Tender is open source and the version is fixed by
 `frontend/pnpm-lock.yaml`, so doing so needs nothing from us: change the range in `frontend/package.json` (or point it
