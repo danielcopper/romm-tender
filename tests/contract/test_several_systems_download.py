@@ -1,10 +1,9 @@
 """Contract tests for the system a download lands in where several of RetroDECK's systems remain (#2225 D8).
 
 The platform is asked of the real resolver over a seeded systems file, so which
-systems remain is its answer and not the test's. The systems
-``test_a_download_lands_in_the_system_0_33_1_used`` seeds and their platform
-tags are RetroDECK 0.10.10b's, and for ``c64`` and ``dos`` those of the
-component manifests on its 0.11.0 branch.
+systems remain is its answer and not the test's. The systems and their platform
+tags are RetroDECK 0.10.10b's, and for ``c64``, ``dos`` and ``z-machine`` those
+of the component manifests on its 0.11.0 branch; ``smspower`` is made up.
 """
 
 from __future__ import annotations
@@ -78,6 +77,7 @@ def _files(harness) -> list[str]:
         ("tg16", "tg16", {"pcengine": "pcengine", "tg16": "pcengine"}, "tg16"),
         ("turbografx-cd", "turbografx-cd", {"pcenginecd": "pcenginecd", "tg-cd": "pcenginecd"}, "tg-cd"),
         ("wii", "wii", {"primehack": "wii", "wii": "wii"}, "wii"),
+        ("daphne", "daphne", {"daphne": "daphne, arcade", "laserdisc": "daphne, arcade"}, "daphne"),
         ("arcade", _UNKNOWN_FOLDER, {"arcade": "arcade", "fbneo": "arcade", "mame": "arcade"}, "arcade"),
         ("gbc", _UNKNOWN_FOLDER, {"gbc": "gbc", "sgb": "sgb"}, "gbc"),
         (
@@ -110,9 +110,16 @@ async def test_a_download_lands_in_the_system_0_33_1_used(harness, slug, folder,
     ("slug", "systems"),
     [
         ("sms", {"mark3": "mastersystem", "smspower": "mastersystem"}),
-        ("daphne", {"daphne": "daphne", "laserdisc": "daphne"}),
+        (
+            "z-machine",
+            {
+                "if": "zmachine, if, pc, pcwindows, dos, c64",
+                "muds": "pc, pcwindows, dos, zmachine, c64, amiga",
+                "zmachine": "zmachine",
+            },
+        ),
     ],
-    ids=["its 0.33.1 system is not among them", "0.33.1 had no system for it"],
+    ids=["its 0.33.1 system is not among them", "0.33.1 used a name no system has"],
 )
 async def test_a_platform_without_a_0_33_1_system_among_them_stays_refused_with_the_reason(harness, slug, systems):
     _seed(harness, slug, slug, systems)

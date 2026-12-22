@@ -287,13 +287,13 @@ platform's payload names, as `landing_system`, the system of the answering sourc
 it leaves none. Where it names one and the systems answer the emulator list differently, that list says **"_Source_ has
 several systems for _platform_ (_systems_), so its emulators are not established."**
 
-Where 0.33.1's system is not among them, or it had none for the platform, the download and the adoption are refused, and
-the refusal and that emulator list say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot
-download its games yet."** (`platform_systems_several`). Such a game is linked into no frontend folder, and its page
-says so under Play: **"_Source_ has several systems for _platform_ (_systems_), and Tender links its games into none of
-them."** The BIOS downloads of a platform of several systems, whether or not its games can be downloaded, land in
-Tender's firmware store and are linked nowhere, since a link lands in one system's place, and the platform's BIOS answer
-says why (`store_only`). Choosing the system for the link is the user's, in a view that comes later.
+Where 0.33.1's system is not among them, the download and the adoption are refused, and the refusal and that emulator
+list say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot download its games yet."**
+(`platform_systems_several`). Such a game is linked into no frontend folder, and its page says so under Play:
+**"_Source_ has several systems for _platform_ (_systems_), and Tender links its games into none of them."** The BIOS
+downloads of a platform of several systems, whether or not its games can be downloaded, land in Tender's firmware store
+and are linked nowhere, since a link lands in one system's place, and the platform's BIOS answer says why
+(`store_only`). Choosing the system for the link is the user's, in a view that comes later.
 
 **Where there is none.** A platform with no system to use says which of five cases holds, each in a sentence of its own
 ([#2751](https://github.com/danielcopper/romm-tender/issues/2751) D2):

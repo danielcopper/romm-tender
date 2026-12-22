@@ -138,15 +138,16 @@ they narrowed one, and RomM's libretro name for it contradicted the other pairs.
 
 ## Amendment — of several systems, a download takes the one 0.33.1 used
 
-Recorded for [#2938](https://github.com/danielcopper/romm-tender/issues/2938)
-([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8, changed 2026-12-22). The second amendment left a
+Recorded for [#2938](https://github.com/danielcopper/romm-tender/issues/2938) (D1,
+[#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8, changed 2026-12-22). The second amendment left a
 download of a platform with several switched-on systems nowhere to land: it goes into RetroDECK's ROM folder, where each
 system has a folder of its own, so every such download was refused — on RetroDECK 0.10.10b the Wii, the Sega CD and the
 Master System among them, platforms Tender 0.33.1 downloaded. So a table of RomM slugs is back,
-`domain/platform_system.py::_SYSTEM_0_33_1_USED`: the system `platform_map` gave each platform for which several systems
-remain. It chooses among the systems the answer names and adds none: the chosen system is forwarded as the answer named
-it, and where the table's system is not among them, or the table has no entry for the platform, the download is refused
-as before.
+`domain/platform_system.py::_SYSTEM_0_33_1_USED`: the system 0.33.1 used for each platform for which several systems
+remain — `platform_map`'s, and for `daphne`, which that map had no entry for, the slug itself, by §5's fallback. It
+chooses among the systems the answer names and adds none: the chosen system is forwarded as the answer named it, and
+where the table's system is not among them, or the table has no entry for the platform, the download is refused as
+before.
 
 It answers one question, which folder a download lands in, and with it where the game page and the search for a copy
 already on disk look, since a copy beside the download would otherwise go unseen. The emulator list, the BIOS answer and
@@ -155,6 +156,7 @@ what a platform is. An installed game is asked by the name its install record ho
 
 The table goes once downloads land in Tender's own library
 ([#2737](https://github.com/danielcopper/romm-tender/issues/2737)), where no system's folder has to be chosen. Until
-then it is not extended: a platform `platform_map` had no entry for (`daphne`) stays refused. Not taken: the first
-amendment's choice among several (named like the platform, else the first listed), which picks a system for platforms no
-earlier download settled; and keeping the refusal until the library download, which takes away downloads 0.33.1 made.
+then it is not extended: a platform whose 0.33.1 system is not among the remaining ones stays refused, as `z-machine`
+would on RetroDECK's unreleased 0.11.0 branch, where 0.33.1's fallback named no system. Not taken: the first amendment's
+choice among several (named like the platform, else the first listed), which picks a system for platforms no earlier
+download settled; and keeping the refusal until the library download, which takes away downloads 0.33.1 made.

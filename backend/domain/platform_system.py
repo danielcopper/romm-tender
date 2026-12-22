@@ -104,13 +104,14 @@ CONTRADICTED: PlatformState = "contradicted"
 UNASKED: PlatformState = "unasked"
 
 
-# 0.33.1's ``platform_map`` for the platforms several systems remain for; it goes with the library download (ADR-0010).
+# What 0.33.1 used for the platforms several systems remain for; it goes with the library download (ADR-0010).
 _SYSTEM_0_33_1_USED: Mapping[str, str] = {
     "amiga": "amiga",
     "amiga-cd32": "amigacd32",
     "arcade": "arcade",
     "atari8bit": "atari800",
     "c64": "c64",
+    "daphne": "daphne",
     "dos": "dos",
     "gbc": "gbc",
     "genesis": "genesis",
