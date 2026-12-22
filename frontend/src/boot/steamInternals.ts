@@ -38,6 +38,7 @@ export const STEAM_FEATURES = {
   gamePage: "Tender's section on a game page",
   buttonPictures: "controller button icons",
   quickAccess: "Tender's Quick Access entry",
+  quickAccessEmbedded: "Tender's Quick Access entry where Steam draws that menu inside its own window",
   widePages: "the full width of Settings, Sync, Library and Data Management",
   desktop: "the desktop surface (dev build)",
 } as const;
@@ -89,7 +90,6 @@ export type SteamInternal = InternalCost & {
 };
 
 const cost = (...features: [SteamFeature, ...SteamFeature[]]): InternalCost => ({ absenceCost: "feature", features });
-const DIAGNOSTIC: InternalCost = { absenceCost: "diagnostic", features: [] };
 
 const SHORTCUTS = cost("shortcuts");
 const LAUNCH = cost("launch");
@@ -107,9 +107,6 @@ const DEVICE_NAME = cost("deviceName");
 const RUNNING = cost("running");
 const RESUME = cost("resume");
 const NOTIFICATIONS = cost("notifications");
-// What `globals.js` reports on whether Steam had finished starting, read only
-// into the injector's log line (`backend/host/inject/bootstrap.py`).
-const STEAM_READY = DIAGNOSTIC;
 const DESKTOP = { ...cost("desktop"), devBuildOnly: true } as const;
 
 const ADDRESS = { notAtStartUp: "an address Steam answers, with nothing to look up" } as const;
@@ -286,11 +283,6 @@ export const STEAM_INTERNALS: readonly SteamInternal[] = [
     untypedIn: ["utils/steamReadyForToasts.ts"],
   },
 
-  { path: "App", asked: "read", ...STEAM_READY },
-  // `boot/steamGlobals.ts` asks the second where the first is missing.
-  { path: "App.BFinishedInitBeforeLogin", asked: "call", ...STEAM_READY, oneOf: "init finished" },
-  { path: "App.BFinishedInitStageOne", asked: "call", ...STEAM_READY, oneOf: "init finished" },
-  { path: "webpackChunksteamui", asked: "read", ...cost("gamePage") },
   { path: "steamloopback.host/customimages", asked: ADDRESS, ...THUMBNAILS, untypedIn: ["utils/artworkThumbs.ts"] },
 
   { path: "g_PopupManager", asked: "read", ...DESKTOP },
@@ -331,6 +323,7 @@ export const NOT_STEAM_INTERNALS: Readonly<Record<string, string>> = {
   DFL: "Decky Loader's",
   DeckyPluginLoader: "Decky Loader's",
   __TENDER_INSTALL_GLOBALS: "Tender's own",
+  __TENDER_STEAM_MODULES: "Tender's own",
   MutationObserver: "the DOM's, taken from the window it observes",
   ResizeObserver: "the DOM's, taken from the window it observes",
 };

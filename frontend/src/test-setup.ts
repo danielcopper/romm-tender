@@ -442,7 +442,7 @@ vi.mock("@decky/ui", () => {
     appDetailsClasses: undefined,
     playSectionClasses: undefined,
     // The wide-QAM probes. Undefined is the honest default here: happy-dom has
-    // no Steam webpack modules, so a test that wants the class names, the
+    // none of Steam's modules, so a test that wants the class names, the
     // tabbed page or a scroll panel mocks `frontend/src/utils/deckyUiInternals`
     // with its own values. Named explicitly rather than left off: Vitest throws
     // on an import of a name the mock factory does not define, so an omission
@@ -450,22 +450,21 @@ vi.mock("@decky/ui", () => {
     quickAccessMenuClasses: undefined,
     Tabs: undefined,
     ScrollPanel: undefined,
-    // No webpack registry to walk, so every probe misses and the caller's
+    toastClasses: undefined,
+    // None of Steam's modules to search, so every search misses and the caller's
     // fallback is what the suite exercises — which is the point: the fallback
-    // is what a Steam build that renamed the module would render.
+    // is what a Steam build that moved the component would render.
     findModule: vi.fn(() => undefined),
-    findModuleExport: vi.fn(() => undefined),
-    findClassModule: vi.fn(() => undefined),
-    // The patcher and the registry the game-page install reaches Steam through.
-    // Named explicitly rather than left off: Vitest throws on an import of a
-    // name a mock factory does not define, and the start-up check imports that
-    // module for the one search it asks about. Nothing here is ever called —
-    // the install refuses before it patches anything, because happy-dom has no
-    // `webpackChunksteamui` to ask.
+    findVar: vi.fn(() => undefined),
+    moduleScopes: new Map<string, Record<string, unknown>>(),
+    // The patcher the game-page install reaches Steam through. Named explicitly
+    // rather than left off: Vitest throws on an import of a name a mock factory
+    // does not define, and the start-up check imports that module for the one
+    // search it asks about. Nothing here is ever called — the install refuses
+    // before it patches anything, because the search for the route missed.
     afterPatch: vi.fn(),
     beforePatch: vi.fn(),
     getReactRoot: vi.fn(() => undefined),
-    modules: new Map<string, unknown>(),
     // What the wide pages' install reaches Steam's QAM host through, named for
     // the same reason. Never called either: the install refuses before it reads
     // a fiber wherever the class map is undefined, as it is above.

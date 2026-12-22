@@ -2802,7 +2802,7 @@ the entry itself, which is the app store's overview object (the list maps its ap
 11, Terminating 36. An entry whose status cannot be read — no `local_per_client_data`, a status that is not a number, a
 getter that throws — counts as running, so a Steam build that moves the field falls back to counting every listed entry
 rather than to "nothing runs" under every reader at once. Being listed is not enough, because of two things Steam's own
-interface code does (read in the Steam client's webpack modules):
+interface code does (read in the Steam client's modules):
 
 - **It lists a game it is only starting.** Steam's own Play calls `SteamUIStore.SetRunningApp(appId)` right after
   `RunGame`, and where another app is already listed that puts the new one at the head of the list — before

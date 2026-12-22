@@ -1,124 +1,23 @@
 /**
  * Where Tender's section joins Steam's game page — the half that is decidable
- * without Steam.
- *
- * Three questions stand between the patch and the page, and each one is
- * answerable off plain objects: which of Steam's module factories draws the
- * game page, which of that module's exports a patch can be installed on, and
- * what one render of the route component is owed. Reaching Steam at all — the
- * webpack registry, the patcher, the live fiber tree — is
- * `installGamePagePatch.ts`, which no test can drive.
+ * without Steam: which component the page's route draws, and what one render of
+ * it is owed. Installing it is `installGamePagePatch.ts`.
  *
  * The seam itself, and why the page component's own `type` is not it, is on
  * `docs/architecture/frontend-bundles.md`.
  */
 
 /**
- * The three property names Steam's app-details factory carries.
+ * Where Steam's gamepad library renders the game page's route: the page's
+ * component as the only child of the route at the library's root, handed a
+ * `renderFunc`.
  *
- * Property names are Valve's own and survive Steam's minification where local
- * identifiers do not, so these three are the handle on the module: its id and
- * its export names are bundler output, which move when the module changes —
- * not with every Steam build, but on no promise either (the rule for export
- * names is on `utils/deckyUiInternals.ts`'s `ControllerGlyph`). Matching a
- * number instead would also match SVG path coordinates.
+ * The route names and the property name are Valve's own and survive minification;
+ * `renderFunc` alone stands in ten places. The component itself is a mobx
+ * observer, whose own source is the wrapper's and names nothing, so it is found
+ * where it is rendered.
  */
-const APP_DETAILS_MARKS = ["renderFunc", "AppDetailsOverviewPanel", "InnerContainer"] as const;
-
-/** Does this module factory's source text draw Steam's game page? */
-export function matchesAppDetailsFactory(source: string): boolean {
-  return APP_DETAILS_MARKS.every((mark) => source.includes(mark));
-}
-
-/**
- * The id of the ONE factory that matches, or nothing at all.
- *
- * Nothing is also the answer for more than one match, and deliberately so: a
- * second match means the predicate no longer identifies a single module, and
- * both patching them and picking between them install Tender's section
- * somewhere nobody has looked. The start-up check then reports the miss, which
- * is a fault a reader can act on where a section drawn in the wrong place is
- * not.
- */
-export function soleMatchingFactory(
-  sources: Iterable<readonly [string, string]>,
-  matches: (source: string) => boolean,
-): string | undefined {
-  let match: string | undefined;
-  for (const [id, source] of sources) {
-    if (!matches(source)) continue;
-    if (match !== undefined) return undefined;
-    match = id;
-  }
-  return match;
-}
-
-const REACT_MEMO = Symbol.for("react.memo");
-
-const isPatchableMemo = (value: unknown): value is object =>
-  typeof value === "object" &&
-  value !== null &&
-  (value as { $$typeof?: unknown }).$$typeof === REACT_MEMO &&
-  typeof (value as { type?: unknown }).type === "function";
-
-/** One export read on its own, so a getter that throws costs only that export. */
-function readExport(exports: object, name: string): unknown {
-  try {
-    return (exports as Record<string, unknown>)[name];
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Could this module be the one the game page's route comes from, judged by the
- * SHAPE of its exports alone?
- *
- * Every export a patchable memo, and more than one of them. That is what the
- * module looks like in Steam today — it exports the route component and the
- * page component and nothing else — and it is a question about values already
- * in hand, where asking what a factory's source says means reading the source
- * text of a module. What it is FOR is at `soleMatchingFactory`'s caller: this
- * narrows the set whose sources are read, and it decides nothing on its own.
- *
- * Being wrong about it usually costs only work: a module that should have
- * passed and did not is still reached by the full scan behind it, and one that
- * passes without carrying the three property names costs a source read and
- * fails the predicate that matters. The exception is where those names name
- * more than one module — there this predicate decides rather than narrows,
- * because the refusal an ambiguity earns is taken per pass. What that is worth
- * is on `docs/architecture/frontend-bundles.md`.
- */
-export function hasRouteModuleShape(exports: unknown): boolean {
-  if (typeof exports !== "object" || exports === null) return false;
-  const names = Object.keys(exports);
-  if (names.length < 2) return false;
-  return names.every((name) => isPatchableMemo(readExport(exports, name)));
-}
-
-/**
- * The exports of that module a patch can be installed on: every `React.memo`
- * whose `type` is a function.
- *
- * All of them are taken rather than the route component picked out, because
- * nothing on an export says which one it is — the names are minified and they
- * differ only in what their bodies read. Patching them all is safe because the
- * handler acts on what React passes: only the route component is ever rendered
- * with a `renderFunc`, so on any other export the handler finds nothing to do.
- *
- * A webpack namespace defines its exports as getters, and one belonging to a
- * module whose own evaluation failed throws on read — so each is read on its
- * own and a throwing one is passed over rather than ending the search.
- */
-export function patchableMemos(exports: unknown): object[] {
-  if (typeof exports !== "object" || exports === null) return [];
-  const found: object[] = [];
-  for (const name of Object.keys(exports)) {
-    const value = readExport(exports, name);
-    if (isPatchableMemo(value)) found.push(value);
-  }
-  return found;
-}
+export const APP_DETAILS_ROUTE_SITE = /Library\.App\.Root\(\),children:\(0,[\w$]+\.jsx\)\(([\w$]+),\{renderFunc:/;
 
 /**
  * What one render of the route component is owed: its `renderFunc` wrapped, if

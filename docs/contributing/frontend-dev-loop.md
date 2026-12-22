@@ -81,9 +81,9 @@ Loader it names a file the injector did not load. Read it for the port and the t
 
 !!! danger "Do not hand-import `index.js` beside a running Decky Loader"
 
-    Pasting that address into the DevTools console imports the standalone panel, which carries `@decky/ui` — and
-    re-running that sweep under a Decky that is already rendering is the crash that takes the Big Picture window down
-    ([frontend bundles](../architecture/frontend-bundles.md#why-two-copies-of-the-panel)). On a fresh context it throws
+    Pasting that address into the DevTools console imports the standalone panel, which carries a second
+    `@decky/ui`, and that pairing is one Tender never makes
+    ([frontend bundles](../architecture/frontend-bundles.md#two-panel-bundles)). On a fresh context it throws
     anyway, because `dist/globals.js` has not run. Let the backend load the panel; it picks the pair that is safe for
     the machine it is on.
 

@@ -1115,7 +1115,6 @@ describe("VersionPicker — switching", () => {
     const { menu } = await renderAndOpen();
     await clickRow(menu.container, "Game (Japan)");
 
-    // Short body (Steam truncates it to one line), backend detail in subtext (#1359).
     expect(toaster.toast).toHaveBeenCalledWith({
       title: "Tender",
       body: "Could not switch version",

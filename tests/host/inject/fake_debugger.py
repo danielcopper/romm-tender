@@ -20,7 +20,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from host.inject.bootstrap import marker_owner_expression
+from host.inject.bootstrap import marker_owner_expression, outcome_expression
+from host.inject.module_scopes import DESK, NEXT_EXPRESSION
 from host.inject.recovery import RELOAD_EXPRESSION, RUNNING_APPS_EXPRESSION
 from lib.http_messages import HEAD_TERMINATOR, build_response_head, parse_request_head
 from lib.websocket_frames import (
@@ -46,6 +47,8 @@ class FakeTarget:
     type: str = "page"
 
 
+_ON_THE_DESK = f"window[{json.dumps(DESK)}]"
+
 _THREW = {"result": {"type": "undefined"}, "exceptionDetails": {"text": "Uncaught TypeError"}}
 
 
@@ -63,20 +66,28 @@ class FakePage:
     writes the instance its facts carry, as the real one does; a test that plants
     a marker by hand says whose it is, and ``None`` there is left for the fixture
     to fill in.
+
+    ``ready`` answers every condition of ``ready_when`` alike, or each its own.
+    ``loads_in_silence`` leaves a bootstrap unanswered; how it went is then what
+    the marker says. ``scopes_asked_for`` is what the page's desk hands out, once;
+    it no longer holds any of the functions.
     """
 
     marker_expression: str
-    ready_expression: str
+    ready_when: tuple[str, ...]
     owner_expression: str = field(default_factory=marker_owner_expression)
     apps_expression: str = RUNNING_APPS_EXPRESSION
     reload_expression: str = RELOAD_EXPRESSION
     marker: bool = False
     marker_instance: str | None = None
     marker_version: str = ""
+    marker_kind: str = "standalone"
     owner_raises: bool = False
-    ready: bool = True
+    ready: bool | list[bool] = True
     bootstrap_answer: dict[str, Any] = field(default_factory=lambda: {"ok": True})
     bootstrap_raises: bool = False
+    loads_in_silence: bool = False
+    scopes_asked_for: list[dict[str, str]] | None = None
     running_apps: list[str] | None = field(default_factory=list)
     apps_status_unread: list[str] = field(default_factory=list)
     apps_script: list[list[str] | None] = field(default_factory=list)
@@ -84,7 +95,12 @@ class FakePage:
     reload_answer: bool | None = True
     evaluated: list[str] = field(default_factory=list)
 
-    def evaluate(self, params: dict[str, Any]) -> dict[str, Any]:
+    @property
+    def ready_expression(self) -> str:
+        """What the injector asks to learn which of its conditions the page meets."""
+        return f"[{', '.join(self.ready_when)}]"
+
+    def evaluate(self, params: dict[str, Any]) -> Any:
         """Answer one ``Runtime.evaluate``, recording the expression."""
         expression = params.get("expression", "")
         self.evaluated.append(expression)
@@ -93,12 +109,20 @@ class FakePage:
         if expression == self.owner_expression:
             return self._owner()
         if expression == self.ready_expression:
-            return {"result": {"type": "boolean", "value": self.ready}}
+            met = self.ready if isinstance(self.ready, list) else [self.ready] * len(self.ready_when)
+            return {"result": {"type": "object", "value": met}}
+        if expression == outcome_expression():
+            return {"result": {"type": "object", "value": dict(self.bootstrap_answer)}}
         if expression == self.apps_expression:
             if self.apps_raise:
                 return _THREW
             listed = self.apps_script.pop(0) if self.apps_script else self.running_apps
             return {"result": {"type": "object", "value": self._apps_answer(listed)}}
+        if expression == NEXT_EXPRESSION:
+            asked, self.scopes_asked_for = self.scopes_asked_for, None
+            return {"result": {"type": "object", "value": asked}}
+        if expression.startswith(_ON_THE_DESK):
+            return {"result": {"type": "undefined"}}
         if expression == self.reload_expression:
             return (
                 _THREW if self.reload_answer is None else {"result": {"type": "boolean", "value": self.reload_answer}}
@@ -109,6 +133,9 @@ class FakePage:
         facts = _facts_of(expression)
         self.marker_instance = str(facts.get("instance", ""))
         self.marker_version = str(facts.get("version", ""))
+        self.marker_kind = str(facts.get("kind", ""))
+        if self.loads_in_silence:
+            return _NO_REPLY
         return {"result": {"type": "object", "value": dict(self.bootstrap_answer)}}
 
     def _apps_answer(self, listed: list[str] | None) -> list[dict[str, Any]] | None:
@@ -123,7 +150,7 @@ class FakePage:
             return _THREW
         if not self.marker:
             return {"result": {"type": "object", "subtype": "null", "value": None}}
-        value = {"instance": self.marker_instance or "", "version": self.marker_version}
+        value = {"instance": self.marker_instance or "", "version": self.marker_version, "kind": self.marker_kind}
         return {"result": {"type": "object", "value": value}}
 
     @property
@@ -145,8 +172,13 @@ class FakePage:
             self.ready_expression,
             self.apps_expression,
             self.reload_expression,
+            outcome_expression(),
         )
-        return [expression for expression in self.evaluated if expression not in known]
+        return [
+            expression
+            for expression in self.evaluated
+            if expression not in known and not expression.startswith(_ON_THE_DESK)
+        ]
 
 
 def _facts_of(bootstrap: str) -> dict[str, Any]:

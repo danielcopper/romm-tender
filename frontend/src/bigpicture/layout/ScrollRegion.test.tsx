@@ -31,8 +31,8 @@ const StubScrollPanel: FC<StubPanelProps> = ({ style, children, ...rest }) => (
 );
 
 /**
- * A fresh copy of the component with `panel` as the webpack probe's answer.
- * The probe is read at module scope, so both outcomes need their own load.
+ * A fresh copy of the component with `panel` as the search's answer.
+ * The search is read at module scope, so both outcomes need their own load.
  */
 async function loadScrollRegion(panel: FC<StubPanelProps> | undefined): Promise<FC<ScrollRegionProps>> {
   vi.resetModules();

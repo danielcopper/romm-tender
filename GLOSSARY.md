@@ -152,48 +152,56 @@ second rung, but they are not where the answer comes from on an installed system
 The three files `pnpm -C frontend build` produces, and the names to use for them.
 
 - **Standalone bundle** — `dist/index.js`. The panel with `@decky/ui` bundled inside it. For a machine where Decky
-  Loader is not running.
+  Loader is not running, which is the normal case.
 - **Coexistence bundle** — `dist/index-coexistence.js`. The same panel, taking `@decky/ui` from the copy Decky Loader
-  has already loaded, through the `DFL` global. For a machine where Decky is running: a second bundled copy re-executes
-  Steam's module registry underneath a Decky that is already rendering from it, and takes the Big Picture window down.
-- **React bootstrap** — `dist/globals.js`. Installs `SP_REACT`, `SP_REACTDOM` and `SP_JSX`, which Steam does not define
-  and Decky's loader otherwise would. Its own file because `@decky/ui`'s component half reads React internals while its
-  modules evaluate, so it cannot be in the import graph of the module that creates the globals.
+  has already loaded, through the `DFL` global. For a machine where Decky is running: a second copy never goes in beside
+  one.
+- **React bootstrap** — `dist/globals.js`. Installs `SP_REACT`, `SP_REACTDOM` and `SP_JSX`, which Steam does not define,
+  and leaves Steam's modules and their **module scopes** for the panel. Its own file because `@decky/ui`'s component
+  half reads React internals and searches while its modules evaluate, so it cannot be in the import graph of the module
+  that creates the globals.
 
 The two panel bundles differ in exactly one thing and are told apart by NAME — nothing inside either is read to choose
 between them. Which one is loaded is the **injection**'s decision, taken from the machine rather than from the window.
-Each does carry a build-time stamp of which of the two it IS, read in one place — `frontend/src/boot/searchingCopy.ts` —
-to name the copy of `@decky/ui` that ran a search that missed. That answer is printed twice: on the start-up check's
-fallback page and in the log line beside it.
+Each does carry a build-time stamp of which of the two it IS. `frontend/src/boot/takeSteamModules.ts` decides with it
+whether a hand-over without Steam's modules is a failed load, and `frontend/src/boot/searchingCopy.ts` names with it the
+copy of `@decky/ui` that ran a search that missed. That answer is printed twice: on the start-up check's fallback page
+and in the log line beside it.
 
 _Avoid_: **DFL build** / **bundled build** — both name the mechanism rather than the situation, and the situation is
 what the choice turns on. Avoid **the bundle** unqualified once more than one exists. Avoid calling the React bootstrap
 a "shim" or a "polyfill": it installs Steam's own React, not a stand-in for it.
 
+### Module scope
+
+The variables one of Steam's ES modules declares or imports, exported or not. Most of Steam's components are only there,
+so most searches of the panel and of `@decky/ui` go through the scopes. A page cannot read one; a debugger can, so the
+backend reads them for the page during the **injection**.
+
 ### Start-up check
 
 The question `frontend/src/boot/steamModules.ts` asks before anything mounts: did every search into Steam's own
-interface find something? Almost everything the panel renders is a search predicate over Steam's minified bundle, and
+interface find something? Almost everything the panel renders is a search predicate over Steam's minified modules, and
 one Steam has moved past returns `undefined` with nothing thrown.
 
-There are two checks. The first asks after the searches into Steam's module registry, in the panel's factory, before
-anything mounts. The second asks after the **Steam internals**, once Steam reports its services initialised, and never
-keeps the panel from mounting. Both word a miss in one shape (`boot/startupMiss.ts`).
+There are two checks. The first asks after the searches into Steam's modules, in the panel's factory, before anything
+mounts. The second asks after the **Steam internals**, once Steam reports its services initialised, and never keeps the
+panel from mounting. Both word a miss in one shape (`boot/startupMiss.ts`).
 
 Each name checked states what its **absence costs**: the `panel` — the status quo of every name the first check asks
 after, and never a Steam internal's —, a whole `feature` outside it, only its `appearance`, or — where the name is read
 by a `diagnostic` and nothing else — a debug line naming a class instead of the class. On a miss that costs the panel,
 the panel does not mount at all — the factory returns a **fallback page** instead and registers nothing. The page
-distinguishes SOME searches missing from ALL of them (the React bootstrap never ran, or Steam's registry was read before
-it was complete, neither of them `@decky/ui`'s doing), which is the first fact that leads to a repair.
+distinguishes SOME searches missing from ALL of them (the React bootstrap never ran, or Steam's modules were read before
+they were complete, neither of them `@decky/ui`'s doing), which is the first fact that leads to a repair.
 
 A **miss the panel survives** costs less than the panel: it mounts as usual, the backend log carries the missing names,
-and Main's notice ("Steam has changed") names what does not work. Every miss writes that warning, the fallback page's
-included. The log line answers the same question the page does — whose copy of `@decky/ui` ran the search — rather than
-naming a repair of its own, because the costs below the panel do not all belong to the same program: `ControllerGlyph`
-is a search Tender runs itself, and `playSectionClasses` is a `@decky/ui` export whose search is Decky's in the
-coexistence bundle. _Avoid_ **cosmetic miss** for the pair: it is true of the glyph and false of `playSectionClasses`,
-whose absence nothing draws in the first place.
+and Main's notice ("Steam has changed", or "Steam was not read completely" where some of Steam's modules went unread)
+names what does not work. Every miss writes that warning, the fallback page's included. The log line answers the same
+question the page does — whose copy of `@decky/ui` ran the search — rather than naming a repair of its own, because the
+costs below the panel do not all belong to the same program: `ControllerGlyph` is a search Tender runs itself, and
+`playSectionClasses` is a `@decky/ui` export whose map is Decky's in the coexistence bundle. _Avoid_ **cosmetic miss**
+for the pair: it is true of the glyph and false of `playSectionClasses`, whose absence nothing draws in the first place.
 
 The second fact that leads to a repair is the **searching copy**: which installed copy of `@decky/ui` ran the predicate
 that went stale, since the coexistence bundle runs Decky Loader's rather than ours. It is read ONCE per start and worded
@@ -214,7 +222,7 @@ who installed it on a machine running both programs is not this page's to decide
 the globals whose absence costs the panel (the three `SP_*`) never reach it, and the names that do reach it in this
 answer are searches Tender runs itself or `NotificationStore`, which Tender reads itself — so there the repair is named,
 a newer Tender. (That is this answer's scope, not a universal: `playSectionClasses` reaches the log line too, and its
-search is the package's.)
+map is the package's.)
 
 _Avoid_: **health check** — it asks one question at one moment and is not a recurring probe. Avoid **degraded mode**:
 the panel is whole or it is absent, and a half-mounted panel acting on what it cannot see is the thing the check exists
@@ -231,8 +239,8 @@ panel's in `frontend/src/boot/steamInternals.ts`, the backend's in `backend/doma
 panel's carries what its absence costs, on the **start-up check**'s scale but never the `panel`, since a second check
 asks after them once Steam has started and the panel mounts whatever it finds missing.
 
-Not a Steam internal in this sense: what a search into Steam's module registry finds, whether `@decky/ui` runs it or
-Tender does (the **start-up check**'s term), Steam's React tree and DOM, and Decky Loader's globals.
+Not a Steam internal in this sense: what a search into Steam's modules finds, whether `@decky/ui` runs it or Tender does
+(the **start-up check**'s term), Steam's React tree and DOM, and Decky Loader's globals.
 
 ### Injection
 
@@ -270,18 +278,21 @@ of the three events is meant.
 
 ### Load-failure card
 
-The small card the injected expression draws into Steam's own document when the panel bundle did not load — Tender's
-version, Steam's build, the log path, where releases are listed, and the reason the import gave. Plain nodes and inline
-styles: it uses neither React nor `@decky/ui`, because its own subject is that those may be exactly what is missing.
+The small card the injected expression draws into Steam's own document when there is no panel to open: the bundle did
+not load, a Decky Loader too old to run beside kept it from being loaded, or the panel was loaded and neither its Quick
+Access entry nor a toast could be had. It also comes where only one of the two Quick Access menus lacks the entry and no
+toast can say so. It states Tender's version, Steam's build, the log path, where releases are listed — Decky Loader's
+where that is what has to be updated — and the reason. Plain nodes and inline styles: it uses neither React nor
+`@decky/ui`, because its own subject is that those may be exactly what is missing.
 
-It carries **one action** — stop trying until Tender restarts — which reaches the backend through a **debugger binding**
-and nothing else, and takes the card off the screen. The restart meant there is the **backend's own process**, the same
-way back the crash state has. Checking for an update is an address printed as text rather than an action.
+It carries **one action**. Where nothing was loaded that is to stop trying until Tender restarts, which reaches the
+backend through a **debugger binding** and nothing else, and takes the card off the screen. Where the panel was loaded
+it only closes the card. The restart meant there is the **backend's own process**, the same way back the crash state
+has. Checking for an update is an address printed as text rather than an action.
 
 **It is not the start-up check's fallback page** and the two are never called by the same name. The fallback page is a
-React component rendered INSIDE a panel that did mount, when a search into Steam's interface came back empty; this card
-exists because nothing mounted at all. The issue that asked for it called it a fallback page, which is the wording this
-entry replaces.
+React component rendered INSIDE a panel that did mount, when a search into Steam's interface came back empty. The issue
+that asked for the card called it a fallback page, which is the wording this entry replaces.
 
 ### Crash record
 
@@ -291,8 +302,8 @@ happened; two in a row stop the injection, and a change in the **fingerprint** �
 bundle bytes, Steam's client build — drops the count so it starts trying again by itself.
 
 An attempt the record says nothing about is **not counted**: the debugger stopped answering, the backend is shutting
-down, nothing but the renderer was open, or a second injection began before the check that answers for the first could
-run — in each of those there was no collapse to observe.
+down, nothing but the renderer was open, the load's own answer was lost, or a second injection began before the check
+that answers for the first could run — in each of those there was no collapse to observe.
 
 _Avoid_: **crash counter**, which is what this replaced — the crash leaves the marker standing, so within one Steam
 session it can happen at most once and counting inside a session counts to one for ever.

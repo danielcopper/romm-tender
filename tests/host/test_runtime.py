@@ -303,7 +303,7 @@ class TestLoadingThePanelIntoSteam:
     ):
         page = FakePage(
             marker_expression=marker_present_expression(MARKER),
-            ready_expression=choose_bundles(decky_is_serving=False).ready_when,
+            ready_when=choose_bundles(None).ready_when,
         )
         debugger = FakeDebugger(page)
         await debugger.start()
@@ -350,7 +350,7 @@ class TestLoadingThePanelIntoSteam:
     ):
         page = FakePage(
             marker_expression=marker_present_expression(MARKER),
-            ready_expression=choose_bundles(decky_is_serving=False).ready_when,
+            ready_when=choose_bundles(None).ready_when,
             running_apps=["Celeste"],
         )
         debugger = FakeDebugger(page)
@@ -407,7 +407,7 @@ class TestLoadingThePanelIntoSteam:
     ):
         page = FakePage(
             marker_expression=marker_present_expression(MARKER),
-            ready_expression=choose_bundles(decky_is_serving=False).ready_when,
+            ready_when=choose_bundles(None).ready_when,
             running_apps=["Celeste"],
         )
         page.marker = True
@@ -459,7 +459,7 @@ class TestLoadingThePanelIntoSteam:
     ):
         page = FakePage(
             marker_expression=marker_present_expression(MARKER),
-            ready_expression=choose_bundles(decky_is_serving=False).ready_when,
+            ready_when=choose_bundles(None).ready_when,
         )
         debugger = FakeDebugger(page)
         await debugger.start()
@@ -496,7 +496,7 @@ class TestTheStepBeforeTheDetach:
     async def _run_with_step(tmp_path, recorder, status, before_detach) -> FakeDebugger:
         page = FakePage(
             marker_expression=marker_present_expression(MARKER),
-            ready_expression=choose_bundles(decky_is_serving=False).ready_when,
+            ready_when=choose_bundles(None).ready_when,
         )
         debugger = FakeDebugger(page)
         await debugger.start()
@@ -592,7 +592,7 @@ class TestSteamsDebuggerMarker:
         self._steam_home(tmp_path)
         page = FakePage(
             marker_expression=marker_present_expression(MARKER),
-            ready_expression=choose_bundles(decky_is_serving=False).ready_when,
+            ready_when=choose_bundles(None).ready_when,
         )
         debugger = FakeDebugger(page)
         await debugger.start()
@@ -624,7 +624,7 @@ class TestSteamsDebuggerMarker:
         self._steam_home(tmp_path)
         page = FakePage(
             marker_expression=marker_present_expression(MARKER),
-            ready_expression=choose_bundles(decky_is_serving=False).ready_when,
+            ready_when=choose_bundles(None).ready_when,
         )
         debugger = FakeDebugger(page)
         await debugger.start()

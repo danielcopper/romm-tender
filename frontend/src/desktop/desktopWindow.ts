@@ -39,7 +39,7 @@ export function findDesktopWindow(): Window | undefined {
 const exportsCreateRoot = (m: unknown): boolean =>
   typeof m === "object" && m !== null && typeof (m as Record<string, unknown>).createRoot === "function";
 
-/** The module in Steam's registry that exports `createRoot`. */
+/** The module of Steam's that exports `createRoot`. */
 export function findReactClient(): ReactClientModule | undefined {
   return findModule(exportsCreateRoot) as ReactClientModule | undefined;
 }

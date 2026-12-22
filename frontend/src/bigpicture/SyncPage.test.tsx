@@ -65,7 +65,7 @@ vi.mock("../utils/syncManager", () => ({
 }));
 
 // The wide frame reaches Steam's tabbed page, its scroll panel and its
-// controller glyphs through this module, which is a webpack probe with no answer
+// controller glyphs through this module, which is a search with no answer
 // under happy-dom. Every export is named: Vitest throws on an import of a name a
 // mock factory omits.
 vi.mock("../utils/deckyUiInternals", () => ({

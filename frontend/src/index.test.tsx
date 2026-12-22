@@ -90,6 +90,7 @@ const everythingResolved = (): StartupReport => ({
   missing: [],
   missingPackageNames: [],
   checked: 33,
+  unreadModules: [],
 });
 let startupAnswer: StartupReport = everythingResolved();
 // The Steam-internals check as the factory reaches it, so a test can make it
@@ -102,6 +103,13 @@ vi.mock("./boot/steamInternalsCheck", async () => {
     checkSteamInternals: (...args: Parameters<typeof actual.checkSteamInternals>) =>
       (checkInternals ?? actual.checkSteamInternals)(...args),
   };
+});
+
+// The hand-over `globals.js` leaves on the window, which the import below takes and refuses to go without.
+vi.hoisted(() => {
+  Object.assign(window, {
+    __TENDER_STEAM_MODULES: { modules: new Map(), moduleScopes: new Map([["library.js", {}]]), unreadFiles: [] },
+  });
 });
 
 vi.mock("./boot/steamModules", async () => {
@@ -117,7 +125,7 @@ vi.mock("./boot/steamModules", async () => {
 // the install itself reaches Steam and is device-verified only. What this
 // file exercises is the factory, which it calls itself.
 vi.mock("./qam/installEntry", () => ({
-  installQuickAccessEntry: vi.fn(() => ({ patched: true })),
+  installQuickAccessEntry: vi.fn(),
 }));
 
 vi.mock("./bigpicture/patches/gameDetailPatch", () => ({
@@ -255,14 +263,10 @@ import {
   setNotificationsUnavailable,
 } from "./utils/notificationsHealth";
 import { registerRomMAppId, unregisterRomMAppId } from "./utils/rommAppIds";
-import {
-  QUICK_ACCESS_MISSING_TOAST,
-  resetStartupMissNoticeForTests,
-  useStartupMissNotice,
-} from "./utils/startupMissNotice";
+import { QUICK_ACCESS_TOASTS, resetStartupMissNoticeForTests, useStartupMissNotice } from "./utils/startupMissNotice";
 import { installQuickAccessEntry } from "./qam/installEntry";
 import { initSessionManager } from "./utils/sessionManager";
-import "./index";
+import * as panelModule from "./index";
 
 // Importing `./index` runs its last act, which hands the factory to the Quick
 // Access installer mocked above — so the factory is taken from that call, the
@@ -317,6 +321,7 @@ describe("index.tsx — what the factory does when a Steam search found nothing"
     missing: ["Focusable", "PanelSection"],
     missingPackageNames: ["Focusable", "PanelSection"],
     checked: 33,
+    unreadModules: [],
   };
   beforeEach(() => {
     startupAnswer = failing;
@@ -414,6 +419,7 @@ describe("index.tsx — what the factory does when only a decoration was not fou
     missing: ["ControllerGlyph"],
     missingPackageNames: [],
     checked: 33,
+    unreadModules: [],
   };
   beforeEach(() => {
     startupAnswer = cosmeticOnly;
@@ -462,6 +468,7 @@ describe("index.tsx — what the factory records about the toasts", () => {
       missing: ["ToastRenderer"],
       missingPackageNames: [],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
     expect(notificationsUnavailable()).toBe(true);
@@ -505,16 +512,39 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       missing: ["ControllerGlyph", "playSectionClasses"],
       missingPackageNames: ["playSectionClasses"],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
-    const lines = linesOf("Steam's module registry");
+    const lines = linesOf("Steam's modules");
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain(
-      'start-up check "Steam\'s module registry": missed — ControllerGlyph (appearance: controller button icons), ' +
+      'start-up check "Steam\'s modules": missed — ControllerGlyph (appearance: controller button icons), ' +
         "playSectionClasses (diagnostic). 2 of 33 searches into Steam's interface found nothing.",
     );
     expect(lines[0]!.split("2 of 33")).toHaveLength(2);
     expect(noticeMessage()).toContain("Not working: controller button icons.");
+  });
+
+  it("asks on Main for a restart of Steam where modules went unread, whatever the Steam internals miss later", async () => {
+    startupAnswer = {
+      everySearchAnswered: false,
+      panelMayMount: true,
+      missing: ["ControllerGlyph"],
+      missingPackageNames: [],
+      checked: 33,
+      unreadModules: ["library.js"],
+    };
+    vi.stubGlobal("SteamClient", { Apps: { AddShortcut: 42 } });
+    panelFactory();
+    await vi.waitFor(() => expect(linesOf("Steam internals")).toHaveLength(1));
+
+    const { result, unmount } = renderHook(() => useStartupMissNotice());
+    expect(result.current?.title).toBe("Steam was not read completely");
+    expect(result.current?.message).toContain("Restart Steam");
+    expect(result.current?.message).toContain("controller button icons");
+    expect(result.current?.message).not.toContain("This Steam version");
+    unmount();
+    expect(linesOf("Steam's modules")[0]).toContain("(library.js)");
   });
 
   it("writes the same warning where the fallback page stands in the panel's place, and nothing on Main", () => {
@@ -524,9 +554,10 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       missing: ["Focusable", "ToastRenderer"],
       missingPackageNames: ["Focusable"],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
-    expect(linesOf("Steam's module registry")).toEqual([
+    expect(linesOf("Steam's modules")).toEqual([
       expect.stringContaining("2 of 33 missed — Focusable (panel), ToastRenderer (feature: Tender's notifications)."),
     ]);
     expect(noticeMessage()).toBeUndefined();
@@ -553,6 +584,7 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       missing: ["Focusable"],
       missingPackageNames: ["Focusable"],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
     await vi.waitFor(() => expect(linesOf("Steam internals")).toHaveLength(1));
@@ -629,9 +661,10 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     missing: names,
     missingPackageNames: [],
     checked: 33,
+    unreadModules: [],
   });
-  const raised = (): unknown[] =>
-    vi.mocked(toaster.toast).mock.calls.filter(([toast]) => toast.body === QUICK_ACCESS_MISSING_TOAST);
+  const raised = (body = QUICK_ACCESS_TOASTS.missing.changed): unknown[] =>
+    vi.mocked(toaster.toast).mock.calls.filter(([toast]) => toast.body === body);
 
   beforeEach(() => vi.mocked(toaster.toast).mockClear());
 
@@ -645,7 +678,7 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     startupAnswer = missing("QuickAccessMenuBrowserView");
     panelFactory();
     await vi.waitFor(() => expect(raised()).toHaveLength(1));
-    expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_MISSING_TOAST });
+    expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_TOASTS.missing.changed });
   });
 
   it("raises it under the fallback page too, which the missing entry leaves just as unreachable", async () => {
@@ -654,11 +687,56 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     await vi.waitFor(() => expect(raised()).toHaveLength(1));
   });
 
-  it("raises none where what a toast is raised through missed as well, leaving the log to carry it", async () => {
+  it("says it to the bootstrap where what a toast is raised through missed as well, and raises none", async () => {
+    expect(panelModule.unreachable()).toBeNull();
     startupAnswer = missing("QuickAccessMenuBrowserView", "ToastRenderer");
     panelFactory();
     await act(flush);
     expect(raised()).toHaveLength(0);
+    expect(panelModule.unreachable()).toEqual({
+      wording: "missing",
+      reason: `${QUICK_ACCESS_TOASTS.missing.changed} Missing: QuickAccessMenuBrowserView, ToastRenderer`,
+    });
+  });
+
+  it("says the entry may be missing where the embedded menu's search alone missed", async () => {
+    startupAnswer = missing("QuickAccessMenuEmbedded");
+    panelFactory();
+    await vi.waitFor(() => expect(raised(QUICK_ACCESS_TOASTS["may-be-missing"].changed)).toHaveLength(1));
+    expect(raised()).toHaveLength(0);
+
+    startupAnswer = missing("QuickAccessMenuEmbedded", "ToastRenderer");
+    panelFactory();
+    expect(panelModule.unreachable()).toEqual({
+      wording: "may-be-missing",
+      reason: `${QUICK_ACCESS_TOASTS["may-be-missing"].changed} Missing: QuickAccessMenuEmbedded, ToastRenderer`,
+    });
+
+    startupAnswer = { ...missing("QuickAccessMenuEmbedded"), unreadModules: ["library.js"] };
+    panelFactory();
+    await vi.waitFor(() => expect(raised(QUICK_ACCESS_TOASTS["may-be-missing"].incomplete)).toHaveLength(1));
+  });
+
+  it.each(["QuickAccessMenuBrowserView", "QuickAccessMenuEmbedded"])(
+    "tells the card that Tender did not start where the panel did not mount and %s missed",
+    (renderer) => {
+      startupAnswer = { ...missing("Focusable", renderer, "ToastRenderer"), panelMayMount: false };
+      panelFactory();
+      expect(panelModule.unreachable()?.wording).toBe("did-not-start");
+    },
+  );
+
+  it("asks for a restart of Steam, and not for a report about its version, where modules went unread", async () => {
+    startupAnswer = { ...missing("QuickAccessMenuBrowserView"), unreadModules: ["library.js"] };
+    panelFactory();
+    await vi.waitFor(() =>
+      expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_TOASTS.missing.incomplete }),
+    );
+    expect(QUICK_ACCESS_TOASTS.missing.incomplete).toContain("Restart Steam");
+
+    startupAnswer = { ...missing("QuickAccessMenuBrowserView", "ToastRenderer"), unreadModules: ["library.js"] };
+    panelFactory();
+    expect(panelModule.unreachable()?.reason).toContain(QUICK_ACCESS_TOASTS.missing.incomplete);
   });
 
   it("raises none where the Quick Access search answered", async () => {
@@ -883,7 +961,7 @@ describe("index.tsx — persistent prune listeners", () => {
 
     expect(toaster.toast).toHaveBeenCalledWith({
       title: "Tender",
-      body: "Shortcut removal committed; local cleanup incomplete.",
+      body: "Shortcut removed; cleanup incomplete.",
       subtext: "Steam removed the shortcut, but local cleanup was retained.",
     });
   });
@@ -917,7 +995,7 @@ describe("index.tsx — persistent prune listeners", () => {
 
     expect(toaster.toast).toHaveBeenCalledWith({
       title: "Tender",
-      body: "Shortcut removal outcome is uncertain; source data was retained.",
+      body: "Shortcut removal uncertain; data kept.",
       subtext: "Steam removal was claimed but its outcome is unknown; source data was retained.",
     });
   });
@@ -3556,43 +3634,5 @@ describe("index.tsx — the panel appearing places no focus", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-});
-
-describe("index.tsx — the Quick Access entry's installation", () => {
-  // The bundle's last act, run again in a module registry of its own so the
-  // installer can answer otherwise than the one this file was loaded with.
-  async function loadWith(patched: boolean, moduleFound: boolean): Promise<void> {
-    vi.resetModules();
-    vi.doMock("./qam/installEntry", () => ({ installQuickAccessEntry: vi.fn(() => ({ patched })) }));
-    vi.doMock("./utils/deckyUiInternals", async () => ({
-      ...(await vi.importActual<typeof import("./utils/deckyUiInternals")>("./utils/deckyUiInternals")),
-      QuickAccessMenuBrowserView: moduleFound ? {} : undefined,
-    }));
-    try {
-      await import("./index");
-    } finally {
-      vi.doUnmock("./qam/installEntry");
-      vi.doUnmock("./utils/deckyUiInternals");
-    }
-  }
-  const installLines = (): unknown[] =>
-    logWarn.mock.calls.filter(([line]) => String(line).startsWith("Steam's Quick Access module was found"));
-
-  beforeEach(() => logWarn.mockClear());
-
-  it("logs a module the start-up check found that holds no renderer to patch", async () => {
-    await loadWith(false, true);
-    expect(installLines()).toHaveLength(1);
-  });
-
-  it("logs nothing where a renderer was patched", async () => {
-    await loadWith(true, true);
-    expect(installLines()).toHaveLength(0);
-  });
-
-  it("leaves a module that is missing to the start-up check's warning", async () => {
-    await loadWith(false, false);
-    expect(installLines()).toHaveLength(0);
   });
 });

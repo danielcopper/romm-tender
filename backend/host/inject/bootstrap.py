@@ -5,12 +5,11 @@ from facts the backend knows and the page does not. It talks to nothing; it is a
 string.
 
 **The load-failure card is written here rather than in the frontend, and it is
-not a component.** It is what the user sees when the panel bundle did not load,
-so it may not be built out of anything the panel needs: not React — the card's
-own subject is that Steam's React globals may be missing — and not a second file
-fetched at the moment of failure, because a fetch is one of the things that can
-have failed. What is left is nodes built by hand in the expression that is
-already running. ``frontend/src/boot/StartupFailurePanel.tsx`` is its near
+not a component.** It may not be built out of anything the panel needs: not
+React — the card's own subject is that Steam's React globals may be missing —
+and not a second file fetched at the moment of failure, because a fetch is one of
+the things that can have failed. What is left is nodes built by hand in the
+expression that is already running. ``frontend/src/boot/StartupFailurePanel.tsx`` is its near
 relative and answers a DIFFERENT question, which is why it is not called a
 fallback page here (GLOSSARY.md → Load-failure card): that one is a React
 component rendered inside a panel that DID mount, when a search into Steam's own
@@ -30,11 +29,12 @@ drawn with ``pointer-events: none`` everywhere except its one button, so every
 control underneath it stays reachable whatever happens to that button. A fixed
 overlay that swallowed input would be worse than the fault it reports.
 
-**The one button reaches this process through a debugger binding**, which is why
-it can act at all: the card holds no token, opens no socket, and this backend
-grows no route for it. Whether the button is drawn is the injector's answer —
-it installs the binding before this source is evaluated and says so in the facts
-— because a button that cannot report a press is worse here than no button.
+**The button that stops the loading reaches this process through a debugger
+binding**, which is why it can act at all: the card holds no token, opens no
+socket, and this backend grows no route for it. Whether it is drawn is the
+injector's answer — it installs the binding before this source is evaluated and
+says so in the facts — because a button that cannot report a press is worse here
+than no button.
 
 **The token is in the addresses, and in one field beside them.** It has to be in
 the addresses — the panel reads the port and the token off the URL it was
@@ -50,6 +50,13 @@ from __future__ import annotations
 
 import json
 from dataclasses import asdict, dataclass
+from typing import TYPE_CHECKING
+
+from host.inject.bundles import REFUSED
+from host.inject.module_scopes import ATTEMPTS_PER_MODULE, BUDGET_SECONDS, DESK, DESK_SOURCE
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 # The global that says this context already has the panel. Measured: a JS-context
 # rebuild wipes it and everything short of one leaves it standing, which is
@@ -70,30 +77,50 @@ STOP_PAYLOAD = "stop"
 GLOBALS_INSTALLER = "__TENDER_INSTALL_GLOBALS"
 
 _FACTS_PLACEHOLDER = "__TENDER_FACTS__"
+_DESK_PLACEHOLDER = "__TENDER_SCOPE_DESK__"
 
-# Where the facts placeholder is filled from. Everything the evaluated source
-# needs arrives as ONE JSON object, so the template below has a single
-# substitution and no string of ours is ever spliced into JavaScript syntax.
+# Everything the evaluated source needs arrives as ONE JSON object, so the
+# template below has a single substitution made per injection and no string of
+# ours is ever spliced into JavaScript syntax.
 _SOURCE = """
 (() => {
   const T = __TENDER_FACTS__;
   const win = window;
-  if (win[T.marker]) {
+  const found = win[T.marker];
+  if (found && found.kind !== T.refused_kind) {
     return Promise.resolve({ ok: true, already: true });
   }
+  if (found && found.card) {
+    found.card.remove();
+  }
   win[T.marker] = { version: T.version, kind: T.kind, instance: T.instance };
+  const mark = win[T.marker];
 
   const redact = (value) => {
     const text = String(value);
     return T.token ? text.split(T.token).join("<token>") : text;
   };
 
+__TENDER_SCOPE_DESK__
+  const desk = T.globals_at === null ? null : openTheDesk(T.scope_attempts, T.scope_budget_ms);
+  if (desk) {
+    win[T.scopes] = desk;
+  }
+  const closeTheDesk = () => {
+    if (desk) {
+      desk.close();
+      delete win[T.scopes];
+    }
+  };
+
+  let notImported = [];
   const installTheGlobals = async () => {
     const install = win[T.installer];
     if (typeof install !== "function") {
       throw new Error(`${T.no_installer} ${T.installer}`);
     }
-    const report = await install();
+    const report = await install(desk.resolve, desk.unread).finally(closeTheDesk);
+    notImported = (report && report.notImported) || [];
     const installed = (report && report.installed) || {};
     const names = Object.keys(installed);
     if (names.length === 0) {
@@ -101,19 +128,23 @@ _SOURCE = """
     }
     const missing = names.filter((name) => !installed[name]);
     if (missing.length > 0) {
-      throw new Error(
-        `${T.globals_missing} ${missing.join(", ")}. ${report.steamReady ? T.steam_ready : T.steam_not_ready}`
-      );
+      const unread = desk.unread().length > 0 ? ` ${T.modules_unread}` : "";
+      throw new Error(`${T.globals_missing} ${missing.join(", ")}.${unread}`);
     }
   };
 
   const loadAll = async () => {
+    if (T.refusal) {
+      throw T.refusal;
+    }
+    let panel;
     for (let i = 0; i < T.urls.length; i += 1) {
-      await import(T.urls[i]);
+      panel = await import(T.urls[i]);
       if (i === T.globals_at) {
         await installTheGlobals();
       }
     }
+    return panel.unreachable?.();
   };
 
   const el = (tag, style, text) => {
@@ -132,7 +163,7 @@ _SOURCE = """
     return line;
   };
 
-  const showLoadFailure = (reason) => {
+  const showLoadFailure = (title, explanation, reason, stops) => {
     const card = el("div", {
       position: "fixed",
       left: "16px",
@@ -149,8 +180,8 @@ _SOURCE = """
       font: "14px/1.45 system-ui, sans-serif",
       pointerEvents: "none"
     });
-    card.appendChild(el("div", { fontSize: "16px", fontWeight: "600", marginBottom: "8px" }, T.title));
-    card.appendChild(el("p", { margin: "0 0 10px" }, T.explanation));
+    card.appendChild(el("div", { fontSize: "16px", fontWeight: "600", marginBottom: "8px" }, title));
+    card.appendChild(el("p", { margin: "0 0 10px" }, explanation));
     card.appendChild(el("div", {
       margin: "0 0 10px",
       padding: "8px",
@@ -166,8 +197,8 @@ _SOURCE = """
     facts.appendChild(row("Log", T.log_path));
     card.appendChild(facts);
     card.appendChild(el("p", { margin: "0 0 10px", fontSize: "12px", opacity: "0.75" }, T.updates));
-    if (T.binding) {
-      const stop = el("button", {
+    if (T.binding || !stops) {
+      const button = el("button", {
         pointerEvents: "auto",
         padding: "6px 14px",
         fontSize: "13px",
@@ -176,34 +207,45 @@ _SOURCE = """
         border: "1px solid rgba(255, 255, 255, 0.24)",
         borderRadius: "4px",
         cursor: "pointer"
-      }, T.stop);
-      stop.addEventListener("click", () => {
+      }, stops ? T.stop : T.close);
+      button.addEventListener("click", () => {
         const ask = win[T.binding];
-        if (typeof ask === "function") {
+        if (stops && typeof ask === "function") {
           ask(T.stop_payload);
         }
         card.remove();
       });
-      card.appendChild(stop);
+      card.appendChild(button);
+    }
+    if (T.binding && stops) {
       card.appendChild(el("p", { margin: "8px 0 0", fontSize: "12px", opacity: "0.75" }, T.stop_note));
     }
     win.document.body.appendChild(card);
+    mark.card = card;
   };
 
-  return loadAll().then(
-    () => ({ ok: true }),
-    (error) => {
-      const reason = redact((error && error.stack) || error);
-      try {
-        showLoadFailure(reason);
-        return { ok: false, reason: reason, shown: true };
-      } catch (drawing) {
-        return { ok: false, reason: reason, shown: false, drawing: redact(drawing) };
-      }
+  const drawn = (title, explanation, reason, stops) => {
+    try {
+      showLoadFailure(title, explanation, reason, stops);
+      return { reason: reason, shown: true };
+    } catch (drawing) {
+      return { reason: reason, shown: false, drawing: redact(drawing) };
     }
-  );
+  };
+
+  mark.outcome = loadAll().finally(closeTheDesk).then(
+    (unreachable) => unreachable
+      ? {
+          ok: true,
+          unreachable: true,
+          ...drawn(...T.unreachable_cards[unreachable.wording], redact(unreachable.reason), false)
+        }
+      : { ok: true },
+    (error) => ({ ok: false, ...drawn(T.title, T.explanation, redact((error && error.stack) || error), true) })
+  ).then((told) => (desk ? { ...told, scopes: { ...desk.ledger(), notImported } } : told));
+  return mark.outcome;
 })()
-"""
+""".replace(_DESK_PLACEHOLDER, DESK_SOURCE)
 
 
 @dataclass(frozen=True)
@@ -232,11 +274,17 @@ class BootstrapFacts:
     updates: str
     stop: str
     stop_note: str
+    close: str
     globals_missing: str
     globals_unreported: str
-    steam_ready: str
-    steam_not_ready: str
+    modules_unread: str
     no_installer: str
+    unreachable_cards: Mapping[str, tuple[str, str]]
+    refused_kind: str
+    refusal: str
+    scopes: str
+    scope_attempts: int
+    scope_budget_ms: int
 
 
 TITLE = "Tender could not load its panel"
@@ -264,14 +312,46 @@ STOP_NOTE = "That is Tender's own backend process. The panel is loaded again the
 GLOBALS_MISSING = "The panel was not loaded: the globals it renders through could not all be installed. Missing:"
 # Thrown on its own rather than folded into the sentence above, because an
 # answer naming nothing names no missing global either — and an answer this
-# unreadable is no evidence about Steam's registry, so it claims none.
+# unreadable is no evidence about Steam, so it claims none.
 GLOBALS_UNREPORTED = "The panel was not loaded: the installer answered without saying what it installed."
-STEAM_READY = "Steam's module registry had reported itself ready."
-STEAM_NOT_READY = "Steam's module registry had not reported itself ready, so a search may have read an incomplete one."
+MODULES_UNREAD = (
+    "Some of Steam's modules could not be read during this load; restarting Steam is the first thing to try."
+)
 # The globals bundle was imported and left nothing to call. A panel imported
 # after it would throw on its first read of a global — the fault this path
 # exists to report rather than reproduce.
 NO_INSTALLER = "The panel was not loaded: the globals bundle left no installer on the window under the name"
+
+UNREACHABLE_CARDS = {
+    "missing": (
+        "Tender is running, but its panel cannot be opened",
+        "Tender could not add its entry to Steam's Quick Access menu, nor show a notification about it. "
+        "Steam is unaffected and nothing in your library has been changed.",
+    ),
+    "may-be-missing": (
+        "Tender is running, but may be missing from the Quick Access menu",
+        "Tender could not add its entry everywhere Steam draws that menu, nor show a notification about it. "
+        "Steam is unaffected and nothing in your library has been changed.",
+    ),
+    "did-not-start": (
+        "Tender did not start",
+        "Parts of Steam that Tender needs were not found. Its section on a game's page, the check before a game "
+        "starts and the save sync around a game are not running. "
+        "Steam is unaffected and nothing in your library has been changed.",
+    ),
+}
+CLOSE = "Close"
+
+DECKY_TOO_OLD_TITLE = "Tender did not load: Decky Loader is too old"
+DECKY_TOO_OLD_EXPLANATION = (
+    "Update Decky Loader to version 4 or newer, or remove it — Tender does not need it. Then restart Steam. "
+    "Steam is unaffected and nothing in your library has been changed."
+)
+DECKY_TOO_OLD_REFUSAL = (
+    "The Decky Loader running on this machine cannot read this version of Steam, and Tender's panel cannot run "
+    "beside it."
+)
+DECKY_RELEASES_AT = "Decky Loader's releases are listed at github.com/SteamDeckHomebrew/decky-loader/releases"
 
 
 def build_facts(
@@ -297,11 +377,15 @@ def build_facts(
     no such bundle and nothing is installed.
 
     *binding* is the name of the callback the debugger installed, or the empty
-    string when it could not be installed. The card draws its one button only
-    when there is something for it to reach: a button that cannot report a press
-    is worse on this card than no button, because this is the page a user reads
-    when nothing else worked.
+    string when it could not be installed. The card draws the button that stops
+    the loading only when there is something for it to reach: a button that
+    cannot report a press is worse on this card than no button, because this is
+    the page a user reads when nothing else worked.
+
+    A *kind* of ``bundles.REFUSED`` has the source load nothing and draw the
+    card saying so.
     """
+    decky_too_old = kind == REFUSED
     return BootstrapFacts(
         marker=MARKER,
         instance=instance,
@@ -315,16 +399,22 @@ def build_facts(
         token=token,
         binding=binding,
         stop_payload=STOP_PAYLOAD,
-        title=TITLE,
-        explanation=EXPLANATION,
-        updates=UPDATES_AT,
+        title=DECKY_TOO_OLD_TITLE if decky_too_old else TITLE,
+        explanation=DECKY_TOO_OLD_EXPLANATION if decky_too_old else EXPLANATION,
+        updates=DECKY_RELEASES_AT if decky_too_old else UPDATES_AT,
         stop=STOP,
         stop_note=STOP_NOTE,
+        close=CLOSE,
         globals_missing=GLOBALS_MISSING,
         globals_unreported=GLOBALS_UNREPORTED,
-        steam_ready=STEAM_READY,
-        steam_not_ready=STEAM_NOT_READY,
+        modules_unread=MODULES_UNREAD,
         no_installer=NO_INSTALLER,
+        unreachable_cards=UNREACHABLE_CARDS,
+        refused_kind=REFUSED,
+        refusal=DECKY_TOO_OLD_REFUSAL if decky_too_old else "",
+        scopes=DESK,
+        scope_attempts=ATTEMPTS_PER_MODULE,
+        scope_budget_ms=int(BUDGET_SECONDS * 1000),
     )
 
 
@@ -348,6 +438,12 @@ class PanelMarker:
 
     instance: str
     version: str
+    kind: str = ""
+
+    @property
+    def is_a_refusal(self) -> bool:
+        """Does it stand for a context nothing was loaded into?"""
+        return self.kind == REFUSED
 
 
 def marker_owner_expression(marker: str = MARKER) -> str:
@@ -357,18 +453,24 @@ def marker_owner_expression(marker: str = MARKER) -> str:
         f" const found = window[{json.dumps(marker)}];"
         ' if (typeof found === "undefined") { return null; }'
         ' const text = (value) => (typeof value === "string" ? value : "");'
-        " return found ? { instance: text(found.instance), version: text(found.version) }"
-        ' : { instance: "", version: "" };'
+        " return found ? { instance: text(found.instance), version: text(found.version), kind: text(found.kind) }"
+        ' : { instance: "", version: "", kind: "" };'
         " })()"
     )
+
+
+def outcome_expression(marker: str = MARKER) -> str:
+    """An expression answering, once it is settled, how the load behind this context's marker went."""
+    return f"window[{json.dumps(marker)}]?.outcome ?? null"
 
 
 def read_panel_marker(value: object) -> PanelMarker | None:
     """Read what :func:`marker_owner_expression` answered; ``None`` is no marker."""
     if not isinstance(value, dict):
         return None
-    instance, version = value.get("instance"), value.get("version")
+    instance, version, kind = value.get("instance"), value.get("version"), value.get("kind")
     return PanelMarker(
         instance=instance if isinstance(instance, str) else "",
         version=version if isinstance(version, str) else "",
+        kind=kind if isinstance(kind, str) else "",
     )

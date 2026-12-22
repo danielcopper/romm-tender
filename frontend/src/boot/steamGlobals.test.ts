@@ -1,11 +1,11 @@
 /**
  * The drift lock between Tender's React globals and Decky Loader's.
  *
- * Decky skips its whole globals block when `SP_REACT` is already set, so on a
- * machine carrying both, whichever runs first decides the shape BOTH render
- * through. That makes this a cross-project invariant with no diff that shows
- * both halves: `steamGlobals.ts` is ours, `decky-globals-block.txt` is
- * upstream's, and nothing but this file holds them against each other.
+ * On a machine carrying both, one program's interface can render through what the
+ * other installed; which way round is on `decky-globals-block.txt`. That makes
+ * this a cross-project invariant with no diff that shows both halves:
+ * `steamGlobals.ts` is ours, `decky-globals-block.txt` is upstream's, and nothing
+ * but this file holds them against each other.
  *
  * What it compares is the SEARCH PREDICATES, because they are the shape: two
  * searches reading different properties answer with different modules, and a
@@ -14,10 +14,8 @@
  *
  * **Both sides are read as TEXT, including ours.** Reading our own predicates
  * back through `Function.prototype.toString` would compare whatever the test
- * transform emitted rather than what a reviewer sees, and it would need the
- * module imported — which drags in `@decky/ui`'s module-cache sweep for a
- * question that is purely about source. Reading the file keeps the two sides
- * symmetric: one extractor, applied twice.
+ * transform emitted rather than what a reviewer sees. Reading the file keeps the
+ * two sides symmetric: one extractor, applied twice.
  *
  * A failure here is not a test to fix. It means one of the two has moved, and
  * which one is the question to answer before anything is edited.
@@ -27,11 +25,12 @@ import { readFileSync } from "node:fs";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-// The module-cache half of `@decky/ui` runs its sweep of Steam's webpack
-// registry in its own module body, against a `window.webpackChunksteamui` that
-// exists only inside Steam. The global stub in `test-setup.ts` covers
-// `@decky/ui` and not this subpath, so the import has to be answered here.
-vi.mock("@decky/ui/dist/webpack", () => ({ findModule: vi.fn() }));
+// The finder and the maps are the package's own; only the walk over Steam's
+// module scripts is replaced, by one that hands the maps what a test names.
+vi.mock("@decky/ui/dist/module-system", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@decky/ui/dist/module-system")>()),
+  initModules: vi.fn(),
+}));
 
 // The Vitest root, which is this package's directory. `import.meta.url` is not a
 // `file:` URL under the happy-dom environment, so `fileURLToPath` throws on it —
@@ -174,115 +173,142 @@ describe("the React globals Tender installs", () => {
  * What `installGlobals` actually DOES, as against what its source says.
  *
  * The lock above compares text, which is the only way to compare against a file
- * that is not ours. These run the function — and run OUR predicates for real,
- * because the finder is mocked as what the real one is: the first module in a
- * registry that the predicate accepts. A registry of plausible Steam modules is
- * then a test of the searches themselves, not of a stub agreeing with itself.
+ * that is not ours. These run the function, and OUR predicates with it, over the
+ * modules a test names.
  */
 describe("installing the globals", () => {
   /** Everything this module reads off or writes to the window. */
-  const TOUCHED = ["SP_REACT", "SP_REACTDOM", "SP_JSX", "DFL", "App", "__TENDER_INSTALL_GLOBALS"] as const;
+  const TOUCHED = [
+    "SP_REACT",
+    "SP_REACTDOM",
+    "SP_JSX",
+    "DFL",
+    "__TENDER_INSTALL_GLOBALS",
+    "__TENDER_STEAM_MODULES",
+  ] as const;
   const win = () => window as unknown as Record<string, unknown>;
   const read = (name: string) => win()[name];
 
-  const STEAM_IS_UP = { App: { BFinishedInitBeforeLogin: () => true } };
   const REACT = { Component: 1, PureComponent: 1, useLayoutEffect: 1, Fragment: "the-fragment", version: "19.1.1" };
+  const REACT_DOM = { createPortal: 1, createRoot: 1 };
+  const JSX = { jsx: "the-jsx", jsxs: "the-jsxs" };
+
+  const resolveScope = vi.fn(async (_declared: unknown, file?: string) => ({ object: { from: file } }));
 
   /**
    * Load a fresh copy of the module with `window` carrying exactly `state` and
-   * Steam's registry holding exactly `registry`.
+   * Steam holding exactly `steamModules`, one file each.
    */
-  async function install(state: Record<string, unknown>, registry: Record<string, unknown>[]) {
+  async function install(
+    state: Record<string, unknown>,
+    steamModules: Record<string, unknown>[],
+    walked: readonly string[] = [],
+  ) {
     for (const key of TOUCHED) delete win()[key];
     Object.assign(window, state);
     vi.resetModules();
-    const webpack = await import("@decky/ui/dist/webpack");
-    vi.mocked(webpack.findModule).mockImplementation(((filter: (m: unknown) => unknown) =>
-      registry.find((module) => Boolean(filter(module)))) as never);
+    const system = await import("@decky/ui/dist/module-system");
+    // `vi.resetModules` keeps the original behind the mock, and its maps with it.
+    system.modules.clear();
+    system.moduleScopes.clear();
+    system.processedModules.length = 0;
+    vi.mocked(system.initModules).mockImplementation(async (resolve) => {
+      system.processedModules.push(...walked);
+      for (const [at, module] of steamModules.entries()) {
+        const file = `chunk-${at}.js`;
+        system.modules.set(file, module);
+        system.moduleScopes.set(file, (await resolve(module, file))?.object);
+      }
+    });
     const module = await import("./steamGlobals");
-    return module.installGlobals();
+    return module.installGlobals(resolveScope, () => ["chunk-9.js"]);
   }
 
   afterEach(() => {
     for (const key of TOUCHED) delete win()[key];
-    vi.useRealTimers();
   });
 
-  it("touches nothing when all three are already set, and says Decky set them", async () => {
-    const theirs = { version: "19.1.1" };
-    const report = await install({ ...STEAM_IS_UP, SP_REACT: theirs, SP_REACTDOM: {}, SP_JSX: {}, DFL: {} }, []);
+  it("leaves all three alone when they are already set, and says Decky set them", async () => {
+    const theirs = { SP_REACT: { version: "19.1.1" }, SP_REACTDOM: {}, SP_JSX: {} };
+    const report = await install({ ...theirs, DFL: {} }, [REACT, REACT_DOM, JSX]);
     expect(report.alreadyPresent).toBe(true);
     expect(report.source).toBe("decky");
     expect(report.reactVersion).toBe("19.1.1");
-    // The whole point of the short-circuit: Decky's React stays Decky's React.
-    expect(win().SP_REACT).toBe(theirs);
+    expect(win().SP_REACT).toBe(theirs.SP_REACT);
+    expect(win().SP_REACTDOM).toBe(theirs.SP_REACTDOM);
+    expect(win().SP_JSX).toBe(theirs.SP_JSX);
   });
 
   it("does not name Decky when Decky's own namespace is absent", async () => {
-    const report = await install({ ...STEAM_IS_UP, SP_REACT: {}, SP_REACTDOM: {}, SP_JSX: {} }, []);
+    const report = await install({ SP_REACT: {}, SP_REACTDOM: {}, SP_JSX: {} }, []);
     expect(report.source).toBe("unknown");
   });
 
-  it("finds all three in Steam's registry when none of them is set", async () => {
-    const reactDom = { createPortal: 1, createRoot: 1 };
-    const jsx = { jsx: "the-jsx", jsxs: "the-jsxs" };
-    const report = await install({ ...STEAM_IS_UP }, [{ unrelated: 1 }, REACT, reactDom, jsx]);
+  it("finds all three among Steam's modules on a client without webpackChunksteamui", async () => {
+    expect("webpackChunksteamui" in window).toBe(false);
+    const report = await install({}, [{ unrelated: 1 }, REACT, REACT_DOM, JSX]);
 
     expect(win().SP_REACT).toBe(REACT);
-    expect(win().SP_REACTDOM).toBe(reactDom);
+    expect(win().SP_REACTDOM).toBe(REACT_DOM);
     // A module that already carries `jsxs` is used as it stands — no stand-in.
-    expect(win().SP_JSX).toBe(jsx);
+    expect(win().SP_JSX).toBe(JSX);
     expect(report).toMatchObject({
       alreadyPresent: false,
       source: "tender",
-      steamReady: true,
       installed: { SP_REACT: true, SP_REACTDOM: true, SP_JSX: true },
       reactVersion: "19.1.1",
     });
+  });
+
+  it.each([
+    ["installs them", {}],
+    ["finds them set", { SP_REACT: {}, SP_REACTDOM: {}, SP_JSX: {} }],
+  ])("leaves the panel Steam's modules and their scopes where it %s", async (_which, globals) => {
+    await install(globals, [REACT, REACT_DOM]);
+
+    const left = read("__TENDER_STEAM_MODULES") as Record<"modules" | "moduleScopes", Map<string, unknown>> & {
+      unreadFiles: string[];
+    };
+    expect(left.unreadFiles).toEqual(["chunk-9.js"]);
+    expect([...left.modules]).toEqual([
+      ["chunk-0.js", REACT],
+      ["chunk-1.js", REACT_DOM],
+    ]);
+    expect([...left.moduleScopes]).toEqual([
+      ["chunk-0.js", { from: "chunk-0.js" }],
+      ["chunk-1.js", { from: "chunk-1.js" }],
+    ]);
+  });
+
+  it("names the modules whose import failed to its caller, and not to the panel", async () => {
+    const walked = ["https://steamloopback.host/chunk-0.js", "https://steamloopback.host/lost.js"];
+    const report = await install({}, [REACT, REACT_DOM, JSX], walked);
+
+    expect(report.notImported).toEqual(["https://steamloopback.host/lost.js"]);
+    expect(read("__TENDER_STEAM_MODULES")).toMatchObject({ unreadFiles: ["chunk-9.js"] });
   });
 
   it("falls back to the second ReactDOM search when the first finds nothing", async () => {
     // React 19 moved `createRoot` off the module the first predicate matches, so
     // this is the branch that answers on a current Steam rather than a spare one.
     const reactDom = { createPortal: 1, __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: 1 };
-    await install({ ...STEAM_IS_UP }, [REACT, reactDom, { jsx: "j", jsxs: "js" }]);
+    await install({}, [REACT, reactDom, JSX]);
     expect(win().SP_REACTDOM).toBe(reactDom);
   });
 
   it("aliases jsx into jsxs when Steam's JSX module carries only the one", async () => {
-    // The stand-in Decky builds, built the same way: whichever of the two runs
-    // first is the shape the other renders through.
-    await install({ ...STEAM_IS_UP }, [REACT, { createPortal: 1, createRoot: 1 }, { jsx: "the-only-one" }]);
+    // The stand-in Decky builds, built the same way: one program's interface can
+    // render through what the other installed.
+    await install({}, [REACT, REACT_DOM, { jsx: "the-only-one" }]);
     expect(win().SP_JSX).toEqual({ jsx: "the-only-one", jsxs: "the-only-one", Fragment: "the-fragment" });
   });
 
   it("leaves SP_JSX unset when the search finds nothing, rather than a hollow stand-in", async () => {
-    // A stand-in built from a module that was never found is
-    // `{ jsx: undefined, jsxs: undefined }` — a perfectly truthy object — so the
-    // report would say SP_JSX was installed when nothing was found. That report
-    // is there for the injector to read out of `dist/globals.js`, which this
-    // module is built into, before it decides whether to load the panel (#1900)
-    // — nothing reads it yet — and the panel gets no chance to correct it: a
-    // module-scope `SP_JSX.jsx` in its import graph throws while it is being
-    // evaluated, before any check inside it can run. The other two globals have
-    // no such hole, and neither does Decky, whose block reads `jsxModule.jsxs`
-    // bare and throws here.
-    const report = await install({ ...STEAM_IS_UP }, [REACT, { createPortal: 1, createRoot: 1 }]);
+    // A stand-in built from a module that was never found is a perfectly truthy
+    // object, so the report the injector gates on would say SP_JSX was installed.
+    const report = await install({}, [REACT, REACT_DOM]);
 
     expect(read("SP_JSX")).toBeUndefined();
     expect(report.installed).toEqual({ SP_REACT: true, SP_REACTDOM: true, SP_JSX: false });
-  });
-
-  it("installs anyway once the wait for Steam runs out, and says the wait ran out", async () => {
-    // A hang with nothing on screen is the worse of the two answers, so the
-    // deadline exists — and what it produces is reported rather than hidden: a
-    // search over an incomplete registry answers undefined, which is what the
-    // start-up check turns into the fallback page.
-    vi.useFakeTimers();
-    const pending = install({ App: { BFinishedInitStageOne: () => false } }, [REACT]);
-    await vi.advanceTimersByTimeAsync(31_000);
-    const report = await pending;
-    expect(report.steamReady).toBe(false);
-    expect(report.installed.SP_REACTDOM).toBe(false);
   });
 });

@@ -4,16 +4,13 @@
  * Putting Tender's entry into Steam's Quick Access strip, and keeping it there.
  *
  * **Nothing here is reachable from a test.** Every line reaches Steam through
- * `@decky/ui` — finding
- * the two renderers among minified exports, patching them, and walking the live
- * React tree of a menu that is already mounted. The suite replaces `@decky/ui`
+ * `@decky/ui` — patching
+ * the two renderers, and walking the live React tree of a menu that is already
+ * mounted. The suite replaces `@decky/ui`
  * wholesale and can build no such tree, so a test here would assert against a
  * tree written for it and would pass whatever Steam does. What IS decidable
  * without Steam — which entry to put there, and what a render pass does to the
  * array it lands in — is `quickAccessEntry.tsx`, and that half is covered.
- * `bigpicture/patches/installGamePagePatch.ts` is exempt for the same reason
- * and is the game page's half of the same job, with the patch it installs
- * (`bigpicture/patches/gameDetailPatch.tsx`) exempt beside it.
  *
  * The rules this obeys, and why there is no unpatch, are stated on the module it
  * imports from.
@@ -21,46 +18,24 @@
 
 import { afterPatch, createReactTreePatcher, findInReactTree, getReactRoot } from "@decky/ui";
 import type { PanelDefinition } from "../api/host";
-import { QuickAccessMenuBrowserView, rendersNamed } from "../utils/deckyUiInternals";
+import { QuickAccessMenuBrowserView, QuickAccessMenuEmbedded } from "../utils/deckyUiInternals";
 import { getQamEntryPositionState } from "../utils/qamEntryPositionStore";
 import { DISPLAY_NAME } from "../utils/toast";
 import { buildEntry, syncEntry } from "./quickAccessEntry";
 
-/**
- * The renderers Steam draws the Quick Access menu with: the browser view Gaming
- * Mode uses, and the embedded one, both exports of the module the start-up
- * check asks after (`utils/deckyUiInternals.ts`).
- */
-function findQuickAccessRenderers(): { browserView: unknown; embedded: unknown } {
-  if (QuickAccessMenuBrowserView === undefined) return { browserView: undefined, embedded: undefined };
-  const exports = Object.values(QuickAccessMenuBrowserView);
-  return {
-    browserView: exports.find(rendersNamed("QuickAccessMenuBrowserView")),
-    embedded: exports.find(rendersNamed("QuickAccessMenuEmbedded")),
-  };
-}
+const RENDERERS = [QuickAccessMenuBrowserView, QuickAccessMenuEmbedded].filter((renderer) => renderer !== undefined);
 
 /**
  * Make an already-mounted menu pick the patch up, instead of waiting for the
  * next remount.
  *
  * React flattens the renderer's `memo` wrapper when it mounts and carries the
- * resolved type on the fiber, so swapping the module's export afterwards reaches
- * nothing that is already on screen. That is React's own behaviour, read off its
- * source rather than `@decky/ui`'s, which supplies the patcher and not the
- * flattening — and #1897 confirmed the consequence on the device: the patched
- * renderer's own handler was never entered (`outerCalls: 0`). Without the
- * adoption the entry would arrive at the menu's next remount, which follows from
- * the remount building a new array off the patched export rather than from an
- * observation. Decky adopts for the same reason.
- *
- * It was briefly suspected of the four Steam failures during that spike and then
- * ruled out: the cause was `initModuleCache()` running on import, confirmed by
- * an A/B against Decky's own copy of the package. The spike nonetheless left the
- * adoption off by default and labelled it unproven, so this is the first cut
- * that ships it.
+ * resolved type on the fiber, so patching the memo afterwards reaches nothing
+ * that is already on screen. That is React's own behaviour, read off its source
+ * rather than `@decky/ui`'s, which supplies the patcher and not the flattening.
+ * Decky adopts for the same reason.
  */
-function adoptMountedMenu(renderers: { browserView: unknown; embedded: unknown }): void {
+function adoptMountedMenu(): void {
   const host = document.getElementById("root");
   if (!host) return;
   const root: unknown = getReactRoot(host);
@@ -68,19 +43,11 @@ function adoptMountedMenu(renderers: { browserView: unknown; embedded: unknown }
   const node = findInReactTree(
     root,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Steam's React fiber; runtime shape is dynamic, no upstream types ship
-    (fiber: any) =>
-      fiber?.elementType === renderers.browserView ||
-      (renderers.embedded !== undefined && fiber?.elementType === renderers.embedded),
+    (fiber: any) => fiber?.elementType !== undefined && RENDERERS.includes(fiber.elementType),
   );
   if (!node?.elementType?.type) return;
   node.type = node.elementType.type;
   if (node.alternate) node.alternate.type = node.type;
-}
-
-/** What an install answers with. */
-export interface QuickAccessEntryHandle {
-  /** Did either renderer get patched? False means the entry will never appear. */
-  readonly patched: boolean;
 }
 
 /**
@@ -100,10 +67,9 @@ export interface QuickAccessEntryHandle {
  * context is unreachable, and an unpatch would be a teardown nothing could ever
  * call.
  */
-export function installQuickAccessEntry(factory: () => PanelDefinition): QuickAccessEntryHandle {
+export function installQuickAccessEntry(factory: () => PanelDefinition): void {
   const entry = buildEntry(factory());
 
-  const renderers = findQuickAccessRenderers();
   const handler = createReactTreePatcher(
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Steam's internal React tree; runtime shape is dynamic, no upstream types ship
     [(tree: any) => findInReactTree(tree, (node: any) => node?.props?.onFocusNavDeactivated)],
@@ -117,13 +83,6 @@ export function installQuickAccessEntry(factory: () => PanelDefinition): QuickAc
     DISPLAY_NAME,
   );
 
-  let patched = false;
-  for (const renderer of [renderers.browserView, renderers.embedded]) {
-    if (renderer) {
-      afterPatch(renderer, "type", handler);
-      patched = true;
-    }
-  }
-  if (patched) adoptMountedMenu(renderers);
-  return { patched };
+  for (const renderer of RENDERERS) afterPatch(renderer, "type", handler);
+  if (RENDERERS.length > 0) adoptMountedMenu();
 }

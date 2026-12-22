@@ -2,7 +2,7 @@
  * What every start-up check that missed something says: one warning line for
  * the backend log, and the losses the notice on Main names.
  *
- * Both checks — the searches into Steam's module registry (`steamModules.ts`)
+ * Both checks — the searches into Steam's modules (`steamModules.ts`)
  * and the Steam internals (`steamInternalsCheck.ts`) — word a miss here, so a
  * bug report carries either in the same shape: which check it was, then every
  * missing name with its absence cost and what it costs the reader (#2455 D1).

@@ -1,3 +1,6 @@
+// First, and it has to stay first: why is the module's own.
+import "./boot/takeSteamModules";
+
 import { definePanel, addEventListener, toaster } from "./api/host";
 import { showToast, DISPLAY_NAME } from "./utils/toast";
 import { useState, useRef, useEffect, FC, type ReactNode } from "react";
@@ -17,7 +20,8 @@ import {
   describeMissedLookups,
   describeSurvivedMiss,
   notificationsMissing,
-  quickAccessMissing,
+  quickAccessLoss,
+  readIncompletely,
   sentenceNamesATenderUpdate,
   type StartupReport,
 } from "./boot/steamModules";
@@ -91,9 +95,8 @@ import {
   pageEntryStop,
   placeEntryFocus,
 } from "./utils/entryFocus";
-import { QuickAccessMenuBrowserView } from "./utils/deckyUiInternals";
 import { setNotificationsUnavailable } from "./utils/notificationsHealth";
-import { QUICK_ACCESS_MISSING_TOAST, recordStartupMiss } from "./utils/startupMissNotice";
+import { QUICK_ACCESS_TOASTS, recordStartupMiss } from "./utils/startupMissNotice";
 import { TOAST_READINESS_DEADLINE_MS, waitUntilSteamServicesInitialized } from "./utils/steamReadyForToasts";
 import { detach } from "./utils/detach";
 import type {
@@ -397,10 +400,10 @@ function buildPruneCompleteToast(completed: PruneComplete): { body: string; subt
   const committedPartial = completed.results.find((item) => item.status === "partial" && item.committed_action);
   const subtext = ambiguousPartial?.message ?? committedPartial?.message ?? completed.message;
   if (ambiguousPartial) {
-    return { body: "Shortcut removal outcome is uncertain; source data was retained.", subtext };
+    return { body: "Shortcut removal uncertain; data kept.", subtext };
   }
   if (committedPartial) {
-    return { body: "Shortcut removal committed; local cleanup incomplete.", subtext };
+    return { body: "Shortcut removed; cleanup incomplete.", subtext };
   }
   const removed = completed.removed_count ?? completed.removed_rom_ids.length;
   if (!removed) return { body: completed.message || "No removed RomM games were cleaned up.", subtext };
@@ -422,7 +425,7 @@ function registerAppIds(map: Record<string, number[]>): void {
 }
 
 /** The two start-up checks, as the backend log names them. */
-const MODULES_CHECK = "Steam's module registry";
+const MODULES_CHECK = "Steam's modules";
 const INTERNALS_CHECK = "Steam internals";
 
 /**
@@ -452,15 +455,38 @@ function startSteamInternalsCheck(notice: boolean): void {
   );
 }
 
+interface UnreachablePanel {
+  readonly wording: "missing" | "may-be-missing" | "did-not-start";
+  readonly reason: string;
+}
+
+let unreachablePanel: UnreachablePanel | null = null;
+
+/**
+ * Answers a reason where the panel cannot be opened, or may not be, and no toast
+ * can say so. The injector's bootstrap calls it once this module is imported and
+ * draws the load-failure card with the answer (`UNREACHABLE_CARDS`,
+ * `backend/host/inject/bootstrap.py`).
+ */
+export const unreachable = (): UnreachablePanel | null => unreachablePanel;
+
 /**
  * Without its Quick Access entry neither the panel, nor the fallback page in
  * its place, nor Main's notice can be reached, so this one miss is also said
- * where Steam shows it — unless one of the three searches a toast is raised
- * through (`NOTIFICATION_LOOKUPS`) missed too, when the log alone carries it.
+ * where Steam shows it: in a toast, or on the load-failure card where one of the
+ * searches a toast is raised through (`NOTIFICATION_LOOKUPS`) missed too.
  */
-function toastAMissingQuickAccessEntry(startup: StartupReport): void {
-  if (quickAccessMissing(startup) && !notificationsMissing(startup)) {
-    detach(toastWhenSteamIsReady(QUICK_ACCESS_MISSING_TOAST, "the toast that Tender's Quick Access entry is missing"));
+function sayTheQuickAccessEntryIsMissing(startup: StartupReport): void {
+  const loss = quickAccessLoss(startup);
+  if (loss === null) return;
+  const said = QUICK_ACCESS_TOASTS[loss][readIncompletely(startup) ? "incomplete" : "changed"];
+  if (notificationsMissing(startup)) {
+    unreachablePanel = {
+      wording: startup.panelMayMount ? loss : "did-not-start",
+      reason: `${said} Missing: ${startup.missing.join(", ")}`,
+    };
+  } else {
+    detach(toastWhenSteamIsReady(said, "the toast that Tender's Quick Access entry is missing"));
   }
 }
 
@@ -492,7 +518,7 @@ const tender = definePanel(() => {
     // question about the machine separately and disagree. It is read only where
     // something missed, so the ordinary start touches none of Decky's globals.
     const copy = readSearchingCopy(startup);
-    toastAMissingQuickAccessEntry(startup);
+    sayTheQuickAccessEntryIsMissing(startup);
     // One warning in the backend log for every miss, whether or not the panel
     // mounts over it, so the log holds the whole miss whatever the user saw.
     const { missed, asked } = describeMissedLookups(startup);
@@ -518,7 +544,7 @@ const tender = definePanel(() => {
     // log line the names behind it. Its sentence states the count, so the line
     // ahead of it does not.
     logWarn(`${startupMissLine(MODULES_CHECK, missed, null)} ${describeSurvivedMiss(startup, copy)}`);
-    recordStartupMiss("modules", noticeFeatures(missed));
+    recordStartupMiss("modules", noticeFeatures(missed), readIncompletely(startup));
   }
 
   watchStrandedPanel();
@@ -1242,17 +1268,8 @@ const tender = definePanel(() => {
  * Decky's; nothing else in the tree calls the factory, so without it the panel
  * is built for nobody.
  *
- * Nothing is awaited and nothing branches on the result: without a renderer to
- * patch the panel never appears, and there is no second way to show it that a
- * fallback could take. A module that is missing is the start-up check's to
- * report, with its warning and, where a toast can be raised, its toast; what is
- * left for this line is an installation that found no renderer in a module the
- * check did find, which a change to either of the two predicates alone would
- * bring about, and which raises no toast.
+ * Nothing is awaited and nothing is answered: without a renderer to patch the
+ * panel never appears, and there is no second way to show it that a fallback
+ * could take. A renderer that is missing is the start-up check's to report.
  */
-const quickAccessEntry = installQuickAccessEntry(tender);
-if (!quickAccessEntry.patched && QuickAccessMenuBrowserView !== undefined) {
-  logWarn(
-    "Steam's Quick Access module was found but holds no renderer Tender's entry can be installed into, so there is no tab to mount the panel behind.",
-  );
-}
+installQuickAccessEntry(tender);

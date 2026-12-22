@@ -298,16 +298,16 @@ partway is given back is held by its own test, "gives back what a pass changed b
 
 ## The selector ladder (`frontend/src/desktop/watcher/elementSelectors.ts`)
 
-A class name in Steam's DOM is a webpack hash that a Steam update may change, so no selector names one, and ESLint fails
-a string or regex literal under `frontend/src/desktop/` that holds a token shaped like one
-(`frontend/eslint.config.js`). The finders resolve through these rungs instead:
+A class name in Steam's DOM is a build hash that a Steam update may change, so no selector names one, and ESLint fails a
+string or regex literal under `frontend/src/desktop/` that holds a token shaped like one (`frontend/eslint.config.js`).
+The finders resolve through these rungs instead:
 
-| Rung         | What it matches                                                                                          | Example                                                                   |
-| :----------- | :------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
-| module class | The exact class `@decky/ui` resolved from Steam's own modules (`frontend/src/utils/deckyUiInternals.ts`) | `appDetailsClasses.PlayBar`, `appActionButtonClasses.PlayButtonContainer` |
-| class name   | The readable, PascalCase part of a module class name, where the class carries one                        | `[class*="PlayBar"]`, `[class*="AppDetailsOverviewPanel"]`                |
-| Fiber name   | The nearest component name on the element's Fiber                                                        | the nearest name is `PlayButton` or `AppActionButton`                     |
-| structure    | Known parent and child relationships                                                                     | The nearest common ancestor of the play bar and the content sections      |
+| Rung         | What it matches                                                                                     | Example                                                                   |
+| :----------- | :-------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------ |
+| module class | The exact class `@decky/ui` names for the running client (`frontend/src/utils/deckyUiInternals.ts`) | `appDetailsClasses.PlayBar`, `appActionButtonClasses.PlayButtonContainer` |
+| class name   | The readable, PascalCase part of a module class name, where the class carries one                   | `[class*="PlayBar"]`, `[class*="AppDetailsOverviewPanel"]`                |
+| Fiber name   | The nearest component name on the element's Fiber                                                   | the nearest name is `PlayButton` or `AppActionButton`                     |
+| structure    | Known parent and child relationships                                                                | The nearest common ancestor of the play bar and the content sections      |
 
 What is fixed is the two ends: the module class is asked first, and the structural walk last. Between them a finder asks
 the rungs it has, in its own order, and not every finder has all four. Three do not stop at the first answer:
@@ -325,7 +325,7 @@ maps, since the rest of the suite runs with those maps undefined.
 ## Drawing a view
 
 A part is drawn in a React root of its own, in a host element Tender creates beside Steam's: the `playButton` before
-Steam's Play button, the `gameView` right after the play bar. `createRoot` comes from Steam's module registry
+Steam's Play button, the `gameView` right after the play bar. `createRoot` comes from Steam's modules
 (`findReactClient`, `frontend/src/desktop/desktopWindow.ts`). The watcher looks it up the first time it has a view to
 mount and keeps the answer, a miss included, for as long as it is attached to that window; with nothing handed to it, it
 never asks.

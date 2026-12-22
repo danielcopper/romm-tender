@@ -12,7 +12,8 @@ The structure below is the target decided in [#1809](https://github.com/danielco
 rebuilt one page at a time under [#1808](https://github.com/danielcopper/romm-tender/issues/1808). Where today's panel
 differs, the difference is stated; the PR that lands a page updates its row in the page table. The vocabulary — **QAM
 page**, **Main**, **wide page**, **list and detail**, **notice**, **home** — is defined in GLOSSARY.md and used here
-without restating it. The width mechanism's decision record is
+without restating it. Readings here that cite `steamui/sp.js` or `steamui/css/sp.css` were taken from Steam's webpack
+client, whose files those are; its current client has neither. The width mechanism's decision record is
 [ADR-0029](../adr/0029-wide-qam-pages-drive-steams-friends-expansion.md).
 
 ## Where the code lives
@@ -30,7 +31,7 @@ without restating it. The width mechanism's decision record is
 | `frontend/src/bigpicture/DownloadQueue.tsx`                                                                               | Downloads                                                                                                                                                           |
 | `frontend/src/bigpicture/library/`                                                                                        | The Library tabs: `usePlatformsPage`, `PlatformsTab`, `PlatformDetail`; `useCollectionsPage`, `collectionKinds`, `CollectionsTab`, `CollectionsDetail`              |
 | `frontend/src/bigpicture/bios/`                                                                                           | The BIOS part a platform's pane and a game's BIOS tab both draw: `BiosFiles` (table, buttons) and `useBiosFocus`, with marks and presses in `frontend/src/utils/`   |
-| `frontend/src/utils/deckyUiInternals.ts`                                                                                  | Honest typing for `@decky/ui` values that come from a webpack probe: the frame's class names, `Tabs`, `ScrollPanel`, the controller glyph                           |
+| `frontend/src/utils/deckyUiInternals.ts`                                                                                  | Honest typing for `@decky/ui` values that a search may not find: the frame's class names, `Tabs`, `ScrollPanel`, the controller glyph                               |
 | `frontend/src/utils/qamExpansion.ts`                                                                                      | The panel's width: the expand and hide messages, the injected `max-width` rule and the four paths that clear both, and the call that installs the wrapper           |
 | `frontend/src/utils/qamWidthPatch.ts`                                                                                     | The wrapper on Steam's QAM host, the half decidable without Steam: the host, one render widened, the console lines                                                  |
 | `frontend/src/utils/installQamWidthPatch.ts`                                                                              | The wrapper's install, through Big Picture's document, the live fibers and `@decky/ui`'s `afterPatch`                                                               |
@@ -465,8 +466,8 @@ so it cannot undo the sideways clipping the bounds deliberately leave to Steam.
 
 **A list-and-detail page's detail region is keyed on the selection**, so choosing another entry mounts a fresh region
 and its detail opens at its own top rather than at the offset the previous one was left at. A key rather than a ref,
-because the panel is reached through a webpack probe and nothing establishes that it forwards one; and it is safe
-because focus is in the list when the selection changes — that is what changed it — so nothing focused is unmounted.
+because the panel is reached through a search and nothing establishes that it forwards one; and it is safe because focus
+is in the list when the selection changes — that is what changed it — so nothing focused is unmounted.
 
 `ScrollPanelGroup` — the sibling that binds gamepad direction to scrolling, and would carry unfocusable content — was
 tried on the device and rejected. It is focusable and its OK button focuses its first visible child, so each region
@@ -515,9 +516,9 @@ it is exactly as far away as the user walked in, and the last press is never swa
 in its footer legend, which this makes true rather than misleading, so no legend entry of ours is needed. The chip stays
 as the discoverable half and as the mouse path, and it carries **Steam's own B glyph** — drawn for the controller in the
 user's hands, so it is ○ on a PlayStation pad and the swapped face button under a Nintendo layout. `@decky/ui` does not
-re-export that component, so `frontend/src/utils/deckyUiInternals.ts` reaches it by a module probe and types it as
-possibly absent; the chip falls back to its chevron the day the probe misses. The button number it passes is Steam's own
-action-button enum (`A=0, B=1, X=2, Y=3`), **not** `@decky/ui`'s `GamepadButton`, where 1 is A — the two disagree on
+re-export that component, so `frontend/src/utils/deckyUiInternals.ts` finds it by where Steam renders it and types it as
+possibly absent; the chip falls back to its chevron the day the search misses. The button number it passes is Steam's
+own action-button enum (`A=0, B=1, X=2, Y=3`), **not** `@decky/ui`'s `GamepadButton`, where 1 is A — the two disagree on
 every value, and the wrong one draws the wrong glyph without failing.
 
 **A tabbed wide page has to get out of the way for that to work.** Steam's tabbed page renders its content pane as
@@ -723,9 +724,9 @@ back on a spinner would put focus nowhere.
 A region scrolls by focus, and that is the whole of it for a page a reader walks. A page whose content advances on its
 own has no focus move to ride on — the sync run walks its own unit rows — so it scrolls the region itself, and names the
 region (`ScrollRegion`'s `testId`) to find it. A name rather than a ref: Steam's scroll panel is reached through a
-webpack probe and nothing establishes that it forwards one, while the attribute lands on the element either way. Such a
-scroll is clamped to the region's own ends, so a first or last row is left where it sits rather than centred past the
-start or the end of the list, and a region whose content already fits is not scrolled at all.
+search and nothing establishes that it forwards one, while the attribute lands on the element either way. Such a scroll
+is clamped to the region's own ends, so a first or last row is left where it sits rather than centred past the start or
+the end of the list, and a region whose content already fits is not scrolled at all.
 
 ### Room for the focus ring
 
@@ -812,8 +813,8 @@ from: a `Focusable` the stick crosses horizontally, and a `ScrollRegion` per col
 takes what is left, and may name a **region key** — joined to the column's id to form the React key its region carries —
 so that changing it remounts that one column and its content opens at its own top rather than at the offset the previous
 content was left at. A column that names none keeps one constant key and is never remounted. A key rather than a ref
-that scrolls the region back: Steam's scroll panel is reached through a webpack probe and nothing establishes that it
-forwards one.
+that scrolls the region back: Steam's scroll panel is reached through a search and nothing establishes that it forwards
+one.
 
 List and detail is `Columns` with two columns. The Sync page's table beside its controls column is the next.
 
@@ -1014,24 +1015,27 @@ was the pre-rename plugin folder, which went with the plugin loader.
 
 The row for Steam lacking parts Tender uses is the one condition read from the **start-up checks' reports** rather than
 from a backend answer or an event, and it is the one home of everything both checks missed that the panel survives
-(#2455 D3): the searches into Steam's module registry, settled before anything mounts, and the Steam internals, asked
-once Steam reports its services initialised — so it can appear after Main has mounted, and Main subscribes to it
+(#2455 D3): the searches into Steam's modules, settled before anything mounts, and the Steam internals, asked once Steam
+reports its services initialised — so it can appear after Main has mounted, and Main subscribes to it
 (`utils/startupMissNotice.ts`). It names what does not work, by the short labels both lists share (`STEAM_FEATURES`,
 `boot/steamInternals.ts`), each once — "Not working: starting a game, setting artwork." — and asks for a report; a miss
 whose absence nothing the reader sees depends on (a `diagnostic` one) still raises it, without a list: "Everything still
-works; please report this." (#2455 D4). The names themselves go to the backend log only. Lookups whose absence costs the
-panel never reach it: the fallback page stands in the panel's place instead. Tender's own notifications are one of the
-losses it can name, and a miss of what they are raised through has no other home: syncs and downloads run, and most
-results a toast would have announced are on their page as well, but not all of them — known cases, not a complete list:
-a sync that fails before its work queue is built, which writes no run, so only the Sync page's status line and Main's
-transient line say it, each only if it is open when the sync fails (§ Sync); a removed-game cleanup that the game page's
-version picker cannot prepare for one version, which it answers with a toast alone; and a play-button download that is
-refused or fails before it is queued, which never reaches the download queue.
+works; please report this." (#2455 D4). Where some of Steam's modules could not be read in that load, its title is
+**Steam was not read completely** and it asks for a restart of Steam first
+([why](frontend-bundles.md#a-load-that-could-not-read-everything)). The names themselves go to the backend log only.
+Lookups whose absence costs the panel never reach it: the fallback page stands in the panel's place instead. Tender's
+own notifications are one of the losses it can name, and a miss of what they are raised through has no other home: syncs
+and downloads run, and most results a toast would have announced are on their page as well, but not all of them — known
+cases, not a complete list: a sync that fails before its work queue is built, which writes no run, so only the Sync
+page's status line and Main's transient line say it, each only if it is open when the sync fails (§ Sync); a
+removed-game cleanup that the game page's version picker cannot prepare for one version, which it answers with a toast
+alone; and a play-button download that is refused or fails before it is queued, which never reaches the download queue.
 
-The one start-up miss this notice cannot carry is Tender's Quick Access entry's own search: without it neither the
-panel, nor the fallback page in its place, nor Main can be reached, so the panel factory raises one toast at start-up
-through Tender's own toaster (#2509 D10), once Steam can show it, and none where one of the three searches a toast is
-raised through (`NOTIFICATION_LOOKUPS`) missed too.
+The one start-up miss this notice cannot carry is that of the Quick Access entry's own two searches, one for each menu
+Steam draws: from a menu whose search missed neither the panel, nor the fallback page in its place, nor Main can be
+reached, so the panel factory raises one toast at start-up through Tender's own toaster (#2509 D10), once Steam can show
+it. Where one of the three searches a toast is raised through (`NOTIFICATION_LOOKUPS`) missed too, the
+[load-failure card](loading-the-panel.md#the-load-failure-card) says it instead.
 
 The playtime notice is the one that carries **two** buttons, and they sit side by side on one row rather than on two
 full-width ones: Main is the narrow page, and a notice costing three rows pushes the status block it sits above off the

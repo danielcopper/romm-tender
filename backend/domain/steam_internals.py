@@ -37,6 +37,9 @@ class SteamInternal:
 _RUNNING_APPS = "host.inject.recovery.RUNNING_APPS_EXPRESSION"
 _RUNNING = "whether a game runs, which holds back replacing a stranded panel"
 
+_STEAM_READY = "host.inject.bundles._STEAM_READY"
+_STARTED = "waiting for Steam to finish starting before the panel is loaded"
+
 # The URL has one spelling, in ``domain/controller_focus.py``
 # (``TestOnlyTheRulesSpellTheUrl``), so its path is taken from there.
 _FORCE_INPUT = force_input_url(0).removesuffix("/0")
@@ -64,11 +67,8 @@ STEAM_INTERNALS: tuple[SteamInternal, ...] = (
         ("domain.controller_focus._FORCE_INPUT_URL",),
         not_spelled_by_steam="a steam:// URL Steam's JavaScript never spells",
     ),
-    SteamInternal(
-        "webpackChunksteamui",
-        "waiting for Steam's module registry before the panel is loaded",
-        ("host.inject.bundles._STEAM_REGISTRY_READY",),
-    ),
+    SteamInternal("App.BFinishedInitBeforeLogin", _STARTED, (_STEAM_READY,)),
+    SteamInternal("App.BFinishedInitStageOne", _STARTED, (_STEAM_READY,)),
     SteamInternal(
         "SharedJSContext",
         "finding Steam's interface to load the panel into, and to free its memory",

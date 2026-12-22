@@ -58,14 +58,21 @@ opened by `> [!NOTE]` / `> Added by the maintainer.`
 - **The build output is `<repo>/dist/`, not under `frontend/`** — the seam the backend serves; don't move it into the
   frontend package. `frontend/.size-limit.json` points up there too, and the `build` script empties it.
 - **The build makes three files: `globals.js` and two copies of the panel** — `index.js` bundles `@decky/ui`,
-  `index-coexistence.js` takes it from a running Decky. The injector (`backend/host/inject/bundles.py`) picks one by the
-  machine. Importing `@decky/ui` a second time beside a Decky that is already rendering crashes Steam's UI, and an `if`
-  at runtime can't prevent it (the import runs first) — so never load `index.js` or `globals.js` beside Decky.
+  `index-coexistence.js` takes it from a running Decky. The injector (`backend/host/inject/bundles.py`) picks by the
+  machine; without Decky, the normal case, it loads the first two. Never load `index.js` or `globals.js` beside a
+  running Decky: an `if` at runtime can't prevent a second `@decky/ui` (the import runs first).
   `pnpm -C frontend check:bundle`, not `pnpm build`, checks both bundles. Detail:
   [frontend-bundles.md](docs/architecture/frontend-bundles.md).
+- **Most of Steam's components are not exported** — they are variables of its ES modules, which only a debugger can
+  read. The backend reads them for the page while it loads the panel (`backend/host/inject/module_scopes.py`); a search
+  goes over `moduleScopes`, not only over exports. Detail: [frontend-bundles.md](docs/architecture/frontend-bundles.md),
+  "Steam's modules and their scopes".
+- **A class map of `@decky/ui` is a shipped table, not a search** — it answers with an old name after Steam changed it.
+  A class a feature needs goes into the start-up check as a `classMapMember`.
 - **Our React globals (`SP_REACT`, `SP_REACTDOM`, `SP_JSX` in `frontend/src/boot/steamGlobals.ts`) must match Decky's
-  exactly** — when ours run first, Decky's whole UI renders through them. `decky-globals-block.txt` pins Decky's
-  version; if `steamGlobals.test.ts` fails, find out which side moved instead of fixing the test.
+  exactly** — a Decky that starts after Tender writes its own over them, and Tender's panel then renders through those.
+  `decky-globals-block.txt` pins Decky's version; if `steamGlobals.test.ts` fails, find out which side moved instead of
+  fixing the test.
 - **Shortcuts go through `SteamClient.Apps.AddShortcut()`, never VDF writes** (those need a Steam restart). It ignores
   `startDir` and `launchOptions`: set them with the `Set*` calls once `waitForAppOverview` sees the new app (no fixed
   delay), and pass the exe unquoted.

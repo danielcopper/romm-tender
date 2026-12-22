@@ -13,30 +13,35 @@ from urllib.parse import quote
 import pytest
 
 from host.inject.bootstrap import (
+    CLOSE,
+    DECKY_TOO_OLD_REFUSAL,
     GLOBALS_INSTALLER,
     GLOBALS_MISSING,
     GLOBALS_UNREPORTED,
     MARKER,
+    MODULES_UNREAD,
     NO_INSTALLER,
-    STEAM_NOT_READY,
-    STEAM_READY,
     STOP,
     STOP_BINDING,
     STOP_NOTE,
     STOP_PAYLOAD,
     TITLE,
+    UNREACHABLE_CARDS,
     PanelMarker,
     build_bootstrap,
     build_facts,
     marker_owner_expression,
     marker_present_expression,
+    outcome_expression,
     read_panel_marker,
 )
+from host.inject.bundles import REFUSED
 
 TOKEN = "a-secret-admission-token"
 URLS = (f"http://127.0.0.1:27737/globals.js?token={TOKEN}", f"http://127.0.0.1:27737/index.js?token={TOKEN}")
 
-_STEAM_GLOBALS_TS = Path(__file__).resolve().parents[3] / "frontend" / "src" / "boot" / "steamGlobals.ts"
+_FRONTEND_SRC = Path(__file__).resolve().parents[3] / "frontend" / "src"
+_STEAM_GLOBALS_TS = _FRONTEND_SRC / "boot" / "steamGlobals.ts"
 
 
 def facts(**overrides):
@@ -82,7 +87,7 @@ class TestWhatTheSourceCarries:
     def test_the_address_of_the_releases_is_text_rather_than_a_button(self):
         """Nothing here updates Tender yet, so a button would be a button that lies."""
         source = build_bootstrap(facts())
-        card = source[source.index("const showLoadFailure") : source.index("return loadAll()")]
+        card = source[source.index("const showLoadFailure") : source.index("mark.outcome =")]
         assert "T.updates" in card
         assert card.count('el("button"') == 1
 
@@ -114,7 +119,7 @@ class TestInstallingTheGlobals:
         source = build_bootstrap(facts())
         body = loading(source)
         assert body.count("await import(") == 1
-        assert body.index("await import(T.urls[i]);") < body.index("if (i === T.globals_at)")
+        assert body.index("panel = await import(T.urls[i]);") < body.index("if (i === T.globals_at)")
         assert body.index("if (i === T.globals_at)") < body.index("await installTheGlobals();")
         assert folded_facts(source)["globals_at"] == 0
         assert len(folded_facts(source)["urls"]) == 2
@@ -140,15 +145,10 @@ class TestInstallingTheGlobals:
         assert "await installTheGlobals();" in loading(source)
         assert "throw new Error(" in installer(source)
 
-    def test_the_refusal_names_the_missing_globals_and_whether_steam_was_ready(self):
+    def test_the_refusal_names_the_missing_globals(self):
         source = build_bootstrap(facts())
-        carried = folded_facts(source)
-        assert carried["globals_missing"] == GLOBALS_MISSING
-        assert carried["steam_ready"] == STEAM_READY
-        assert carried["steam_not_ready"] == STEAM_NOT_READY
-        body = installer(source)
-        assert 'missing.join(", ")' in body
-        assert "report.steamReady ? T.steam_ready : T.steam_not_ready" in body
+        assert folded_facts(source)["globals_missing"] == GLOBALS_MISSING
+        assert 'missing.join(", ")' in installer(source)
 
     def test_the_names_are_the_installers_own_rather_than_a_list_kept_here(self):
         """A list spelled here is one more thing to keep in step with the panel."""
@@ -214,7 +214,7 @@ class TestTheToken:
 
     def test_the_card_renders_no_address(self):
         source = build_bootstrap(facts())
-        card = source[source.index("const showLoadFailure") : source.index("return loadAll()")]
+        card = source[source.index("const showLoadFailure") : source.index("mark.outcome =")]
         assert "T.urls" not in card
         assert "T.token" not in card
 
@@ -239,31 +239,38 @@ class TestTheOneButton:
         for forbidden in ("WebSocket", "fetch(", "XMLHttpRequest"):
             assert forbidden not in source
 
-    def test_no_button_is_drawn_where_there_is_nothing_for_it_to_reach(self):
+    def test_no_button_is_drawn_where_there_is_nothing_for_it_to_reach(self, tmp_path):
         """A button that cannot report a press is worse here than no button."""
-        source = build_bootstrap(facts(binding=""))
-        assert folded_facts(source)["binding"] == ""
-        assert "if (T.binding) {" in source
+        built = build_bootstrap(facts(urls=(_PANEL_THAT_THROWS,), globals_at=None, binding=""))
+        answered = run_under_node(tmp_path, built)
+        assert answered["cards"] == 1
+        assert answered["buttons"] == []
+
+    def test_a_press_sends_the_one_word_and_takes_the_card_away(self, tmp_path):
+        answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(_PANEL_THAT_THROWS,), globals_at=None)))
+        assert answered["buttons"] == [STOP]
+        assert STOP_NOTE in answered["drawn"][0]
+        assert answered["pressed"] == {"told": [STOP_PAYLOAD], "cards": 0}
 
 
 class TestTheCardNeverTakesTheMachineOver:
     def test_nothing_but_the_one_button_accepts_a_press(self):
         source = build_bootstrap(facts())
-        card = source[source.index("const showLoadFailure") : source.index("return loadAll()")]
+        card = source[source.index("const showLoadFailure") : source.index("mark.outcome =")]
         assert card.count('pointerEvents: "none"') == 1
         assert card.count('pointerEvents: "auto"') == 1
         assert card.index('pointerEvents: "none"') < card.index('pointerEvents: "auto"')
 
     def test_the_button_is_the_only_thing_that_accepts_one(self):
         source = build_bootstrap(facts())
-        card = source[source.index("const showLoadFailure") : source.index("return loadAll()")]
+        card = source[source.index("const showLoadFailure") : source.index("mark.outcome =")]
         assert card.count('el("button"') == 1
 
 
 class TestTheCardIsBuiltFromNothingThatCanBeMissing:
     def test_it_imports_nothing_of_its_own(self):
         source = build_bootstrap(facts())
-        card = source[source.index("const showLoadFailure") : source.index("return loadAll()")]
+        card = source[source.index("const showLoadFailure") : source.index("mark.outcome =")]
         assert "import(" not in card
         assert "fetch(" not in card
 
@@ -281,10 +288,10 @@ class TestTheCardIsBuiltFromNothingThatCanBeMissing:
 class TestTheMarker:
     def test_the_source_claims_the_marker_before_it_loads_anything(self):
         source = build_bootstrap(facts())
-        assert source.index("win[T.marker] =") < source.index("return loadAll()")
+        assert source.index("win[T.marker] =") < source.index("mark.outcome =")
 
     def test_a_context_that_already_carries_the_panel_is_left_alone(self):
-        assert "if (win[T.marker]) {" in build_bootstrap(facts())
+        assert "if (found && found.kind !== T.refused_kind) {" in build_bootstrap(facts())
 
     def test_the_question_the_injector_asks_names_the_same_global(self):
         assert MARKER in marker_present_expression()
@@ -319,7 +326,8 @@ _STUB_PAGE = """
 globalThis.__ran = [];
 globalThis.__installs = [];
 
-const element = () => ({
+const element = (tag) => ({
+  tag,
   style: {},
   textContent: "",
   children: [],
@@ -327,11 +335,20 @@ const element = () => ({
     this.children.push(child);
     return child;
   },
-  addEventListener() {},
-  remove() {},
+  addEventListener(_name, press) {
+    this.press = press;
+  },
+  remove() {
+    const { appended } = globalThis.window.document.body;
+    appended.splice(appended.indexOf(this), 1);
+  },
 });
+const textsOf = (node) => [node.textContent, ...node.children.flatMap(textsOf)].filter(Boolean);
+const buttonsOf = (node) => [node, ...node.children.flatMap(buttonsOf)].filter((one) => one.tag === "button");
+const told = [];
 
 globalThis.window = {
+  __TENDER_BINDING__: (word) => told.push(word),
   document: {
     createElement: element,
     body: {
@@ -344,14 +361,25 @@ globalThis.window = {
   },
 };
 
+__TENDER_EARLIER__;
 const answer = await __TENDER_EXPRESSION__;
+const { appended } = globalThis.window.document.body;
+const buttons = appended.flatMap(buttonsOf);
+const press = () => {
+  for (const button of buttons) button.press();
+  return { told, cards: appended.length };
+};
 console.log(
   JSON.stringify({
     answer,
     ran: globalThis.__ran,
     installs: globalThis.__installs.length,
-    cards: globalThis.window.document.body.appended.length,
+    cards: appended.length,
+    drawn: appended.map(textsOf),
+    buttons: buttons.map((button) => button.textContent),
     owner: __TENDER_OWNER__,
+    outcome: await __TENDER_OUTCOME__,
+    pressed: press(),
   })
 );
 """
@@ -381,6 +409,8 @@ def _globals_bundle(report: dict[str, Any] | None) -> str:
 
 _PANEL = _module('globalThis.__ran.push("panel");')
 
+_NO_SCOPE = {"read": 0, "unreadFiles": [], "overran": False, "seconds": 0, "notImported": []}
+
 _PANEL_ERROR = "the panel broke while evaluating"
 
 _PANEL_THAT_THROWS = _module(f'globalThis.__ran.push("panel"); throw new Error({json.dumps(_PANEL_ERROR)});')
@@ -395,21 +425,23 @@ _PANEL_WITH_A_TRIPWIRE = _module(
 )
 
 
-def installer_report(*, steam_ready: bool = True, **installed: bool) -> dict[str, Any]:
+def installer_report(**installed: bool) -> dict[str, Any]:
     """A ``GlobalsReport`` — the shape the globals bundle's installer answers with."""
     return {
         "alreadyPresent": False,
         "source": "tender",
-        "steamReady": steam_ready,
         "installed": dict(installed),
         "reactVersion": "18.3.1",
     }
 
 
-def run_under_node(tmp_path, built: str) -> dict[str, Any]:
-    """Evaluate *built* against the stub page; answer what came back and what ran."""
+def run_under_node(tmp_path, built: str, *, after: str = "") -> dict[str, Any]:
+    """Evaluate *built* against the stub page, *after* another; answer what came back and what ran."""
     harness = tmp_path / "run-bootstrap.mjs"
     page = _STUB_PAGE.replace("__TENDER_OWNER__", marker_owner_expression())
+    page = page.replace("__TENDER_OUTCOME__", f"({outcome_expression()})")
+    page = page.replace("__TENDER_BINDING__", STOP_BINDING)
+    page = page.replace("__TENDER_EARLIER__", f"await {after.strip()}" if after else "")
     harness.write_text(page.replace("__TENDER_EXPRESSION__", built), encoding="utf-8")
     finished = subprocess.run([node_or_skip(), str(harness)], capture_output=True, text=True, check=False)
     assert finished.returncode == 0, finished.stderr
@@ -430,13 +462,13 @@ class TestItRunsUnderNode:
     def test_it_installs_the_globals_and_then_imports_the_panel(self, tmp_path):
         report = installer_report(SP_REACT=True, SP_REACTDOM=True, SP_JSX=True)
         answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(_globals_bundle(report), _PANEL))))
-        assert answered["answer"] == {"ok": True}
+        assert answered["answer"] == {"ok": True, "scopes": _NO_SCOPE}
         assert answered["ran"] == ["globals", "panel"]
         assert answered["installs"] == 1
         assert answered["cards"] == 0
 
     def test_a_missing_global_keeps_the_panel_out_and_names_it(self, tmp_path):
-        report = installer_report(SP_REACT=True, SP_REACTDOM=True, SP_JSX=False, steam_ready=False)
+        report = installer_report(SP_REACT=True, SP_REACTDOM=True, SP_JSX=False)
         answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(_globals_bundle(report), _PANEL))))
         assert answered["ran"] == ["globals"]
         assert answered["answer"]["ok"] is False
@@ -444,7 +476,7 @@ class TestItRunsUnderNode:
         assert GLOBALS_MISSING in reason
         assert "SP_JSX" in reason
         assert "SP_REACT" not in reason
-        assert STEAM_NOT_READY in reason
+        assert MODULES_UNREAD not in reason
         assert TOKEN not in reason
         assert answered["cards"] == 1
 
@@ -459,10 +491,7 @@ class TestItRunsUnderNode:
     def test_a_report_naming_nothing_keeps_the_panel_out_and_claims_no_reading(self, tmp_path):
         answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(_globals_bundle(installer_report()), _PANEL))))
         assert answered["ran"] == ["globals"]
-        reason = answered["answer"]["reason"]
-        assert GLOBALS_UNREPORTED in reason
-        assert STEAM_READY not in reason
-        assert STEAM_NOT_READY not in reason
+        assert GLOBALS_UNREPORTED in answered["answer"]["reason"]
 
     def test_beside_decky_the_panel_is_imported_and_nothing_is_installed(self, tmp_path):
         """One address, no index naming it, and a tripwire nobody trips."""
@@ -470,6 +499,78 @@ class TestItRunsUnderNode:
         assert answered["answer"] == {"ok": True}
         assert answered["ran"] == ["panel"]
         assert answered["installs"] == 0
+
+    def test_beside_a_decky_that_is_too_old_nothing_is_imported_and_the_card_says_what_to_do(self, tmp_path):
+        built = build_bootstrap(facts(urls=(), globals_at=None, kind=REFUSED))
+        carried = folded_facts(built)
+
+        answered = run_under_node(tmp_path, built)
+
+        assert answered["ran"] == []
+        assert answered["cards"] == 1
+        assert answered["answer"] == {"ok": False, "reason": DECKY_TOO_OLD_REFUSAL, "shown": True}
+        assert answered["owner"] == {"instance": "this-backend", "version": "1.2.3", "kind": REFUSED}
+        assert "Update Decky Loader" in carried["explanation"]
+        assert "remove it" in carried["explanation"]
+        assert "decky-loader/releases" in carried["updates"]
+
+    @pytest.mark.parametrize("wording", UNREACHABLE_CARDS)
+    @pytest.mark.parametrize("binding", [STOP_BINDING, ""], ids=["bound", "refused"])
+    def test_a_panel_nobody_can_open_gets_its_card_with_a_button_that_only_closes_it(self, tmp_path, wording, binding):
+        why = f"no entry, and {TOKEN} is not for the screen"
+        panel = _module(f"export const unreachable = () => ({json.dumps({'wording': wording, 'reason': why})});")
+
+        answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(panel,), globals_at=None, binding=binding)))
+
+        reason = "no entry, and <token> is not for the screen"
+        assert answered["answer"] == {"ok": True, "unreachable": True, "reason": reason, "shown": True}
+        assert tuple(answered["drawn"][0][:3]) == (*UNREACHABLE_CARDS[wording], reason)
+        assert STOP_NOTE not in answered["drawn"][0]
+        assert answered["buttons"] == [CLOSE]
+        assert answered["pressed"] == {"told": [], "cards": 0}
+
+    def test_the_cards_are_the_ones_the_panel_can_ask_for(self):
+        written = (_FRONTEND_SRC / "index.tsx").read_text(encoding="utf-8")
+        found = re.search(r"interface UnreachablePanel \{\s*readonly wording:([^;]+);", written)
+        assert found is not None
+        assert set(re.findall(r'"([^"]+)"', found.group(1))) == set(UNREACHABLE_CARDS)
+
+    def test_a_panel_that_can_be_opened_says_nothing_and_gets_no_card(self, tmp_path):
+        panel = _module("export const unreachable = () => null;")
+
+        answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(panel,), globals_at=None)))
+
+        assert answered["answer"] == {"ok": True}
+        assert answered["cards"] == 0
+
+    def test_how_the_load_went_stays_on_the_marker(self, tmp_path):
+        built = build_bootstrap(facts(urls=(_PANEL_THAT_THROWS,), globals_at=None))
+
+        answered = run_under_node(tmp_path, built)
+
+        assert answered["answer"]["ok"] is False
+        assert answered["outcome"] == answered["answer"]
+
+    def test_an_earlier_refusal_is_loaded_over_and_its_card_replaced(self, tmp_path):
+        refusal = build_bootstrap(facts(urls=(), globals_at=None, kind=REFUSED, instance="earlier"))
+        assert run_under_node(tmp_path, refusal)["cards"] == 1
+
+        refused_again = build_bootstrap(facts(urls=(), globals_at=None, kind=REFUSED))
+        assert run_under_node(tmp_path, refused_again, after=refusal)["cards"] == 1
+
+        loaded = run_under_node(tmp_path, build_bootstrap(facts(urls=(_PANEL,), globals_at=None)), after=refusal)
+        assert loaded["ran"] == ["panel"]
+        assert loaded["cards"] == 0
+        assert loaded["owner"]["instance"] == "this-backend"
+
+    def test_an_earlier_load_is_never_loaded_over(self, tmp_path):
+        earlier = build_bootstrap(facts(urls=(_PANEL_THAT_THROWS,), globals_at=None, instance="earlier"))
+
+        answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(_PANEL,), globals_at=None)), after=earlier)
+
+        assert answered["answer"] == {"ok": True, "already": True}
+        assert answered["ran"] == ["panel"]
+        assert answered["owner"]["instance"] == "earlier"
 
 
 class TestWhoseMarkerItIs:
@@ -497,12 +598,12 @@ class TestWhoseMarkerItIs:
         assert answered["answer"]["ok"] is False
         assert cause in answered["answer"]["reason"]
         assert answered["cards"] == 1
-        assert answered["owner"] == {"instance": "this-backend", "version": "1.2.3"}
+        assert answered["owner"] == {"instance": "this-backend", "version": "1.2.3", "kind": "standalone"}
 
     def test_the_panel_it_loads_is_marked_as_this_backends(self, tmp_path):
         report = installer_report(SP_REACT=True, SP_REACTDOM=True, SP_JSX=True)
         answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(_globals_bundle(report), _PANEL))))
-        assert answered["owner"] == {"instance": "this-backend", "version": "1.2.3"}
+        assert answered["owner"] == {"instance": "this-backend", "version": "1.2.3", "kind": "standalone"}
 
     def test_it_is_written_with_the_marker_before_anything_is_loaded(self):
         source = build_bootstrap(facts())
@@ -514,11 +615,11 @@ class TestWhoseMarkerItIs:
             ("", None),
             (
                 '{ instance: "earlier", version: "0.33.0", kind: "standalone" }',
-                {"instance": "earlier", "version": "0.33.0"},
+                {"instance": "earlier", "version": "0.33.0", "kind": "standalone"},
             ),
-            ('{ version: "0.33.0", kind: "standalone" }', {"instance": "", "version": "0.33.0"}),
-            ("true", {"instance": "", "version": ""}),
-            ("{ instance: 7 }", {"instance": "", "version": ""}),
+            ('{ version: "0.33.0" }', {"instance": "", "version": "0.33.0", "kind": ""}),
+            ("true", {"instance": "", "version": "", "kind": ""}),
+            ("{ instance: 7, kind: 7 }", {"instance": "", "version": "", "kind": ""}),
         ],
         ids=["none", "named", "before-instances", "not-an-object", "not-a-string"],
     )

@@ -57,7 +57,7 @@ const GENERIC_SAVE_ERROR = "Could not save the headers. Check your connection an
 // TextField's props as the wider HTMLAttributes, so the prop has to be handed
 // over past the type. That says nothing about whether Steam's own component
 // forwards it to the <input> it renders — the component is fished out of a
-// webpack module and its source is not readable here, so the cast could render
+// module of Steam's and its source is not readable here, so the cast could render
 // nothing at all. It is kept only because it was seen working on the device;
 // `inlineControls` is the declared prop to fall back to if it ever stops.
 const storedValuePlaceholder = { placeholder: "••••" } as Record<string, string>;

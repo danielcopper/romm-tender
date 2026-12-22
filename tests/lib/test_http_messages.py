@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from lib.http_messages import HttpParseError, build_response_head, parse_request_head
+from lib.http_messages import HttpParseError, build_response_head, parse_request_head, parse_response_head
 
 
 class TestParseRequestHead:
@@ -76,6 +76,22 @@ class TestParseRequestHead:
         """RFC 9112 §5.2 requires a server to reject a fold, not to guess at it."""
         with pytest.raises(HttpParseError, match="obsolete line folding"):
             parse_request_head(b"GET / HTTP/1.1\r\nHost: one\r\n  two\r\n")
+
+
+class TestParseResponseHead:
+    def test_it_reads_the_status_and_the_fields(self):
+        head = parse_response_head(b"HTTP/1.0 200 OK\r\nContent-Length: 3\r\nX: y")
+
+        assert head.status == 200
+        assert head.headers == {"content-length": "3", "x": "y"}
+
+    def test_a_reason_phrase_may_be_missing(self):
+        assert parse_response_head(b"HTTP/1.1 404").status == 404
+
+    @pytest.mark.parametrize("raw", [b"", b"SPDY/3 200 OK", b"HTTP/1.1", b"HTTP/1.1 2x0 OK"])
+    def test_it_refuses_a_malformed_status_line(self, raw):
+        with pytest.raises(HttpParseError, match="malformed status line"):
+            parse_response_head(raw)
 
 
 class TestBuildResponseHead:

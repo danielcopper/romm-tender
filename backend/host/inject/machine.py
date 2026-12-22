@@ -1,8 +1,8 @@
 """What the injector asks the MACHINE, and the two things it does to it.
 
 Contract: the readings taken from this computer rather than from the page — who
-else is loading code into Steam, which Steam build is running, and whether Steam
-will open its debugger at all. The first two are questions the injector has to
+else is loading code into Steam and how old it is, which Steam build is running,
+and whether Steam will open its debugger at all. The first two are questions the injector has to
 have answered before it evaluates anything, and neither can be put to the page at
 the moment it has to be answered; the third is a file under the Steam root, which
 is why it is answered here too. The two actions are putting that file back and,
@@ -22,10 +22,13 @@ import asyncio
 import os
 import re
 import signal
+from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import Enum
 from typing import TYPE_CHECKING
 
 from host.single_instance import someone_listening
+from lib.http_messages import HEAD_TERMINATOR, HttpParseError, parse_response_head
 
 if TYPE_CHECKING:
     import logging
@@ -36,6 +39,16 @@ if TYPE_CHECKING:
 # ``~/homebrew/services/PluginLoader``; on the reference machine that unit is
 # active and something is listening on ``127.0.0.1:1337``.
 DECKY_LOADER_PORT = 1337
+
+# The frontend Decky Loader serves to Steam, and what tells its generations apart
+# in it. It is served without Decky's token. Read off the published builds: 3.0.0
+# to 3.3.1 write the first when they load, from ``@decky/ui`` 4, which searches a
+# webpack registry this Steam client does not have; 4.0.0 has the second instead.
+# A build with neither is answered as unknown.
+_DECKY_FRONTEND = "/frontend/index.js"
+_DECKY_WEBPACK_MARK = b"Setting up Webpack"
+_DECKY_RESOLVER_MARK = b"_deckyModuleResolverInternals"
+_DECKY_FRONTEND_MAX_BYTES = 32 * 1024 * 1024
 
 # Where Steam keeps its installed-package records. Both spellings are tried, in
 # this order, the same way ``adapters/steam_config.py`` resolves the user
@@ -82,10 +95,9 @@ async def decky_loader_is_serving(port: int = DECKY_LOADER_PORT, *, connect_time
     a loader that started five seconds ago has not injected yet, and this
     answers ``True`` for it. Treating that as rendering costs a machine with
     Decky nothing (it gets the bundle that shares Decky's copy of the package,
-    which is what it wants either way), where the other direction costs the
-    Steam UI. The ordering measurement — Tender loading first is safe — cannot
-    be leant on, because a reconnect can put this question at a moment when
-    Steam has been up for an hour and Decky has long since rendered.
+    which is what it wants either way), where the other direction puts a second
+    copy of the package beside Decky's: a reconnect can put this question at a
+    moment when Steam has been up for an hour and Decky has long since rendered.
 
     **What the safe direction costs, said plainly:** something that is not Decky
     answering on this port is read as Decky. The coexistence panel is then
@@ -101,6 +113,67 @@ async def decky_loader_is_serving(port: int = DECKY_LOADER_PORT, *, connect_time
     """
     loop = asyncio.get_running_loop()
     return await loop.run_in_executor(None, lambda: someone_listening(port, connect_timeout))
+
+
+class DeckyAge(Enum):
+    """Can the panel run beside the Decky Loader that is serving?"""
+
+    CURRENT = "current"
+    TOO_OLD = "too old"
+    UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True)
+class DeckyReading:
+    """How old the Decky Loader that is serving is, or what kept that unknown.
+
+    ``why`` can quote what was answered; ``trouble`` names only the kind.
+    """
+
+    age: DeckyAge
+    why: str = ""
+    trouble: str = ""
+
+
+async def read_decky_age(port: int = DECKY_LOADER_PORT, *, deadline: float = 5.0) -> DeckyReading:
+    """Read off the frontend served on *port* which generation of ``@decky/ui`` it searches Steam with.
+
+    Read from what Decky serves and not from the window: there an old Decky and
+    one that is still starting look the same. *deadline* bounds the whole of it.
+    """
+    try:
+        async with asyncio.timeout(deadline):
+            frontend = await _fetch_decky_frontend(port)
+    except TimeoutError:
+        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend did not arrive whole within {deadline:g}s", "late")
+    except asyncio.IncompleteReadError:
+        return DeckyReading(DeckyAge.UNKNOWN, "its answer broke off", "broke off")
+    except (OSError, asyncio.LimitOverrunError, HttpParseError) as exc:
+        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend could not be read: {exc}", type(exc).__name__)
+    if _DECKY_RESOLVER_MARK in frontend:
+        return DeckyReading(DeckyAge.CURRENT)
+    if _DECKY_WEBPACK_MARK in frontend:
+        return DeckyReading(DeckyAge.TOO_OLD)
+    return DeckyReading(DeckyAge.UNKNOWN, "its frontend is neither generation this Tender knows", "no mark")
+
+
+async def _fetch_decky_frontend(port: int) -> bytes:
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    try:
+        # HTTP/1.0, so the body is not chunked.
+        writer.write(f"GET {_DECKY_FRONTEND} HTTP/1.0\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode("ascii"))
+        await writer.drain()
+        head = parse_response_head((await reader.readuntil(HEAD_TERMINATOR))[: -len(HEAD_TERMINATOR)])
+        if head.status != 200:
+            raise HttpParseError(f"it answered with status {head.status}")
+        length = head.headers.get("content-length", "")
+        if not (length.isascii() and length.isdigit()):
+            raise HttpParseError("it did not say how long its answer is")
+        if len(length) > len(str(_DECKY_FRONTEND_MAX_BYTES)) or int(length) > _DECKY_FRONTEND_MAX_BYTES:
+            raise HttpParseError(f"its answer is over the cap of {_DECKY_FRONTEND_MAX_BYTES} bytes")
+        return await reader.readexactly(int(length))
+    finally:
+        writer.close()
 
 
 def read_steam_build(user_home: str) -> str | None:

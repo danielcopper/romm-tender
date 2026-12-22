@@ -12,7 +12,7 @@ describe("packageOf", () => {
   });
 
   it("names a scoped package by its scope and its name", () => {
-    expect(packageOf(`${STORE}/@decky+ui@4.12.0/node_modules/@decky/ui/dist/webpack.js`)).toBe("@decky/ui");
+    expect(packageOf(`${STORE}/@decky+ui@5.0.4/node_modules/@decky/ui/dist/module-system.js`)).toBe("@decky/ui");
   });
 
   it("names the innermost package when one is nested in another", () => {
@@ -42,8 +42,8 @@ describe("packageBytes", () => {
   it("sums each package's modules and leaves the panel's own code out", () => {
     expect(
       packageBytes([
-        [`${STORE}/@decky+ui@4.12.0/node_modules/@decky/ui/dist/a.js`, 30],
-        [`${STORE}/@decky+ui@4.12.0/node_modules/@decky/ui/dist/b.js`, 12],
+        [`${STORE}/@decky+ui@5.0.4/node_modules/@decky/ui/dist/a.js`, 30],
+        [`${STORE}/@decky+ui@5.0.4/node_modules/@decky/ui/dist/b.js`, 12],
         [`${STORE}/react-icons@5.6.0/node_modules/react-icons/fa/index.mjs`, 7],
         ["/repo/frontend/src/index.tsx", 900],
         ["\0virtual:tender-bundle-kind", 33],
@@ -69,8 +69,8 @@ describe("chunkPackageBytes", () => {
   it("counts a module Rollup rendered to nothing as no bytes", () => {
     expect(
       chunkPackageBytes({
-        [`${STORE}/@decky+ui@4.12.0/node_modules/@decky/ui/dist/a.js`]: { code: null, renderedLength: 0 },
-        [`${STORE}/@decky+ui@4.12.0/node_modules/@decky/ui/dist/b.js`]: { code: "xy", renderedLength: 2 },
+        [`${STORE}/@decky+ui@5.0.4/node_modules/@decky/ui/dist/a.js`]: { code: null, renderedLength: 0 },
+        [`${STORE}/@decky+ui@5.0.4/node_modules/@decky/ui/dist/b.js`]: { code: "xy", renderedLength: 2 },
         [`${STORE}/react-icons@5.6.0/node_modules/react-icons/fa/index.mjs`]: { code: null, renderedLength: 0 },
       }),
     ).toEqual({ "@decky/ui": 2 });
@@ -187,7 +187,7 @@ const PACKAGE_BUDGETS = JSON.parse(readFileSync(`${process.cwd()}/package-budget
 
 // What `@decky/ui` put into each bundle when its budgets were last set; a raise
 // of those budgets sets these anew.
-const DECKY_UI_SET_FROM = { "globals.js": 4275, "index.js": 34852 };
+const DECKY_UI_SET_FROM = { "globals.js": 5330, "index.js": 77028 };
 
 function deckyUiGrownBy(factor) {
   const bundles = Object.keys(DECKY_UI_SET_FROM);

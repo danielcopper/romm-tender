@@ -36,32 +36,21 @@ literal statement, and fails the build rather than finish it without the surface
 other than exactly once, and when a build of the panel never reaches `src/index.tsx` at all. Nothing stops the surface:
 a JS-context rebuild, not a teardown call, is what ends the panel, so the transform adds no stop call.
 
-## Why two copies of the panel
+## Two panel bundles
 
-`@decky/ui` is not a component library. Almost every member is a search predicate over Steam's own minified bundle, and
-resolving those predicates means running `initModuleCache()` — a sweep that force-executes **every** module in Steam's
-live webpack registry, swallowing each failure. The package runs it at module scope, on import.
+`@decky/ui` is not a component library. Almost every member is a search over Steam's own minified modules, run while the
+package is evaluated. The standalone bundle carries the package and is the one loaded on a machine without Decky Loader,
+which is the normal case. A running Decky Loader has a copy of the package loaded, with Steam's modules resolved for it;
+the coexistence bundle takes both from there, through `DFL`.
 
-**What makes a second import fatal is a consumer already RENDERING from the modules being re-executed** — not the number
-of sweeps, and not Big Picture. Four passes on the device:
+**A second copy never goes in beside a running Decky.** On the Steam client that kept its modules in a webpack registry,
+importing the package a second time under a Decky that was already rendering took the whole Big Picture window down
+([ADR-0037](../adr/0037-the-panel-ships-as-two-bundles.md) holds the measurements). Whether it does any harm on today's
+client has not been measured, so nothing here relies on either answer and the rule stands.
 
-| Pass                                                                           | Result                               |
-| ------------------------------------------------------------------------------ | ------------------------------------ |
-| Second sweep, desktop client, Decky stopped                                    | survives (14 CEF targets, unchanged) |
-| Third sweep, Big Picture open and the Quick Access view mounted, Decky stopped | survives (5 targets, unchanged)      |
-| Decky started afterwards into that same session                                | survives, its interface normal       |
-| Big Picture + Quick Access + **Decky already rendering**                       | **crash**, reproduced                |
-
-Steam's own interface is not a consumer in the sense that matters; Decky's is. A module re-executed underneath something
-holding its exports leaves an empty object where a component was, which is exactly what React reports:
-`Minified React error #31`, "Objects are not valid as a React child (found: object with keys {})". It takes the whole
-Big Picture window with it. The same bundle taking the package from Decky's already-loaded copy survives the identical
-sequence.
-
-Alone, with no Decky running, nothing else is rendering from those modules and the sweep is harmless.
-
-**A runtime `if` cannot express this.** The damage happens at import, and ESM evaluates the whole import graph before
-any set-up code in the importing module runs — there is no point at which the branch could stand. Hence two artifacts.
+**A runtime `if` cannot express this.** The package runs its searches at import, and ESM evaluates the whole import
+graph before any set-up code in the importing module runs — there is no point at which the branch could stand. Hence two
+artifacts.
 
 **Which one is loaded is the injector's decision**, taken from the machine rather than from the window —
 [how the panel gets into Steam](loading-the-panel.md#which-bundles-and-the-rule-that-cannot-bend). The file name is the
@@ -69,40 +58,106 @@ whole of the SELECTION mechanism: nothing in either bundle is consulted to choos
 anything.
 
 Each panel bundle does, however, know which of the two it is. `frontend/rollup.config.js` serves
-`virtual:tender-bundle-kind` once per panel build with that build's own answer inside, and one module imports it:
-`frontend/src/boot/searchingCopy.ts`. What it answers reaches two places — the fallback page and the log line beside it,
-both from the single resolution `index.tsx` makes. Whose copy of `@decky/ui` ran a search that came back empty decides
-which program the user has to update. It is stamped by the build because a runtime probe cannot answer it:
-`typeof DFL !== "undefined"` is also true of a standalone bundle loaded on a machine where Decky happens to be running,
-and the page would then credit Decky's copy with work our own copy did. `check-bundle-shape.mjs` asserts each artefact's
-stamp, because rollup answers an unresolved import with a warning rather than a failure.
+`virtual:tender-bundle-kind` once per panel build with that build's own answer inside, and two modules import it.
+`frontend/src/boot/takeSteamModules.ts` decides with it whether a hand-over without Steam's modules is a failed load
+([below](#steams-modules-and-their-scopes)). `frontend/src/boot/searchingCopy.ts` answers whose copy ran a search, for
+the fallback page and the log line beside it, both from the single resolution `index.tsx` makes. Whose copy of
+`@decky/ui` ran a search that came back empty decides which program the user has to update. It is stamped by the build
+because a runtime probe cannot answer it: `typeof DFL !== "undefined"` is also true of a standalone bundle loaded on a
+machine where Decky happens to be running, and the page would then credit Decky's copy with work our own copy did.
+`check-bundle-shape.mjs` asserts each artefact's stamp, because rollup answers an unresolved import with a warning
+rather than a failure.
 
 `frontend/scripts/check-bundle-shape.mjs` fails when either bundle stops being what it is — when the standalone one has
-lost the package, or the coexistence one has gained it. It is a step of its own, `pnpm -C frontend check:bundle`, run
-after the build by `mise run gate` and by CI; the build itself has no opinion. Neither of those is a build error on its
-own, and each fails on a device rather than in CI: the first throws on its first `DFL.` read where no `DFL` exists, the
-second takes the window down.
+lost the package or searches Steam's modules before it has taken them ([below](#steams-modules-and-their-scopes)), or
+when the coexistence one has gained the package. It is a step of its own, `pnpm -C frontend check:bundle`, run after the
+build by `mise run gate` and by CI; the build itself has no opinion. None of those is a build error on its own, and each
+shows on a device rather than in CI.
+
+## Steam's modules and their scopes
+
+Steam ships its interface as ES modules (`https://steamloopback.host/*.js`), loaded as `script[type=module]` and as the
+chunks those import. Only clients that do are supported; on an older one, whose modules sat in a webpack registry, no
+panel is loaded.
+
+Export names are minified, and most components are not exported at all: they are variables of the module that declares
+them. So `@decky/ui` 5 searches two maps (`dist/module-system.js`):
+
+- `modules`, each module's exports by file name, with what a CommonJS module wrapped in one answers under
+  `<file>#cjs_<export>`;
+- `moduleScopes`, each module's **scope** — the variables it declares or imports, by their minified names.
+
+**A page cannot read a scope; a debugger can.** `initModules` walks the modules and asks a resolver for the scope of
+each, handing it a function the module exports. That resolver is Tender's backend, over the debugger connection it
+already holds ([how](loading-the-panel.md#reading-the-scopes-of-steams-modules)). No Decky Loader takes part.
+
+**The walk happens once.** `dist/globals.js` runs it, takes Steam's React out of the maps and leaves the maps on the
+window (`boot/steamModuleHandover.ts`). `dist/index.js` carries a second copy of the package with maps of its own, empty
+ones; its first import (`boot/takeSteamModules.ts`) fills them from the window, before any module that searches is
+evaluated. That order is what every search in the panel rests on, and it is asserted over the built file, not over the
+source (`check:bundle`). In the coexistence bundle the maps ARE Decky's, so the hand-over finds nothing left on the
+window and does nothing. In the standalone bundle a hand-over that is missing, or holds no scope at all, throws, and the
+[load-failure card](loading-the-panel.md#the-load-failure-card) shows why: every search would answer nothing. The
+hand-over also names the modules that went unread, for [the start-up check](#a-load-that-could-not-read-everything).
+
+**What a scope shows has three limits.** It is a snapshot: a variable assigned later keeps its old value there. It holds
+the module's exports, and otherwise only variables some function in the module uses. And a module whose scope could not
+be read is missing from the searches
+([what is logged of it](loading-the-panel.md#reading-the-scopes-of-steams-modules)).
+
+Tender's own searches over the scopes:
+
+| Search                                                     | How it is found                                                                   |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `AppDetailsRoute` (`bigpicture/patches/gamePageSeam.ts`)   | the one component rendered with a `renderFunc` under the route `Library.App.Root` |
+| `ControllerGlyph` (`utils/deckyUiInternals.ts`)            | the one component rendered with a `button` and `bKnockout`                        |
+| `ToastRenderer` (`utils/deckyUiInternals.ts`)              | the function that renders with `controller` set to `notification`                 |
+| `FriendsUIStore` (`utils/deckyUiInternals.ts`)             | the object with `m_bQamFriendsExpanded` and `qamFriendsExpanded`                  |
+| `QuickAccessMenuBrowserView`, `QuickAccessMenuEmbedded`    | the memo whose function spells the name                                           |
+| `ReactClient` (`desktop/desktopWindow.ts`, dev build only) | the module that exports `createRoot`                                              |
+
+The first two follow a name (`utils/steamScopes.ts`): the code that renders the component is found by property names,
+which are Valve's own and survive minification, and the component is what that code's scope holds under the name it is
+rendered by. Matches that lead to two different components are no answer: the pattern then no longer names one.
+
+### The class table
+
+`@decky/ui` 5 does not search for Steam's class maps. It ships a table of them (`dist/utils/classData/`), each list
+marked with the build of Steam it was read from, and takes the newest one that is not newer than the running client's
+`CLSTAMP`. Two things follow for the start-up check:
+
+- **A class map is always there, and says nothing about the client.** After a Steam update that moved a class name, the
+  table goes on answering with the old one, nothing throws, and what is styled or found by it is not. So for the classes
+  a feature needs or whose loss is seen, the check does not ask the map: it asks whether the running client still uses
+  the name, as a variable or written into a component (`clientUsesClass`, `utils/steamScopes.ts`). Those are the
+  `classMapMember` entries of `boot/steamModules.ts`. `utils/qamExpansion.ts` asks the same question of `ActiveTab` and
+  `TabGroupPanel` (`classInUse`), so a name gone stale takes its fallback too. The rest of a map can go stale
+  unreported.
+- **A client older than the oldest list has no table at all**, and `@decky/ui` throws while it is evaluated. Alone, that
+  is a failed load and the [load-failure card](loading-the-panel.md#the-load-failure-card). Beside Decky Loader it is
+  Decky's own load that fails, `DFL` never appears and the injector goes on waiting for it.
+
+The table of 5.0.4 has one list. Its `toastClasses` names what Steam lays out an entry of the notification list with. Of
+the Big Picture popup it names the box and not the classes of the text; of the desktop popup it names the classes of the
+text and not the template they apply inside, nor their multi-line variant. Tender's popups carry
+[styles of their own](#talking-to-the-backend) for their text.
 
 ## Steam's React, and why it is a separate file
 
-Steam does not define `SP_REACT`, `SP_REACTDOM` or `SP_JSX`. Decky's loader does — and the panel build maps `react`,
-`react-dom` and `react/jsx-runtime` onto exactly those names, so with Decky stopped the panel cannot load at all.
+Steam does not define `SP_REACT`, `SP_REACTDOM` or `SP_JSX`, and the panel build maps `react`, `react-dom` and
+`react/jsx-runtime` onto exactly those names, so no panel loads without them. `globals.js` installs them; beside a
+running Decky Loader they are Decky's.
 
-`frontend/src/boot/steamGlobals.ts` installs them, from Steam's own module registry. It is its own bundle because
-`@decky/ui`'s component half reads React internals while its modules evaluate, so it cannot sit in the import graph of
-the module that creates the globals. It imports only `@decky/ui/dist/webpack` — the module-cache machinery without the
-components. Decky splits it in the same place, for the same reason.
+`frontend/src/boot/steamGlobals.ts` installs them, from Steam's own modules. It is its own bundle because `@decky/ui`'s
+component half reads React internals, and searches, while its modules evaluate, so it cannot sit in the import graph of
+the module that creates the globals and fills the maps. It imports only `@decky/ui/dist/module-system`, the machinery
+without the components.
 
 **Whatever loads these has to load `globals.js` first.** Nothing in either file enforces the order; the panel simply
 throws on its first React read if the bootstrap has not run.
 
-**And `globals.js` must not be loaded beside a running Decky.** It imports `@decky/ui/dist/webpack`, whose
-`initModuleCache()` is unguarded at module scope, so the bootstrap carries the same sweep the standalone panel bundle
-does — `initModuleCache` appears twice in the built file. The short-circuit inside `installGlobals` protects nothing
-here: it is a guard in the FUNCTION, and the sweep is in the IMPORT, which ESM runs first. That is a property of the
-artefact rather than a decision the build makes; who loads which bundle is
-[the injector's](loading-the-panel.md#which-bundles-and-the-rule-that-cannot-bend), and refusing that pairing is the
-rule it is built around.
+**And `globals.js` is not loaded beside a running Decky**, which has installed the globals and resolved the modules
+itself. Who loads which bundle is [the injector's](loading-the-panel.md#which-bundles-and-the-rule-that-cannot-bend).
 
 **`GlobalsReport.source` is a fact about one module instance, not about the session.** A second instance of this module
 — a re-import, a re-injection — finds the globals already set, finds no `DFL`, and answers `"unknown"` even where the
@@ -111,9 +166,10 @@ on the path that actually does the installing.
 
 ### The one thing that must not drift
 
-Decky's loader skips its **entire** globals block when `window.SP_REACT` is already set. So when Tender installs the
-three first, **Decky's whole frontend renders through Tender's shape** — and a search predicate of ours that differs
-from Decky's breaks _Decky's_ interface, on a machine whose owner installed Decky for other plugins.
+Decky Loader installs the same three globals, and both programs' interfaces read them. Decky Loader 4 writes all three
+whenever it starts, over whatever is there — so when it starts after Tender, **Tender's panel goes on rendering through
+the ones Decky chose**, and components rendered through two different Reacts do not work together. The two sets of
+search predicates therefore have to find the same modules.
 
 `frontend/src/boot/decky-globals-block.txt` holds upstream's block verbatim with its provenance (repo, the commit that
 last touched the file, the commit it was read at, the date). `frontend/src/boot/steamGlobals.test.ts` reads both files
@@ -145,21 +201,21 @@ none of them. Once the panel is stranded — after the installer started, typica
 Steam stays — it asks Steam rather than the backend — and the page says what the backend answered, and that an install's
 result shows after the reload or restart it names.
 
-**Nothing it asks is answered by Steam's runtime state.** Every entry reads Steam's module registry or a global the
-React bootstrap installed — one registry, the same one in Big Picture and in the desktop client (the desktop measurement
-below answered every registry name) — and not what Steam has mounted or focused. `findSP` is such a name: `@decky/ui`
-resolves it from `document.title`, or failing that from the focus controller's active (else last active) context, which
-carries no Big Picture tree until Big Picture has been opened. A reading of it when the injector evaluates the bundle
-answers for a moment nobody chose, and refusing to mount the panel on that answer reports a fault that does not exist —
-which is what happened in the desktop client, measured on the device (#1945). So it is classified as asked-live instead,
-and its consumers ask it when they need it and do nothing when it answers nothing: the two in `utils/styleInjector.ts`
-when the play button mounts and unmounts on a game page, and `utils/installQamWidthPatch.ts` when a wide page widens the
-panel.
+**Nothing it asks is answered by Steam's runtime state.** Every entry reads Steam's modules or a global the React
+bootstrap installed — the same in Big Picture and in the desktop client — and not what Steam has mounted or focused.
+`findSP` is such a name: `@decky/ui` resolves it from `document.title`, or failing that from the focus controller's
+active (else last active) context, which carries no Big Picture tree until Big Picture has been opened. A reading of it
+when the injector evaluates the bundle answers for a moment nobody chose, and refusing to mount the panel on that answer
+reports a fault that does not exist — which is what happened in the desktop client, measured on the device (#1945). So
+it is classified as asked-live instead, and its consumers ask it when they need it and do nothing when it answers
+nothing: the two in `utils/styleInjector.ts` when the play button mounts and unmounts on a game page, and
+`utils/installQamWidthPatch.ts` when a wide page widens the panel.
 
 That is also why no mode question arises in the check at all. Every entry is answered by something that does not differ
 between Steam's two modes; `findSP` was the only one that did, and it has left the list. (Measured in the desktop client
-over the list as it then stood: twenty-eight of twenty-nine answered and `findSP` alone missed. The desktop client's own
-surface is [#831](https://github.com/danielcopper/romm-tender/issues/831), and nothing here branches on a mode.)
+of the webpack days, over the list as it then stood: twenty-eight of twenty-nine answered and `findSP` alone missed. The
+desktop client's own surface is [#831](https://github.com/danielcopper/romm-tender/issues/831), and nothing here
+branches on a mode.)
 
 **Whether every search answered and whether the panel may mount are two questions**, and each entry states which one it
 bears on through what its absence costs: the `panel`, a whole `feature` outside it, only its `appearance`, or only a
@@ -167,23 +223,30 @@ bears on through what its absence costs: the `panel`, a whole `feature` outside 
 per name, against each of its consumers. `ControllerGlyph` costs appearance — both its consumers draw something where
 the glyph would be, `bigpicture/layout/WidePage.tsx`'s Back chip `‹ Back` and `bigpicture/EmulatorSelector.tsx` a key
 box naming L2 or R2 — and so does `toastClasses`, whose every read is optional, leaving a toast that says everything it
-says in an unstyled box. `playSectionClasses` costs a diagnostic: its one read in the program is inside
+says with less of Steam's look. `playSectionClasses` costs a diagnostic: its one read in the program is inside
 `gameDetailPatch.tsx`'s one-shot `dumpTree`, which already prints `UNDEFINED` where the class name would go, so nothing
 a user can see changes at all. `ToastRenderer`, `NotificationStore` and `ErrorBoundary` cost a feature: without any one
 of them no toast appears at all, and every page, every sync and every download is untouched, and the
 [notice on Main](qam-panel.md#notices-and-homes) names Tender's notifications among what does not work.
 `AppDetailsRoute` and `appDetailsClasses` cost a feature for the same shape of reason on the other surface: the panel
-renders whole and [Steam's game page](#tenders-section-on-steams-game-page) carries no Tender section. So does
-`QuickAccessMenuBrowserView`, the module Steam draws its Quick Access menu from and Tender's entry is installed into
-(`qam/installEntry.tsx`, the search in `utils/deckyUiInternals.ts`): without it the panel is built and cannot be
-reached, while the game page's section, the launch check and the save sync around a game still run — the fallback page
-would take those away and be just as unreachable. So do the three things the wrapper on Steam's QAM host reads
-(`utils/installQamWidthPatch.ts`, [two widths](qam-panel.md#two-widths)): `FriendsUIStore`, the store whose flag it
-widens on, and `quickAccessMenuClasses.ViewPlaceholder` and `quickAccessMenuClasses.Expanded`, the two classes it reads
-off that map, asked after only while the map itself is there. Without any of the three the wrapper is never installed,
-every page renders and works, and the wide pages stay at Steam's narrow width with their right-hand part off-screen.
-`ReactClient`, the desktop surface's search for React's client module (`desktop/desktopWindow.ts`), costs a feature too,
-and is in the list only in the build that carries that surface
+renders whole and [Steam's game page](#tenders-section-on-steams-game-page) carries no Tender section. So do three
+classes read off the maps for that section: `appDetailsClasses.InnerContainer`, which its place in the page is found by,
+`appDetailsClasses.AppDetailsOverviewPanel`, without which it is drawn outside the layout Steam gives the page's
+sections, and `basicAppDetailsSectionStylerClasses.PlaySection`, without which Steam's own play section stays beside
+Tender's. So does `QuickAccessMenuBrowserView`, which Steam draws its Quick Access menu with and Tender's entry is
+installed into (`qam/installEntry.tsx`, the search in `utils/deckyUiInternals.ts`): without it the panel is built and
+cannot be reached, while the game page's section, the launch check and the save sync around a game still run — the
+fallback page would take those away and be just as unreachable. So does `QuickAccessMenuEmbedded`, which Steam draws the
+menu with where it keeps it inside its own window; which machines that is cannot be told from Steam's packages. So do
+the three things the wrapper on Steam's QAM host reads (`utils/installQamWidthPatch.ts`,
+[two widths](qam-panel.md#two-widths)): `FriendsUIStore`, the store whose flag it widens on, and
+`quickAccessMenuClasses.ViewPlaceholder` and `quickAccessMenuClasses.Expanded`, the two classes it reads off that map.
+The classes are asked of the running client, not of the map ([the class table](#the-class-table)). Without any of the
+three the wrapper is never installed, every page renders and works, and the wide pages stay at Steam's narrow width with
+their right-hand part off-screen. `quickAccessMenuClasses.ActiveTab` and `quickAccessMenuClasses.TabGroupPanel` cost the
+same feature: without the first a wide page stays wide while another tab is open, without the second its styles reach
+the panel by the start of its id instead. `ReactClient`, the desktop surface's search for React's client module
+(`desktop/desktopWindow.ts`), costs a feature too, and is in the list only in the build that carries that surface
 ([the desktop dev build](#the-desktop-dev-build-dev-build-only)).
 
 **Only one of the four costs decides anything.** `checkSteamModules`'s `!== "panel"` decides whether the panel mounts;
@@ -197,29 +260,30 @@ for something else cannot claim the notifications are what went missing.
 
 **Every miss writes one warning to the backend log** (`frontend_log`, at `warn`, so at the log level Error it is dropped
 like any other warning), whether the panel mounts over it or the fallback page stands in its place (#2455 D1, D2):
-`start-up check "Steam's module registry": missed —`, then every missing name with its cost and its losses
+`start-up check "Steam's modules": missed —`, then every missing name with its cost and its losses
 (`ControllerGlyph (appearance: controller button icons)`), worded by `boot/startupMiss.ts`, the one wording the
 [Steam-internals check](#what-the-start-up-check-asks-of-them) shares. Under the fallback page the line states how many
 of how many were asked (`N of M missed —`) and the page's sentence follows the names; where the panel mounts, the line
 states no count, because `describeSurvivedMiss`'s sentence after the names does: how many searches missed, that none of
 them is needed to render the panel, and then the same question the fallback page answers — whose copy of `@decky/ui` ran
 them. It used to name "a newer Tender" unconditionally, which was sound only while nothing that could reach it was a
-name the package exports; `playSectionClasses` is one, and in the coexistence bundle the search behind it is Decky's.
+name the package exports; `playSectionClasses` is one, and in the coexistence bundle the map is Decky's.
 
 **A miss the panel survives also stands on Main**, as the one notice for everything the start-up checks missed
 ([notices and homes](qam-panel.md#notices-and-homes)): the losses of both checks, each once, and a request to report;
-the names stay in the log. Where the miss is `QuickAccessMenuBrowserView`, the panel — or the fallback page in its place
-— and that notice cannot be reached, so the factory also raises one toast through Tender's own toaster once Steam can
-show it (#2509 D10), on either branch — unless one of the three searches a toast is raised through
-(`NOTIFICATION_LOOKUPS`) missed as well, when the log line alone carries it. The toast is drawn as a popup, which needs
-no `@decky/ui` component but `ErrorBoundary`, which is one of the three; only the notifications-tab layout uses
-`Focusable`, and a toast without subtext, as this one is, is not kept there — so the toast is raised under a fallback
-page that a missing `Focusable` brought up as well. A missing `NotificationStore.ProcessNotification` is not one of the
-three: the three are the global and the two searches the toaster is built from, and a member of the store is a Steam
-internal, asked by the Steam-internals check — which answers only after the toast has been decided, so the toast is
-raised into a store that refuses it, and the toaster's own warning reaches Steam's console alone. Where the module is
-found but holds no renderer Tender's entry can be installed into, `index.tsx` writes a warning of its own to the backend
-log; no toast is raised for it.
+the names stay in the log. Where one of the two Quick Access searches missed, the panel — or the fallback page in its
+place — and that notice cannot be reached from the menu that search is for, so the factory also raises one toast through
+Tender's own toaster once Steam can show it (#2509 D10), on either branch — unless one of the three searches a toast is
+raised through (`NOTIFICATION_LOOKUPS`) missed as well: then the
+[load-failure card](loading-the-panel.md#the-load-failure-card) says it, with the names that missed. Where
+`QuickAccessMenuEmbedded` alone missed, both say that the entry may be missing, since a machine that never draws that
+menu loses nothing. The toast is drawn as a popup, which needs no `@decky/ui` component but `ErrorBoundary`, which is
+one of the three; only the notifications-tab layout uses `Focusable`, and a toast without subtext, as this one is, is
+not kept there — so the toast is raised under a fallback page that a missing `Focusable` brought up as well. A missing
+`NotificationStore.ProcessNotification` is not one of the three: the three are the global and the two searches the
+toaster is built from, and a member of the store is a Steam internal, asked by the Steam-internals check — which answers
+only after the toast has been decided, so the toast is raised into a store that refuses it, and the toaster's own
+warning reaches Steam's console alone.
 
 A miss of one of those three adds one more sentence ahead of that verdict, because what is gone there is a whole
 function rather than a decoration. It states the loss and names **no repair of its own** — the verdict sentence right
@@ -227,21 +291,32 @@ after it does, and that one is right under every answer. It has to be: `ErrorBou
 miss of it alone in the coexistence bundle is Decky's copy's search and the repair named beside it is a newer Decky
 Loader.
 
+### A load that could not read everything
+
+A search over maps with a module missing says nothing about Steam. So the report carries the files that went unread
+(`unreadModules`, off [the hand-over](#steams-modules-and-their-scopes)), and a miss in such a load is worded alike on
+every surface: Steam could not be read completely this time, and restarting it is the first thing to try. The page, the
+log line, the notice on Main and the toast then name no update and do not say that Steam has changed, whichever verdict
+below would apply. A load whose searches all answered says nothing of it, whatever went unread. Beside Decky Loader the
+modules are Decky's, and what it could not read is not known.
+
+### Whose search it was
+
 Both surfaces answer every verdict below; where they come apart is the **repair**. On `none` the log line names one and
 the page names no update at all: nothing that missed is a `@decky/ui` export, so every one of them is a lookup Tender
 makes itself, and a newer Tender is the repair. The page asks for a report there instead because the three `SP_*`
 globals reach its `none` (below); they cannot reach the log line, because their absence costs the panel. **That is the
 property `steamModules.test.ts` locks** — a non-blocking name `@decky/ui` does not export must be one Tender resolves
-for itself, in one of the four shapes such a lookup is written in: a `find(?:Module|ClassModule)\w*` call, a direct read
-of a global off `window`, a `searchSteamFactories` scan over Steam's module factories, or a member read by name off a
-class map (`classMapMember`) — rather than the short set of names it produces today, which would go stale the moment a
-second name moved. `mixed` is the other place they differ: the log line names a repair covering both programs, where the
-page names Decky's and asks for a report about the rest, for the same reason.
+for itself, in one of the four shapes such a lookup is written in: a `findModule` or `findVar` call, a direct read of a
+global off `window`, a `findComponentAt` search by where a component is rendered, or a member read by name off a class
+map (`classMapMember`) — rather than the short set of names it produces today, which would go stale the moment a second
+name moved. `mixed` is the other place they differ: the log line names a repair covering both programs, where the page
+names Decky's and asks for a report about the rest, for the same reason.
 
 The page names every search that came back empty, and distinguishes **some** of them missing from **all** of them. All
-means something more basic than a stale predicate: the React bootstrap never ran, or Steam's module registry was read
-before it was complete — neither is `@decky/ui`'s doing, so that one answer is the same in both bundles. The page words
-it as Tender having started before Steam was ready, with restarting Steam as the first thing to try, which is the plain
+means something more basic than a stale predicate: the React bootstrap never ran, or Steam's modules were read before
+they were complete. Neither is `@decky/ui`'s doing, so that one answer is the same in both bundles. The page words it as
+Tender having started before Steam was ready, with restarting Steam as the first thing to try, which is the plain
 reading of the second cause and does not rule out the first. The page uses no `@decky/ui`, because a page built out of
 searches is the wrong thing to render when a search has missed — but for its buttons, which only Steam's own components
 make reachable with the controller: Steam's `DialogButton` in a `Focusable` where neither of those two searches missed,
@@ -285,12 +360,12 @@ party for it: that rest can be `ControllerGlyph`, whose predicate is ours, or a 
 
 The `none` row is asked first and is about neither copy. Several of the names checked are not `@decky/ui` lookups at
 all, and they come in three kinds: the three `SP_*` globals, which a React bootstrap installs; a global Steam installs
-itself (`NotificationStore`); and the searches Tender runs for itself — `utils/deckyUiInternals.ts`'s `findModule`,
-`findModuleExport` and `findClassModule` probes, and the scan over Steam's module factories behind the game page's
-route. Which names those are is not a list kept here: they are `STEAM_LOOKUPS`'s `truthyUnexported` entries, and the
-flag on each is what the row reads. A miss confined to them belongs to no copy of the package, and the row names none.
-For the globals that is also what stops a sentence sending the user after a program that did nothing: in the coexistence
-bundle the copy it would name is Decky's, and Decky's copy ran none of these searches.
+itself (`NotificationStore`); and the searches Tender runs for itself
+([the table above](#steams-modules-and-their-scopes)) and the classes it asks the running client for. Which names those
+are is not a list kept here: they are `STEAM_LOOKUPS`'s `truthyUnexported` entries, and the flag on each is what the row
+reads. A miss confined to them belongs to no copy of the package, and the row names none. For the globals that is also
+what stops a sentence sending the user after a program that did nothing: in the coexistence bundle the copy it would
+name is Decky's, and Decky's copy ran none of these searches.
 
 **The row names no update either, and the two kinds of name behind that are not in the same position.** For the globals
 there is no repair to offer. Which program installed them on a machine running both now HAS an answer — the injector
@@ -309,8 +384,7 @@ package name it is the `mixed` row's unnamed rest rather than this one's. Its ow
 `SP_REACTDOM` is the only name that can reach this row alone — `SP_REACT` and `SP_JSX` are read while the panel bundle
 is being evaluated, so with either unset the bundle throws at import and the check never runs.
 
-`window.DFL` is an ESM module namespace object, so `in` is what discriminates — measured on the device against Decky
-v3.2.8, where `"DialogButton" in DFL` is true and a generated non-existent name is false. It is put only about the names
+`window.DFL` is the package's own module namespace object, so `in` is what discriminates. It is put only about the names
 that get past the `none` row — the package's own exports — because a Decky in perfect step with us carries none of the
 other four, and asking would report a package disagreement on every miss. Those names are asked one at a time and the
 first absent one settles it: one absent name is enough for `disagreement`, so the rest are never put. A name Decky's
@@ -341,12 +415,12 @@ property of `@decky/ui`'s implementation, not of our opinion about it, so the te
 package's shipped `dist/` for exported functions that reach `getGamepadNavigationTrees`, `getFocusNavController` or
 `document.title`, following module-private helpers within a file — which is what carries `useQuickAccessVisible` through
 its own `getQuickAccessWindow` — and then requires that set, intersected with what the panel imports, to be exactly the
-list. Both directions, so a live name cannot be left off it and a registry search cannot be parked on it. What the sweep
-cannot see is a name that reaches those readers through an arrow export, a re-export, or another module's helper:
-`showModal` is one, calling `findSP() || window` from `dist/components/Modal.js`. What the sweep cannot see it says
-nothing about: such a name can sit in the checked list unflagged, which is the shape this cut removed by hand. What the
-narrowness cannot do is put a registry search onto the live list in silence — a name the sweep did not derive fails the
-equality there.
+list. Both directions, so a live name cannot be left off it and a search over Steam's modules cannot be parked on it.
+What the sweep cannot see is a name that reaches those readers through an arrow export, a re-export, or another module's
+helper: `showModal` is one, calling `findSP() || window` from `dist/components/Modal.js`. What the sweep cannot see it
+says nothing about: such a name can sit in the checked list unflagged, which is the shape this cut removed by hand. What
+the narrowness cannot do is put a search over Steam's modules onto the live list in silence — a name the sweep did not
+derive fails the equality there.
 
 Reading the package's own source needs a scanner rather than a regex, and `frontend/src/test-utils/jsFunctionScanner.ts`
 is it: a brace inside a string literal is not structure, and `@decky/ui`'s `createPropListRegex` opens with `"const\{"`,
@@ -367,12 +441,12 @@ Decky's copy carries a name whose value this check never reads.
 
 ## Every Steam internal Tender reaches
 
-The start-up check asks after the searches into Steam's module registry, and a second check asks after the Steam
-internals (below). A **Steam internal** is a name of Steam's client Tender reaches as a global or through one —
-`SteamClient`'s calls, the stores and their members (those behind a cast of the window included), the overview objects'
-fields — or spells as an address: routes of Steam's router and `steam://` URLs, the `SharedJSContext` target title and
-the `steamloopback.host` origin. Valve promises none of them, and a Steam update that drops one breaks the feature built
-on it without a word. They are named in one list, each with what its absence costs, in two halves: the panel's in
+The start-up check asks after the searches into Steam's modules, and a second check asks after the Steam internals
+(below). A **Steam internal** is a name of Steam's client Tender reaches as a global or through one — `SteamClient`'s
+calls, the stores and their members (those behind a cast of the window included), the overview objects' fields — or
+spells as an address: routes of Steam's router and `steam://` URLs, the `SharedJSContext` target title and the
+`steamloopback.host` origin. Valve promises none of them, and a Steam update that drops one breaks the feature built on
+it without a word. They are named in one list, each with what its absence costs, in two halves: the panel's in
 `frontend/src/boot/steamInternals.ts`, what the backend spells in Steam in `backend/domain/steam_internals.py`. The
 panel's half is what the start-up check asks after; the two tests below hold both halves to the code.
 
@@ -383,7 +457,7 @@ Three things are not on it, because each has a home of its own:
   selectors and the game page's `renderFunc`, which the invariant register covers in entries of their own
   ([desktop](invariants/desktop.md), [panel](invariants/panel.md)), and the render of Steam's QAM host the wide pages
   wrap ([two widths](qam-panel.md#two-widths)).
-- Every search into Steam's module registry, `@decky/ui`'s and Tender's own: the start-up check's lists classify them —
+- Every search into Steam's modules, `@decky/ui`'s and Tender's own: the start-up check's lists classify them —
   `STEAM_LOOKUPS` asks after each it can answer for, the Quick Access entry's search for `QuickAccessMenuBrowserView`
   (`utils/deckyUiInternals.ts`) and, in the desktop dev build, the desktop surface's `ReactClient`
   (`desktop/desktopWindow.ts`) included; `UNVERIFIABLE` names the two whose value is truthy whatever their search found,
@@ -411,9 +485,8 @@ where a Steam type is expected. A member counts when it is declared in one of th
 
 - `frontend/src/types/steam.d.ts`'s globals — `SteamClient`, `appStore`, `collectionStore`, `SteamUIStore`,
   `__mobxGlobals` and the shapes they answer with;
-- `@decky/ui`'s `dist/globals/` and the `Window` augmentation in its `dist/webpack.d.ts`, which declare Steam's other
-  globals (`webpackChunksteamui`, `App`, …) with types of their own, so a reach typed by them compiles without
-  `steam.d.ts` naming it;
+- `@decky/ui`'s `dist/globals/` and the `Window` augmentation in its `dist/module-system.d.ts`, which declare Steam's
+  other globals (`App`, …) with types of their own, so a reach typed by them compiles without `steam.d.ts` naming it;
 - a shape the code casts the window to, with the types that shape names or extends within the cast's own file — which is
   how `NotificationStore`'s members, read by the toaster through `utils/deckyUiInternals.ts`'s types, are seen, and why
   a type of Tender's own inside such a shape (`api/host.ts`'s `ToastData`) is not.
@@ -459,8 +532,7 @@ Every entry of the panel's half carries what its absence costs, on the start-up 
 or `diagnostic`, and **never `panel`**, which the type forbids: the panel mounts whatever is missing, since a core
 internal bringing up the fallback page would take away every feature that still works (#2509 D3). A `feature` or
 `appearance` entry names what the reader loses, in the notice's words (`STEAM_FEATURES`); a `diagnostic` one names
-nothing — `App` and its `BFinishedInit*` calls are read only into the injector's log line. Each entry also says how it
-is asked (`asked`):
+nothing. Each entry also says how it is asked (`asked`):
 
 - **`call`** — its static part must be a function, because the code calls it. The static part is the path up to its
   first `()`, `[]` or `(param)`: `appStore.GetAppOverviewByAppID().display_name` asks after `GetAppOverviewByAppID`,
@@ -482,8 +554,7 @@ function. A static part that missed is reported once, with the highest cost and 
 so the fifteen entries resting on `NotificationStore.ProcessNotification` make one name.
 
 **Some internals are alternatives** (#2509 D13): the code falls back from one to another, so one alone missing loses
-nothing. `App.WaitForServicesInitialized` and `App.GetServicesInitialized` (the services wait),
-`App.BFinishedInitBeforeLogin` and `App.BFinishedInitStageOne` (`boot/steamGlobals.ts`'s readiness), and
+nothing. `App.WaitForServicesInitialized` and `App.GetServicesInitialized` (the services wait), and
 `SteamUIStore.NavigateToRunningApp` with the `/apprunning` route Resume falls back to (`utils/runningGame.ts`) each name
 one group (`oneOf`). A group none of whose members is there is a miss like any other, reported once, naming every
 alternative, in the log and on Main. A member missing while an alternative is there, or while the alternative cannot be
@@ -494,13 +565,14 @@ member; which entries are alternatives is read off the code by hand.
 
 **It asks once Steam reports its services initialised** (#2509 D11) — `App.WaitForServicesInitialized()`, else
 `App.GetServicesInitialized()`, the condition toasts wait on (`utils/steamReadyForToasts.ts`) — and not in the factory:
-the panel is loaded the moment `webpackChunksteamui` exists, and whether Steam's stores are assigned by then is not
-established, so a check asked then could report a miss on every cold start. Past the same 30-second deadline it asks
-anyway, and its log line says Steam was not ready. A miss writes one warning, `start-up check "Steam internals": …`, in
-the shape the module-registry check writes (`boot/startupMiss.ts`), and, where the panel mounted, puts its losses on
-Main's notice — which can therefore appear after Main has mounted, and Main subscribes to it. Under the fallback page it
-is asked too, for the log alone: the page has no notice to carry it, and the log is complete whatever the user saw
-(#2455 D2). A failure of the check itself is logged as an error rather than dropped.
+the panel is loaded the moment Steam reports its init finished (`App.BFinishedInitBeforeLogin`), and whether Steam's
+stores are assigned by then is not established, so a check asked then could report a miss on every cold start. Past the
+same 30-second deadline it asks anyway, and its log line says Steam was not ready. A miss writes one warning,
+`start-up check "Steam internals": …`, in the shape the check of Steam's modules writes (`boot/startupMiss.ts`), and,
+where the panel mounted, puts its losses on Main's notice — which can therefore appear after Main has mounted, and Main
+subscribes to it. Under the fallback page it is asked too, for the log alone: the page has no notice to carry it, and
+the log is complete whatever the user saw (#2455 D2). A failure of the check itself is logged as an error rather than
+dropped.
 
 **An entry only the desktop surface reaches is asked only in the build that carries it** (#2509 D12): it is marked
 `devBuildOnly` — `steamInternals.test.ts` holds the mark to exactly the entries reached from `desktop/` alone — and the
@@ -519,7 +591,7 @@ import and the panel's from the JSON `frontend/scripts/steam-internals.mjs` prin
 by stripping its types. It fetches the Deck client's stable and public-beta manifests from Valve's client CDN
 (`steam_client_steamdeck_stable_steamrt64`, `steam_client_steamdeck_publicbeta_steamrt64`) and the `steamui_websrc_all`
 package each names, refuses a package whose SHA-256 is not the one its manifest states, and looks in every `.js` file of
-it — not `sp.js` alone, since some names are spelled only in the others. A path is looked for by its shape:
+it. A path is looked for by its shape:
 
 - **An identifier path** (`.`, `()`, `[]`, `(param)`) is found when every name it spells is a whole identifier of that
   JavaScript. A `(param)` name is Tender's own and is not looked for, and a name inside a longer one does not count:
@@ -622,21 +694,33 @@ it has not just read. It wraps whatever `render` it finds, and looks again befor
 enough because a toast is drawn only after it is pushed, so no accessor trick and no observer is needed. A link it
 replaces is retired as it goes, because whatever overwrote it may still delegate through it.
 
-There are three layouts, chosen from the `location` Steam passes the renderer, and all of their class names come from
-one map (`findClassModule((m) => m.ShortTemplate)`): several class maps carry these template names and exactly one
-carries `ShortTemplate`. Steam's own values, from the function `library.js` exports as `ey3`, which turns the prop into
-a telemetry submethod name over `0 invalid, 1 gamepad, 2 desktop, 3 tray, 4 all, 5 push`: **1** is the Big Picture
-popup, **2** the desktop-client popup and **3** the Quick Access notifications tab. Location 3 has a second consumer,
-the desktop client's own notifications menu — but that menu skips client-sourced entries, which is what a Tender toast
-is, so a kept toast is listed in the Quick Access tab and nowhere else. The Big Picture popup is a native window of a
-fixed size that clips (innerWidth/innerHeight 321x81, `body { overflow: hidden }`, read over the debugger), so it gets
-Steam's two-line short template and carries no subtext; the desktop popup and the tab entry carry one. An unrecognised
-location falls back to the tab layout, which is the only one that imposes no size of its own. A toast is **kept** in the
-tab only where it carries subtext — the popup had no room to show that, so there is something new to read there; without
-one the entry would be a row the reader has to clear for nothing. In that entry the subtext wraps in full: Steam's own
-rule for the line ends it after one line, or two with `Multiline`, and a reason cut to two lines was the thing the tab
-was chosen to avoid. The entry grows with it — Steam's template is a fixed 50 px, which a wrapped subtext would run out
-of over the next row.
+There are three layouts, chosen from the `location` Steam passes the renderer. Steam's own values, from the function
+that turns the prop into a telemetry submethod name over `0 invalid, 1 gamepad, 2 desktop, 3 tray, 4 all, 5 push`: **1**
+is the Big Picture popup, **2** the desktop-client popup and **3** the Quick Access notifications tab. Location 3 has a
+second consumer, the desktop client's own notifications menu — but that menu skips client-sourced entries, which is what
+a Tender toast is, so a kept toast is listed in the Quick Access tab and nowhere else. The Big Picture popup is a native
+window of a fixed size that clips (innerWidth/innerHeight 321x81, `body { overflow: hidden }`, read over the debugger),
+so it gets Steam's two-line short template and carries no subtext; the desktop popup and the tab entry carry one. An
+unrecognised location falls back to the tab layout, which is the only one that imposes no size of its own. A toast is
+**kept** in the tab only where it carries subtext — a popup shows one line of that at most, so there is something new to
+read there; without one the entry would be a row the reader has to clear for nothing. In that entry the subtext wraps in
+full: Steam's own rule for the line ends it after one line, or two in its multi-line variant, and a reason cut to two
+lines was the thing the tab was chosen to avoid. The entry grows with it — Steam's template is a fixed 50 px, which a
+wrapped subtext would run out of over the next row.
+
+The entry in the tab is drawn with Steam's classes, from `@decky/ui`'s `toastClasses`
+([the class table](#the-class-table)). The popups' text is not, because the table lacks a part of what Steam draws each
+with. Inline styles in `utils/steamToast.tsx` lay it out with the values of Steam's stylesheet, read from the Stable
+client (manifest 1797451042, `steamui/css/chunk~5ad53110ba.css`): the rules inside `kg8VJS07NZk-` for Big Picture and
+inside `PqHuV1F7Sv8-` for the desktop client. The line heights of the desktop title and of its one-line body and subtext
+are Tender's, since Steam sets none. A change of Steam's look does not reach these styles. The Big Picture popup takes
+its box, 300 px wide and at most 60 px tall, from `ShortTemplate` and `TwoLine`; the desktop popup's box is drawn by
+Steam's wrapper around the notification.
+
+Every line that does not fit ends in an ellipsis. The Big Picture popup shows one line of title and two of body. The
+desktop popup is a window of 283x70 px, 50 px of it inside the padding: one line of title and two of body, or one of
+title, one of body and one of subtext where the toast has a subtext. The Quick Access tab shows the subtext of such a
+toast in full, and its body on one line too.
 
 The toaster does not reach Decky's loader API when one happens to be present, and what decides that is not purity: it
 was the loader's own, and one that borrowed wherever it found one would behave differently on a machine running Decky
@@ -678,53 +762,27 @@ every render; a guard kept per component, or per `renderFunc`, would wrap the fi
 retained per props object either: the tree patcher's own cache bounds the work to one wrap per original component type,
 and a props object dies with the element it was made for.
 
-**The module is found by three property names in a factory's source.** Steam's webpack `require` is obtained the way
-`@decky/ui` obtains it — pushing a chunk keyed by a fresh Symbol, whose factory is handed it — and a module factory's
-source text is read from `require.m`. The factory carrying all three of `renderFunc`, `AppDetailsOverviewPanel` and
-`InnerContainer` is the one; its exports come from `@decky/ui`'s `modules` map, which is Decky's copy of the registry in
-the coexistence bundle and ours in the standalone one. Property names are Valve's own and survive Steam's minification
-where local identifiers do not; a module's id and its export names are bundler output, which move when the module
-changes — not with every Steam build, but on no promise either (the rule for export names is on
-`utils/deckyUiInternals.ts`'s `ControllerGlyph`). That is why the predicate reads names and never a number — matching a
-number also matches SVG path coordinates. Every memo export of that module whose `type` is a function is patched, rather
-than the route picked out of them: nothing on an export says which one it is, and on any other export the handler finds
-no `renderFunc` and does nothing. Two matching factories are treated as no match at all, because a second match means
-the predicate no longer names one module.
-
-**Whose sources are read is decided first, by shape.** Reading the source text of every module Steam ships is not free,
-and this answer is wanted before the panel mounts — the start-up check asks for it. So a cheap pass goes first: over the
-values already in `modules`, it collects the modules whose exports are ALL patchable memos and number more than one,
-which is what the route's module looks like, and only those factories' sources are read. The full scan over `require.m`
-stands behind it and runs only when the cheap pass names nothing — for the day Steam gives that module an export of
-another kind, or splits it.
-
-**The two passes can disagree, and where they do the shape pass is the one to believe.** The refusal a second match
-earns is taken per pass, and the shape pass reads a subset, so where two modules carry all three property names and only
-one of them has the shape, the shape pass answers and the full scan alone would refuse. That refusal exists because the
-names no longer name one module; a shape only one of the two has settles exactly that, and the module it answers with
-has satisfied both predicates where the others satisfied one. So the answer rests on more evidence than the refusal it
-replaces, not less. What it costs is the case where the shape is the misleading half — a second module carrying those
-names while the real one has lost the shape, which one split of that module could produce on its own. Then a module that
-draws no route is patched: its memos are never rendered with a `renderFunc`, so nothing is wrapped and the game page
-carries no Tender section, exactly as a refusal would leave it — and the start-up check reports the route as found
-rather than missing, which is the one thing a refusal would have said out loud.
+**The component is found where Steam renders it.** It is exported under no name that lasts, and Steam wraps it as a mobx
+observer, whose own source is the wrapper's. What identifies it is the router's code: under the route
+`Library.App.Root()` it renders exactly one component with a `renderFunc` (`APP_DETAILS_ROUTE_SITE`, `gamePageSeam.ts`).
+The name it renders it by is looked up in the scope of the same module ([how](#steams-modules-and-their-scopes)). The
+patch goes on that one memo.
 
 **The desktop client needs no gate.** Its library router renders the same route component with no `renderFunc` at all,
 so the handler wraps nothing there — the same parity the old route patch had, since that one only ever ran on the
 gamepad route. The in-game overlay routes render a different component again.
 
 **A page that is already open is adopted.** React resolves a `memo` when it mounts and carries the resolved function on
-the fiber, so replacing the export afterwards reaches nothing on screen. The install therefore walks the live fiber tree
+the fiber, so patching the memo afterwards reaches nothing on screen. The install therefore walks the live fiber tree
 from the host root's `current` fiber — not the fiber hanging off the container element, which can be the twin React is
-not rendering — and, for every fiber whose `elementType` is one of the patched memos, points `type` back at the memo's
-own (on the alternate too). The adopted fiber picks the patch up at its next render, which in practice is the next
-navigation.
+not rendering — and, for every fiber whose `elementType` is the patched memo, points `type` back at the memo's own (on
+the alternate too). The adopted fiber picks the patch up at its next render, which in practice is the next navigation.
 
 **A miss costs a feature, not the panel.** The start-up check asks this search under the name `AppDetailsRoute` and it
-is one of Tender's own in both bundles, since `@decky/ui` has no reader of factory sources. With it missing every page
-of the panel renders and works and Steam's game page carries no Tender section; `appDetailsClasses` costs the same
-thing, because every read of it is in that same patch. The registration in `gameDetailPatch.tsx` logs a line of its own
-naming the game page, for whoever reads the log with the game page in mind.
+is one of Tender's own in both bundles. With it missing every page of the panel renders and works and Steam's game page
+carries no Tender section; `appDetailsClasses` costs the same thing, because every read of it is in that same patch. The
+registration in `gameDetailPatch.tsx` logs a line of its own naming the game page, for whoever reads the log with the
+game page in mind.
 
 ## Third-party package budgets
 
@@ -771,7 +829,8 @@ its size, so a tight budget has nothing to decide for this package and would onl
 lets a repair grow the package by up to about a quarter; a larger one still fails `check:packages`, and its two budgets
 — `globals.js` and `index.js` — are raised by hand on the Renovate PR. Only a gross outlier is left to the bundle's
 total in `frontend/.size-limit.json`, the coarse net above. The sizes the two budgets were set from are in
-`frontend/scripts/package-budgets.test.mjs`.
+`frontend/scripts/package-budgets.test.mjs`. Most of the package in `index.js` is [the class table](#the-class-table),
+which grows with every list upstream adds.
 
 A package that joins a bundle also needs a `## <package>` section of its own in `THIRD-PARTY-NOTICES.md`, which
 `scripts/check_third_party_notices.py` fails without. A package that leaves every bundle takes its section along, and no
@@ -779,11 +838,14 @@ check notices when it does not.
 
 ## What the tests here can and cannot see
 
-The frontend suite replaces `@decky/ui` with a stub — 33 files plus a global mock in `frontend/src/test-setup.ts` — so
-**no line of the real package executes in any test**. Everything about bundling, `initModuleCache` and module lookup is
-invisible to a green suite. That is why the bundling half is checked against the built artifact instead, and why
-`index.test.tsx` supplies the start-up check's answer rather than letting the stub produce one: under the stub almost
-every search answers `undefined`, exactly as a Steam that had moved them would.
+The frontend suite replaces `@decky/ui` with a stub — a global mock in `frontend/src/test-setup.ts`, and one of its own
+in many test files — so **almost no line of the real package executes in a test**: `steamGlobals.test.ts`,
+`steamModuleHandover.test.ts`, `deckyUiInternals.test.ts` and `installGamePagePatch.test.ts` run its finders, its
+patcher and its maps over scopes they build, and nothing runs its walk, its components' searches or its class table.
+Everything about bundling and about whether Steam has what a search looks for is invisible to a green suite. That is why
+the bundling half is checked against the built artifact instead, and why `index.test.tsx` supplies the start-up check's
+answer rather than letting the stub produce one: under the stub almost every search answers `undefined`, exactly as a
+Steam that had moved them would.
 
 The same is true of the transport. `test-setup.ts` stubs `api/host` wholesale, so **no socket is opened anywhere in the
 suite** and no line of `hostSocket.ts` runs through it; that module is covered by `hostSocket.test.ts` alone, against a
@@ -794,5 +856,7 @@ code and `backend/host/`, and the first thing that will is the device.
 
 - [How the panel gets into Steam](loading-the-panel.md) — which of these files is loaded, and by what.
 - [ADR-0037](../adr/0037-the-panel-ships-as-two-bundles.md) — the decision, its measurements and the alternatives.
+- [ADR-0045](../adr/0045-the-backend-reads-steams-module-scopes-for-the-panel.md) — why the backend reads the scopes of
+  Steam's modules, and what of ADR-0037 it changes.
 - [ADR-0036](../adr/0036-the-backend-hosts-itself.md) — the backend became its own process and serves these files.
 - [QAM panel](qam-panel.md) — what the panel renders once it has mounted.

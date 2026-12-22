@@ -105,6 +105,7 @@ const report = (missing: string[], checked = STEAM_LOOKUPS.length): StartupRepor
   missing,
   missingPackageNames: missing,
   checked,
+  unreadModules: [],
 });
 
 const OURS: SearchingCopy = { owner: "tender" };

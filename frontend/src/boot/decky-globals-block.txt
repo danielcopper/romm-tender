@@ -2,11 +2,12 @@ Decky Loader's globals block, pinned verbatim.
 
 WHY THIS FILE EXISTS
 --------------------
-Decky's loader skips its ENTIRE globals block when `window.SP_REACT` is already
-set. So when Tender installs the three globals first and Decky starts after it,
-Decky's whole frontend renders through OUR React, OUR ReactDOM and OUR JSX
-shape. A deviation here does not break Tender's panel — it breaks DECKY's user
-interface, on a machine whose owner installed Decky for other plugins.
+Decky Loader and Tender install the same three globals, and on a machine that
+runs both, one program's interface can render through what the other installed.
+Decky 4 sets all three whenever it starts, whatever is there already: a Decky
+that starts after Tender replaces ours, and Tender's panel reads them live, so
+from then on it renders through Decky's. Tender leaves in place what it finds
+set.
 
 That makes "our shape equals Decky's shape" a cross-project invariant with no
 diff that shows both halves. This file is the other half, checked out of
@@ -17,10 +18,10 @@ PROVENANCE
 ----------
 repo    https://github.com/SteamDeckHomebrew/decky-loader
 path    frontend/src/index.ts
-commit  3e4302e2e58f39d6289d95a64edbb931f3831668  (2026-07-25, the last commit
+commit  24082fe63cdcdf41993f9e1430d1405152a2c930  (2026-11-21, the last commit
         that touched this file)
-read at f75dc1df134daf53b1ec02c351b12313c1696a7e  (main, 2026-09-14)
-fetched 2026-09-16
+read at 374ac9bbe242945d5a2bbe83deb23e16437dbf4e  (tag v4.0.0, 2026-12-04)
+fetched 2026-12-22
 
 LICENCE
 -------
@@ -43,26 +44,26 @@ and Decky's have parted, and which of the two moved is the question to answer
 first.
 
 --- BEGIN decky-loader frontend/src/index.ts (globals block) ---
-  if (!window.SP_REACT) {
-    console.debug('[Decky:Boot] Setting up Webpack & React globals...');
-    // deliberate partial import
-    const DFLWebpack = await import('@decky/ui/dist/webpack');
-    window.SP_REACT = DFLWebpack.findModule((m) => m.Component && m.PureComponent && m.useLayoutEffect);
-    window.SP_REACTDOM =
-      DFLWebpack.findModule((m) => m.createPortal && m.createRoot) ||
-      DFLWebpack.findModule((m) => m.createPortal && m.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE);
+  // deliberate partial import
+  const DFLModules = await import('@decky/ui/dist/module-system');
+  await DFLModules.initModules(resolveModuleScope);
+  // @ts-ignore
+  window.DFLModules = DFLModules;
+  window.SP_REACT = DFLModules.findModule((m) => m.Component && m.PureComponent && m.useLayoutEffect);
+  window.SP_REACTDOM =
+    DFLModules.findModule((m) => m.createPortal && m.createRoot) ||
+    DFLModules.findModule((m) => m.createPortal && m.__DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE);
 
-    console.debug('[Decky:Boot] Setting up JSX internals...');
-    const jsxModule = DFLWebpack.findModule((m) => (m.jsx && m.jsxs) || (m.jsx && Object.keys(m).length == 1));
-    if (jsxModule.jsxs) {
-      window.SP_JSX = jsxModule;
-    } else {
-      window.SP_JSX = {
-        jsx: jsxModule.jsx,
-        jsxs: jsxModule.jsx,
-        Fragment: window.SP_REACT.Fragment,
-      };
-    }
+  console.debug('[Decky:Boot] Setting up JSX internals...');
+  const jsxModule = DFLModules.findModule((m) => (m.jsx && m.jsxs) || (m.jsx && Object.keys(m).length == 1));
+  if (jsxModule?.jsxs) {
+    window.SP_JSX = jsxModule;
+  } else {
+    window.SP_JSX = {
+      jsx: jsxModule.jsx,
+      jsxs: jsxModule.jsx,
+      Fragment: window.SP_REACT.Fragment,
+    };
   }
 --- END decky-loader frontend/src/index.ts (globals block) ---
 
@@ -75,12 +76,13 @@ Decky waits for Steam's own init before it reaches the block:
       return app?.BFinishedInitBeforeLogin?.() ?? app?.BFinishedInitStageOne?.() ?? false;
     };
     while (!isSteamAppInitialized()) {
-      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0)); // Can't use DFL sleep here.
     }
 
 It is outside the markers because it is not part of the SHAPE — waiting longer
-or shorter cannot hand Decky a different React. It is reproduced here anyway
-because skipping it is how a finder silently answers `undefined`: the module
-cache is read once, and reading it before Steam has finished registering its
-modules means the cache never holds them. `steamGlobals.ts` waits the same way,
-with a deadline the loader does not have.
+or shorter cannot hand anybody a different React. It is reproduced here anyway
+because skipping it is how a finder silently answers `undefined`: a module's
+scope is read once, as it stands at that moment, and a variable Steam assigns
+later is missing from that reading for good. Tender waits for the same signal
+(`backend/host/inject/bundles.py`, and `steamGlobals.ts` with a deadline the
+loader does not have).

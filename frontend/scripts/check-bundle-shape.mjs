@@ -3,29 +3,21 @@
  * that they still do.
  *
  * `dist/index.js` carries `@decky/ui` inside it, so it loads where Decky Loader
- * is not running. `dist/index-coexistence.js` takes the package from Decky's
- * already-loaded copy through the `DFL` global, because importing the package
- * re-executes every module in Steam's live webpack registry — and beside a
- * RENDERING Decky that is fatal: a module re-executed underneath something
- * holding its exports leaves an empty object where a component was, and the
- * Quick Access menu dies with `Minified React error #31`, taking the Big
- * Picture window with it. Measured on the device, where the three passes
- * without a rendering consumer all survived; the count of sweeps is not the
- * condition.
+ * is not running, which is the normal case. `dist/index-coexistence.js` takes the
+ * package from a running Decky's already-loaded copy through the `DFL` global; why
+ * a second copy never goes in beside one is on
+ * `docs/architecture/frontend-bundles.md`, "Two panel bundles".
  *
  * **Neither failure is a build error, which is why this exists.** A standalone
  * bundle that lost the package has `DFL.` reads and nothing to answer them: it
  * throws on the first one, on a machine without Decky, and the build that
- * produced it said nothing. A coexistence bundle that gained the package is
- * worse — it builds, it loads, and it takes down the window.
+ * produced it said nothing. A coexistence bundle that gained the package builds
+ * and loads, and is the pairing the injector exists to keep out.
  *
- * It asserts the ARTEFACT rather than a bundler setting, deliberately. The
- * tree-shaking question this cut had to answer (`@decky/ui` declares
- * `"sideEffects": false` and then sweeps Steam's whole module registry at import)
- * was settled by measuring three configurations, and none of them dropped the
- * sweep — see the note in `rollup.config.js`. A setting chosen on that
- * measurement is right for one version of Rollup and one version of the package;
- * this check is right for whatever they do next.
+ * It asserts the ARTEFACT rather than a bundler setting, deliberately:
+ * `@decky/ui` declares `"sideEffects": false` and then searches Steam's modules
+ * at import. A setting is right for one version of Rollup and one version of the
+ * package; this check is right for whatever they do next.
  */
 
 import { globSync, readFileSync, statSync } from "node:fs";
@@ -34,33 +26,27 @@ import { fileURLToPath } from "node:url";
 const DIST = new URL("../../dist/", import.meta.url);
 
 /**
- * Strings that exist only inside `@decky/ui`'s own implementation.
+ * Strings that exist only inside `@decky/ui`'s own implementation: its logger's
+ * and the search predicates its components carry.
  *
- * Five are its module-cache machinery and its logger, four are search predicates
- * its components carry, and **none of them is written in any of this project's
- * own `src/**` TypeScript** — which is the property that makes them evidence
- * rather than decoration, and which the sweep below asserts in exactly those
- * terms. A string this project also writes would be found in both bundles and
- * prove nothing about either.
- *
- * That property is asserted below rather than claimed, because it has now failed
- * twice. `pane.tsx:262` quotes `@decky/ui`'s DialogButton predicate in a comment,
- * and `steamGlobals.ts` names `initModuleCache` in its own; both stay out of the
- * artefact only because `removeComments` is on, and evidence resting on a
- * compiler option is not evidence. Both were dropped from this list — the second
- * one after the sentence above had already been written and was already false.
+ * **None of them is written in any of this project's own `src/**` TypeScript**,
+ * comments included — which is what makes them evidence, and is asserted below
+ * rather than claimed. A string this project also writes would be found in both
+ * bundles and prove nothing about either; that a comment stays out of the artefact
+ * rests on a compiler option.
  */
-const DECKY_UI_IMPLEMENTATION = [
-  "Webpack Module Init",
-  "Initializing all modules. Errors here likely do not matter",
-  "Ignoring require error for module",
+const DECKY_UI_COMPONENTS = [
   "background: #16a085; color: black;",
   "%c @decky/ui %c",
   "shift-children-below",
   "Either closeModal or onCancel should be passed to GenericDialog",
   "bUpdateDisabled",
-  "HideIfSubmenu",
+  "props.bDisableBackgroundDismiss",
+  "#ProgressBar_ValueUnknown",
 ];
+
+/** The same, from its walk over Steam's modules, which only `globals.js` calls. */
+const DECKY_UI_WALK = ["Module System Init", "Ignoring module error for", "Ignoring CommonJS module import error for"];
 
 /** How many times *needle* occurs in *text*. */
 const count = (text, needle) => text.split(needle).length - 1;
@@ -125,8 +111,25 @@ function desktopSurfaceFindings(name, source) {
 /** How a wrong stamp reads in a finding — a stamp naming the other bundle, or none at all. */
 const stampSays = (kind) => (kind === null ? "carries no bundle stamp at all" : `says it is the ${kind} bundle`);
 
+/**
+ * Does the standalone panel take Steam's modules before anything searches them?
+ *
+ * Read off the artefact, where a bundle's modules stand in the order they are
+ * evaluated: the call that takes the maps has to stand before the first
+ * module-scope search, or that search reads an empty map and answers `undefined`
+ * for good.
+ */
+function takesBeforeItSearches(source) {
+  const taken = source.search(/^takeSteamModules\(\);$/m);
+  const searched = source.search(/^(?:const|let|var) [^=\n]*= (?:find[A-Z]\w*|createVarMapping)\(/m);
+  if (taken < 0) return "never takes the modules globals.js left on the window";
+  if (searched < 0) return "holds no module-scope search this check can find, so the order it asserts proves nothing";
+  return taken < searched ? null : "searches Steam's modules before it has taken them";
+}
+
 /** How many of the implementation strings are in *text*. */
-const implementationHits = (text) => DECKY_UI_IMPLEMENTATION.filter((needle) => text.includes(needle));
+const implementationHits = (text) =>
+  [...DECKY_UI_COMPONENTS, ...DECKY_UI_WALK].filter((needle) => text.includes(needle));
 
 function read(name) {
   const path = new URL(name, DIST);
@@ -145,8 +148,8 @@ const report = [];
 //
 // Each string is evidence only while this project writes none of it: one we also
 // write would be in BOTH bundles, so the coexistence bundle's "0 of N" would be a
-// finding about our own source rather than about `@decky/ui`. Comments count —
-// they are what caught this twice — because a probe that survives only through
+// finding about our own source rather than about `@decky/ui`. Comments count,
+// because a probe that survives only through
 // `removeComments` rests on a compiler option instead of on a fact.
 //
 // What is swept is `src/**/*.{ts,tsx}`, which is what the bundles are built from
@@ -160,18 +163,19 @@ const report = [];
   if (sources.length === 0) {
     findings.push("found no sources under src/ to check the probe strings against — the sweep proves nothing empty.");
   }
+  const probes = [...DECKY_UI_COMPONENTS, ...DECKY_UI_WALK];
   const contaminated = new Map();
   for (const relative of sources) {
     const normalized = relative.replace(/\\/g, "/");
     const text = readFileSync(new URL(`../${normalized}`, import.meta.url), "utf8");
-    for (const needle of DECKY_UI_IMPLEMENTATION) {
+    for (const needle of probes) {
       if (text.includes(needle)) contaminated.set(needle, relative);
     }
   }
   // Reported AFTER the loop and from what it found: pushed before it, the line
   // said "none written" two lines above a finding naming one.
   report.push(
-    `probe strings: ${DECKY_UI_IMPLEMENTATION.length}, ${contaminated.size} also written in ` +
+    `probe strings: ${probes.length}, ${contaminated.size} also written in ` +
       `src/**/*.{ts,tsx} (${sources.length} files swept)`,
   );
   for (const [needle, where] of contaminated) {
@@ -182,22 +186,22 @@ const report = [];
   }
 }
 
-// The React bootstrap. It imports `@decky/ui/dist/webpack` and nothing else from
-// the package, so it must carry the sweep and none of the components — and it
+// The React bootstrap. It imports `@decky/ui/dist/module-system` and nothing else
+// from the package, so it must carry the walk and none of the components — and it
 // must never reach for `DFL`, since the whole point of it is the case where
 // Decky has not run.
 {
   const source = read("globals.js");
   const dfl = count(source, "DFL.");
-  // Asked by a string from INSIDE the sweep's own loop rather than by its name:
-  // `initModuleCache` is a word this repository also writes, and a probe our own
-  // sources contain proves nothing about what reached the bundle.
-  const sweep = "Ignoring require error for module";
+  const absent = DECKY_UI_WALK.filter((needle) => !source.includes(needle));
   report.push(
-    `globals.js: ${Buffer.byteLength(source)} B, sweep ${source.includes(sweep) ? "present" : "ABSENT"}, ${dfl} DFL.`,
+    `globals.js: ${Buffer.byteLength(source)} B, ${DECKY_UI_WALK.length - absent.length}/${DECKY_UI_WALK.length} strings of the walk over Steam's modules, ${dfl} DFL.`,
   );
-  if (!source.includes(sweep)) {
-    findings.push("globals.js does not contain @decky/ui's module sweep — every search in it would answer undefined.");
+  if (absent.length > 0) {
+    findings.push(
+      `globals.js is missing ${absent.map((needle) => JSON.stringify(needle)).join(", ")} of @decky/ui's walk over ` +
+        "Steam's modules — every search would answer undefined.",
+    );
   }
   // It is neither of the two panel bundles, so it has no answer to give and is
   // built without the plugin that serves one.
@@ -215,13 +219,13 @@ const report = [];
 // STANDALONE.
 {
   const source = read("index.js");
-  const hits = implementationHits(source);
+  const absent = DECKY_UI_COMPONENTS.filter((needle) => !source.includes(needle));
   const dfl = count(source, "DFL.");
   const kind = stampedKind(source);
   const desktop = desktopSurfaceFindings("index.js", source);
   findings.push(...desktop.found);
   report.push(
-    `index.js (standalone): ${Buffer.byteLength(source)} B, ${hits.length}/${DECKY_UI_IMPLEMENTATION.length} @decky/ui implementation strings, ${dfl} DFL., stamped ${kind ?? "NOTHING"}, desktop surface ${desktop.stamp ?? "UNSTAMPED"}`,
+    `index.js (standalone): ${Buffer.byteLength(source)} B, ${DECKY_UI_COMPONENTS.length - absent.length}/${DECKY_UI_COMPONENTS.length} strings of @decky/ui's components, ${dfl} DFL., stamped ${kind ?? "NOTHING"}, desktop surface ${desktop.stamp ?? "UNSTAMPED"}`,
   );
   if (kind !== "standalone") {
     findings.push(
@@ -230,7 +234,10 @@ const report = [];
         "unstamped it carries a bare import of a module no browser can resolve and never loads at all.",
     );
   }
-  const absent = DECKY_UI_IMPLEMENTATION.filter((needle) => !source.includes(needle));
+  const order = takesBeforeItSearches(source);
+  if (order !== null) {
+    findings.push(`index.js ${order}: every component would be undefined and the panel would never mount.`);
+  }
   if (absent.length > 0) {
     findings.push(
       `index.js is missing ${absent.length} of @decky/ui's implementation strings, so the package is not fully ` +
@@ -254,7 +261,7 @@ const report = [];
   const desktop = desktopSurfaceFindings("index-coexistence.js", source);
   findings.push(...desktop.found);
   report.push(
-    `index-coexistence.js: ${Buffer.byteLength(source)} B, ${hits.length}/${DECKY_UI_IMPLEMENTATION.length} @decky/ui implementation strings, ${dfl} DFL., stamped ${kind ?? "NOTHING"}, desktop surface ${desktop.stamp ?? "UNSTAMPED"}`,
+    `index-coexistence.js: ${Buffer.byteLength(source)} B, ${hits.length} strings of @decky/ui's, ${dfl} DFL., stamped ${kind ?? "NOTHING"}, desktop surface ${desktop.stamp ?? "UNSTAMPED"}`,
   );
   if (kind !== "coexistence") {
     findings.push(
@@ -266,8 +273,8 @@ const report = [];
   if (hits.length > 0) {
     findings.push(
       `index-coexistence.js carries ${hits.length} of @decky/ui's implementation strings, so a second copy of the ` +
-        `package is bundled into it: ${hits.map((needle) => JSON.stringify(needle)).join(", ")}. Loaded beside a ` +
-        `RENDERING Decky this re-executes the modules it is rendering from and kills the Quick Access menu.`,
+        `package is bundled into it: ${hits.map((needle) => JSON.stringify(needle)).join(", ")}. Beside a running ` +
+        `Decky the panel takes the package from Decky's own copy.`,
     );
   }
   if (dfl === 0) {

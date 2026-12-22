@@ -37,8 +37,9 @@ From the debugger port answering to the panel being there:
 | Attach             | one WebSocket to the `SharedJSContext` target's `webSocketDebuggerUrl`                                                                                                           |
 | `Page.enable`      | so `Page.domContentEventFired` arrives; subscribed to before it is enabled, so none is missed                                                                                    |
 | Ask for the marker | `typeof window["__tender_panel__"] !== "undefined"`, and if it is there, whose it is — see [a panel an earlier backend left behind](#a-panel-an-earlier-backend-left-behind)     |
-| Wait until ready   | Steam's module registry, and beside Decky its copy of `@decky/ui` as well                                                                                                        |
+| Wait until ready   | Steam's word that its init has finished, and beside Decky its copy of `@decky/ui` as well                                                                                        |
 | Evaluate           | one expression that claims the marker, imports the chosen bundles in order, and calls the globals installer between importing the bundle that defines it and importing the panel |
+| Read the scopes    | while that expression runs: the scope of each of Steam's modules it asks for — see [below](#reading-the-scopes-of-steams-modules)                                                |
 | Ask again, later   | is Steam's interface still there? — see [the crash watchdog](#the-crash-watchdog)                                                                                                |
 
 After that the loop waits on two subscriptions and nothing else — `Page.domContentEventFired`, which says the marker has
@@ -47,24 +48,62 @@ polls in exactly two places, both before the panel is in: while Steam is still n
 is becoming something the panel can load into.
 
 **A target the debugger lists with no title is not "nothing is open".** Measured on the device from the port answering:
-a target appears at **+0.20 s with an empty title**, the **same** target is renamed `SharedJSContext` at **+0.6 s**, and
-`webpackChunksteamui` is ready at **+0.84 s**. Discovery that read the first miss as a verdict would give up half a
-second before the answer existed, which is why every miss here is retried and the log distinguishes "targets, none named
-yet" from "nothing there".
+a target appears at **+0.20 s with an empty title**, and the **same** target is renamed `SharedJSContext` at **+0.6 s**.
+Discovery that read the first miss as a verdict would give up half a second before the answer existed, which is why
+every miss here is retried and the log distinguishes "targets, none named yet" from "nothing there".
+
+**Ready is Steam's own word** (`_STEAM_READY`, `backend/host/inject/bundles.py`): `App.BFinishedInitBeforeLogin()`, or
+`App.BFinishedInitStageOne()` on a client without the first. A client with neither is never ready, and the log line that
+says so after each minute's wait names the condition that was not met — this one, or beside Decky the wait for its copy.
+
+## Reading the scopes of Steam's modules
+
+Most of what the panel searches for is declared in one of Steam's modules and not exported, and a page cannot read what
+a module declares ([Steam's modules and their scopes](frontend-bundles.md#steams-modules-and-their-scopes)). V8 shows it
+to a debugger, and this backend is one ([ADR-0045](../adr/0045-the-backend-reads-steams-module-scopes-for-the-panel.md),
+`backend/host/inject/module_scopes.py`):
+
+1. The expression opens a **desk** on the window, `__TENDER_MODULE_SCOPES`, before it imports anything, and hands the
+   globals installer the desk's `resolve`. The installer's walk calls it with a function and the module's file name; the
+   desk parks the function under a key and answers with a promise.
+2. Beside the expression, on the same connection, the backend asks the desk for the keys that came in. That question
+   waits in the page until there are some, so nothing polls and no Runtime event is needed.
+3. For each key it takes the function by reference (`Runtime.evaluate`), reads its `[[Scopes]]`
+   (`Runtime.getProperties`), picks the one V8 describes as `Module`, and calls a function on that object
+   (`Runtime.callFunctionOn`) which gives it to the waiting promise. The keys of one round are answered side by side.
+   The scope never leaves the page: it is thousands of live objects of Steam's.
+4. When the globals are installed the desk is closed and taken off the window, and the backend lets go of what it held
+   (`Runtime.releaseObjectGroup`).
+
+**A scope that cannot be read costs that scope alone.** The desk then answers `undefined`, the walk tries the module's
+next function, up to ten for a module, and a module without one is left out of the searches. **Nor can it hold the panel
+up:** one scope has five seconds, and the page answers everything still open with `undefined` after twenty, whatever the
+backend does — both inside the sixty seconds the whole expression has.
+
+**What was read is the page's own count, not the backend's.** The desk keeps which modules it was asked for and which it
+got a scope for, and the expression's answer carries that. INFO says how many were read and how long it took. A WARNING
+says that none was read, that the page could not be asked what it needs, or that the twenty seconds ran out; one more
+names each module that went without its scope, with the reason. A module that exports no function to ask through is
+missing without a line: the walk never asks for it. A module the walk could not import at all is named in a WARNING of
+its own, off the installer's report (`notImported`).
+
+**The panel is told too.** The unread files go to the globals installer and on to the panel, so that
+[the start-up check](frontend-bundles.md#a-load-that-could-not-read-everything) does not take a miss in such a load for
+a change in Steam. The modules that could not be imported are not told to it: whether a healthy load has some is not
+established, and every miss would then ask for a restart of Steam.
+
+Beside a serving Decky Loader none of this happens: the panel uses the modules Decky has resolved.
 
 ## Which bundles, and the rule that cannot bend
 
-**`dist/globals.js` is never loaded where Decky Loader is running.** It carries `@decky/ui`'s module sweep at import
-scope, and re-running that sweep under an interface already rendering from those modules is the crash that takes the Big
-Picture window down — the only crash cause ever observed here
-([frontend bundles](frontend-bundles.md#why-two-copies-of-the-panel)).
+| The machine                                | Loaded                        | Why                                                                                     |
+| ------------------------------------------ | ----------------------------- | --------------------------------------------------------------------------------------- |
+| Decky Loader is not serving                | `globals.js`, then `index.js` | the normal case: Tender installs the React globals and searches Steam's modules itself  |
+| Decky Loader is serving                    | `index-coexistence.js` alone  | the loader has installed those globals, resolved the modules and holds a loaded package |
+| Decky Loader is serving, but it is too old | nothing                       | [below](#beside-a-decky-loader-that-is-too-old)                                         |
 
-So there are two answers and they are not two spellings of one thing:
-
-| The machine                 | Loaded                        | Why                                                                      |
-| --------------------------- | ----------------------------- | ------------------------------------------------------------------------ |
-| Decky Loader is not serving | `globals.js`, then `index.js` | nothing else is loading into Steam, so Tender installs the React globals |
-| Decky Loader is serving     | `index-coexistence.js` alone  | the loader has installed those globals and holds a loaded `@decky/ui`    |
+**`dist/globals.js` and `dist/index.js` are never loaded where Decky Loader is running**
+([frontend bundles](frontend-bundles.md#two-panel-bundles)).
 
 **Importing the React bootstrap installs nothing — calling it does.** That bundle only defines `installGlobals` and
 leaves it on the window; the expression calls it by name between importing the bundle that defines it and importing the
@@ -87,9 +126,29 @@ It is still not "Decky is rendering", and the remaining gap is left on the safe 
 ago has not injected yet and this reads it as serving. That costs a machine with Decky nothing — it gets the bundle that
 shares Decky's copy, which is what it wants either way.
 
-Beside a serving Decky the injector then WAITS for `DFL` before loading, which is not a reading of whether Decky is
-there (the machine has already answered that) but a wait for something known to be coming: `DFL` was still `undefined`
-at +4.65 s on the reference machine, and Decky had finished at +10.6 s with ten plugins.
+Beside a serving Decky the injector then WAITS for `DFL` with its resolved modules (`DFL.moduleScopes`) before loading,
+which is not a reading of whether Decky is there (the machine has already answered that) but a wait for something known
+to be coming.
+
+### Beside a Decky Loader that is too old
+
+Decky Loader 3 ships `@decky/ui` 4, which searches the webpack registry Steam no longer has. Tender's panel cannot run
+on that copy and may not bring its own, so nothing is loaded. The [card](#the-load-failure-card) says to update Decky
+Loader or remove it, and to restart Steam. Tender itself needs no Decky.
+
+**The age is read from what Decky serves**, not from the window: there, an old Decky and one that is still starting look
+the same. `GET http://127.0.0.1:1337/frontend/index.js` is the loader's own frontend, which it serves without its token.
+The published builds from 3.0.0 to 3.3.1 spell `Setting up Webpack` in it, 4.0.0 spells `_deckyModuleResolverInternals`
+instead (`read_decky_age`, `backend/host/inject/machine.py`). The answer is one of three: **current**, **too old** —
+only the first mark without the second — or **unknown**, with the reason: a frontend with neither mark, or one that did
+not arrive whole within five seconds, headers included. An unknown Decky is not called old. The injector waits for `DFL`
+as it does for a current one, and logs each kind of reason once. The request goes to the loopback address itself: it
+follows no redirect and no proxy setting.
+
+A refusal is not a load. It claims [the marker](#the-marker), so the same backend tells a context once, and it is no
+attempt [the crash watchdog](#the-crash-watchdog) counts. It leaves nothing in the context but its card, so a later
+backend that finds a refusal's marker treats the context as empty: it chooses again, takes the old card away and loads
+what now fits, without reloading Steam's interface.
 
 ## The marker
 
@@ -102,14 +161,20 @@ Decky starting beside us does not rebuild the context.
 The expression claims the marker BEFORE it imports anything, so a second evaluation cannot load the panel twice. It
 holds the marker even when the import fails, which is what stops a broken bundle being retried into the same context —
 the [load-failure card](#the-load-failure-card) explains that state instead. It also keeps a restarted backend out of
-that context: a failed load can leave the modules `@decky/ui`'s sweep re-executed, and part of the panel, behind, and a
-marker naming an earlier backend is what sends the new one to
-[the recovery's rebuild](#a-panel-an-earlier-backend-left-behind) instead.
+that context: a failed load can leave the globals, and part of the panel, behind, and a marker naming an earlier backend
+is what sends the new one to [the recovery's rebuild](#a-panel-an-earlier-backend-left-behind) instead.
 
-The marker is an object: the version of Tender that wrote it, which panel bundle it loaded, and an **instance** — a
-random value each backend process makes for itself at start-up. The instance is what lets a process tell its own panel
-from one an earlier process loaded. It is not the token and authorises nothing; a marker written before markers carried
-one reads as an empty instance, which no running process has.
+The marker is an object: the version of Tender that wrote it, which panel bundle it loaded — or that it refused to load
+one — and an **instance** — a random value each backend process makes for itself at start-up. The instance is what lets
+a process tell its own panel from one an earlier process loaded. It is not the token and authorises nothing; a marker
+written before markers carried one reads as an empty instance, which no running process has.
+
+**The marker also holds how the load went.** The debugger connection can go, or the sixty seconds run out, while the
+expression is still working; the backend then logs that the outcome is unknown. When it attaches again and finds its own
+marker, it asks the marker once for that outcome and reports it as it would have, with the reasons it already knew for
+scopes that could not be read, and where a card is up it listens for its button on the new connection. An outcome that
+does not come either is one WARNING that says to restart Steam; the button is listened for all the same, since the card
+can still come. Either way [the crash record](#the-crash-watchdog) of that load is closed without being counted.
 
 ## A panel an earlier backend left behind
 
@@ -122,10 +187,11 @@ it and no playtime.
 
 **How the backend knows.** Whenever the injector finds a marker, it asks whose it is. Its own instance means a panel it
 loaded — the ordinary case after the debugger connection was lost and re-attached — and is left alone. Any other
-instance is a panel no running backend can reach, because the single-instance lock allows one backend at a time. A
-marker whose owner cannot be read is treated as the process's own, so an unanswered question never reloads anything. A
-refused knock on the port is deliberately not a signal: any page can send one, and it says nothing about what is loaded
-in Steam. The knock is answered, though — the panel is told, below.
+instance is a panel no running backend can reach, because the single-instance lock allows one backend at a time — unless
+the marker is [a refusal's](#beside-a-decky-loader-that-is-too-old), which has no panel behind it. A marker whose owner
+cannot be read is treated as the process's own, so an unanswered question never reloads anything. A refused knock on the
+port is deliberately not a signal: any page can send one, and it says nothing about what is loaded in Steam. The knock
+is answered, though — the panel is told, below.
 
 **What it does about it** (`backend/host/inject/recovery.py`):
 
@@ -277,9 +343,9 @@ What is watched instead is the other side of it:
 2. **The check sits ten seconds after the injection** — three times the one measured interval between the evaluate
    returning and the targets going. Waiting longer costs only a record staying open a few seconds more; waiting less
    would record a crash as a survival.
-3. **An attempt nothing could be established about is not counted.** If the debugger stopped answering, if the backend
-   is shutting down, if there was no other page target when the panel was loaded, or if this backend itself took the
-   interface away since the panel was loaded
+3. **An attempt nothing could be established about is not counted.** If the debugger stopped answering, if the load's
+   own answer was lost, if the backend is shutting down, if there was no other page target when the panel was loaded, or
+   if this backend itself took the interface away since the panel was loaded
    ([a panel an earlier backend left behind](#a-panel-an-earlier-backend-left-behind)), there was no collapse of the
    panel's making to observe — and an unobserved attempt recorded as a failure would stop the injection over a user
    closing Steam.
@@ -312,7 +378,12 @@ what this reading is for.
 
 For the other failure: the interface is alive and our bundle does not mount. The evaluated expression catches it and
 draws a small card into Steam's own document naming Tender's version, Steam's build, the log path, where releases are
-listed, and the reason the import gave.
+listed, and the reason the import gave. It draws the same card, with Decky Loader's releases in place of Tender's, where
+[Decky Loader is too old](#beside-a-decky-loader-that-is-too-old), and once more where the panel was loaded and cannot
+be opened, or may not be: one of the two Quick Access menus Tender's entry goes into was not found and no toast can say
+so ([the start-up check](frontend-bundles.md#the-start-up-check)). The panel exports `unreachable()`, which answers the
+reason and which of three cards says it (`UNREACHABLE_CARDS`): Tender runs and its panel cannot be opened, Tender runs
+and may be missing from the Quick Access menu, or Tender did not start. The expression calls it after the import.
 
 **It is not a React component and it fetches nothing.** Its own subject is that Steam's React globals may be missing,
 and a second file fetched at the moment of failure could fail for the reason the first one did. It is plain nodes built
@@ -326,17 +397,20 @@ happens to that button. A fixed overlay that swallowed input would be worse than
 
 ### One button, and an address in plain text
 
-The card carries exactly one action — **Stop trying until Tender restarts** — and the releases address as text.
+The card carries exactly one action and the releases address as text. Where nothing was loaded the action is **Stop
+trying until Tender restarts**. Where the panel was loaded there is nothing to stop, and the backend goes on serving it
+over the debugger connection — the running apps, the focus pin — so the button there is **Close**: it takes the card off
+the screen and tells the backend nothing.
 
-The button reaches this process through a **debugger binding** (`Runtime.addBinding`), which is the whole of the card's
-way back: the card holds no token, opens no socket of its own, and the backend grows no route for it. Pressed, it sends
-one word, the injector stops loading anything into Steam for the rest of this process, and the card is taken off the
-screen. "Restart" there means **this backend's own process** — not Steam, not the machine — and the card says so under
-the button, because that is the word a reader is most likely to get wrong.
+The stop button reaches this process through a **debugger binding** (`Runtime.addBinding`), which is the whole of the
+card's way back: the card holds no token, opens no socket of its own, and the backend grows no route for it. Pressed, it
+sends one word, the injector stops loading anything into Steam for the rest of this process, and the card is taken off
+the screen. "Restart" there means **this backend's own process** — not Steam, not the machine — and the card says so
+under the button, because that is the word a reader is most likely to get wrong.
 
 Two properties of the binding decide where it is installed:
 
-- It goes on **before** the source that may draw the card is evaluated, so the button is wired from the moment it
+- It goes on **before** the source that may draw the card is evaluated, so the stop button is wired from the moment it
   exists. Whether it is drawn at all is the injector's answer: `Runtime.addBinding` is asked first, and a refusal is
   carried into the card as "no button", because a button that cannot report a press is worse here than none.
 - It is **re-installed on every injection** rather than once per attachment. Whether a binding survives a JS-context
@@ -344,8 +418,9 @@ Two properties of the binding decide where it is installed:
   button.
 
 `Runtime.bindingCalled` is a Runtime-domain event, so it arrives only while that domain is enabled — and enabling it
-turns on every other Runtime event for that connection. So it is enabled **only once a card is up**: after a load that
-failed, where the card is the only thing left to act on, and never on the path where the panel came up.
+turns on every other Runtime event for that connection. So it is enabled **only where a stop button is up, or may still
+come** from a load that never said how it went. Where the callback cannot be installed on a later connection while such
+a button is on screen, a WARNING says that pressing it only takes the card away.
 
 **Checking for an update is text rather than a button.** Installing one is an action of the panel's, under Settings ›
 Updates, and the panel is what did not load; and no way to open a web page out of Steam's UI has been measured here, so
@@ -385,8 +460,11 @@ evaluates it against a stub `window` with just enough of a document for the card
 one. So the order (import, install, import), the refusals that keep the panel out, and the sentence each refusal carries
 are exercised rather than read off the text.
 
-What that harness cannot see is Steam. It stands in for the page, so nothing in it says whether `@decky/ui`'s searches
-find anything, what the real installer answers against a real module registry, or whether the card is legible on a
+Reading the scopes is tested against a real V8 (`test_module_scopes.py`): the page there is a node process with its
+inspector open, and the modules are small ones the tests write.
+
+What those harnesses cannot see is Steam. They stand in for the page, so nothing in them says whether `@decky/ui`'s
+searches find anything, what the real installer answers against Steam's modules, or whether the card is legible on a
 handheld. Those stay device tests: whether the panel appears, whether a forced context rebuild brings it back, whether
 the card draws where a broken bundle is served, and whether a backend restart with Steam open brings the panel back — in
 Game Mode above all, where none of it has been measured.

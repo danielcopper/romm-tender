@@ -18,7 +18,7 @@
   "packageManager": "pnpm@10.29.3",
   "license": "GPL-3.0-only",
   "dependencies": {
-    "@decky/ui": "^4.11.6"
+    "@decky/ui": "^5.0.4"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.4",

@@ -3,7 +3,7 @@ import { Focusable, type GamepadEvent } from "@decky/ui";
 import type { WideTabsProps } from "../utils/deckyUiInternals";
 
 /**
- * A stand-in for Steam's tabbed page, which is a webpack probe with no answer
+ * A stand-in for Steam's tabbed page, which is a search with no answer
  * under happy-dom: a tab button per tab, marked `aria-selected` while it is the
  * active one and holding its title and its `renderTabAddon`, and the active
  * tab's content. Steam's own falls back to the first
@@ -11,7 +11,7 @@ import type { WideTabsProps } from "../utils/deckyUiInternals";
  *
  * The active id it is handed stands on its root as `data-active-tab`.
  *
- * B is wired the way Steam's is (`steamui/sp.js`, the tabbed page): the content
+ * B is wired the way Steam's is (its tabbed page): the content
  * takes it to put focus on the active tab unless `cancelSkipTabHeader` is
  * passed, the page as a whole hands it to `onCancelFromTabHeader`, and a
  * handler stops it unless it answers `false`.

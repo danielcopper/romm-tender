@@ -189,8 +189,8 @@ export async function executeVersionSwitch(options: VersionSwitchOptions): Promi
     if (!broadcast && isPruneLeaseAdmissionCurrent(admission)) onUnbroadcastSwitch?.();
   };
 
-  // Keep the toast body short (Steam truncates it to one line) and put the
-  // backend detail in the subtext so the reason is readable (#1359).
+  // Keep the toast body short (the desktop popup gives it one line beside a
+  // subtext) and put the backend detail in the subtext so the reason is readable.
   const handleSwitchFailure = (result: SwitchVersionFailure | SwitchVersionUnsyncedSaves): void => {
     if (result.reason === "server_unreachable") reportServerReachable(false);
     if (!isPruneLeaseAdmissionCurrent(admission)) return;

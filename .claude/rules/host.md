@@ -86,7 +86,8 @@ Every request path goes through `lib.path_safety.safe_join`, which resolves syml
 
 ## 7. The injection puts the token in one place and the panel in one context
 
-`host/inject/` evaluates one expression into Steam's renderer. Four properties of it have no check at all.
+`host/inject/` evaluates one expression into Steam's renderer, and reads the scopes of Steam's modules for it while it
+runs. Four properties of it have no check at all.
 
 **The token goes into the addresses and one field beside them, and nowhere a press or a log can reach it.** The panel
 reads its port and its token off the URL it was imported from (`api/host.ts` hands `import.meta.url` to
@@ -99,22 +100,24 @@ covers stderr and the page, which it does not.
 **The marker is claimed before anything is imported, and kept when the import fails.** `window.__tender_panel__` is the
 whole of how a context says it already carries the panel — a JS-context rebuild wipes it and nothing short of one does —
 so claiming it afterwards lets a second evaluation load the panel twice, and dropping it on failure retries a broken
-bundle into the same context for ever. It keeps a restarted backend out of that context too
-([the marker](../../docs/architecture/loading-the-panel.md#the-marker)). Pinned in `tests/host/inject/test_bootstrap.py`
-— `TestTheMarker` for the order, `TestWhoseMarkerItIs::test_a_load_that_failed_keeps_the_marker` for two causes of a
-failed load, a refused global and a panel that throws, run under node.
+bundle into the same context for ever. It keeps a restarted backend out of that context too, unless it is a refusal's,
+which loaded nothing ([the marker](../../docs/architecture/loading-the-panel.md#the-marker)). Pinned in
+`tests/host/inject/test_bootstrap.py` — `TestTheMarker` for the order,
+`TestWhoseMarkerItIs::test_a_load_that_failed_keeps_the_marker` for two causes of a failed load, a refused global and a
+panel that throws, run under node.
 
 **The load-failure card may not take the machine over.** Whether Steam's controller focus reaches a node appended to its
 document from outside its React tree is not established here, so the card is built so that it does not matter: drawn
 `pointer-events: none` everywhere except its one button, which keeps every control underneath reachable whatever happens
 to that button. A full-screen overlay here would be worse than the fault it reports.
 
-**That button's only way back is a debugger binding, and the domain it needs is enabled only when a card exists.**
-`Runtime.addBinding` goes on before the source that may draw the card is evaluated and is re-installed on every
-injection, because whether a binding survives a JS-context rebuild is not established here. `Runtime.enable` is what
-makes a press arrive — and it turns on every other Runtime event for that connection — so it is called only after a load
-that failed, never on the path where the panel came up. A refused binding is carried into the card as "no button": a
-button that cannot report a press is worse on that card than none.
+**The stop button's only way back is a debugger binding, and the domain it needs is enabled only for that button.** Only
+the card over a loaded panel has another, which closes it and tells the backend nothing. `Runtime.addBinding` goes on
+before the source that may draw the card is evaluated and is re-installed on every injection, because whether a binding
+survives a JS-context rebuild is not established here. `Runtime.enable` is what makes a press arrive — and it turns on
+every other Runtime event for that connection — so it is called only where a stop button is up or may still come. A
+refused binding is carried into the card as "no button": a button that cannot report a press is worse on that card than
+none.
 
 Which bundles are loaded, and the record that stops the injection when it takes the interface down, are in the invariant
 register's `docs/architecture/invariants/host.md` — they span more than this package.

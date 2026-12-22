@@ -6,8 +6,7 @@
  *
  * **Nothing here is reachable from a test**: a suite that faked the document,
  * the fibers and the patcher would assert against a tree written for it and
- * would pass whatever Steam does. `qam/installEntry.tsx` and
- * `bigpicture/patches/installGamePagePatch.ts` are exempt for the same reason.
+ * would pass whatever Steam does.
  *
  * Nothing takes the patch back, for the reason `qam/installEntry.tsx` gives for
  * its own.

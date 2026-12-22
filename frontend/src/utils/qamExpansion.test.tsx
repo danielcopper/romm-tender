@@ -10,7 +10,8 @@
  *
  * `quickAccessMenuClasses` is read once at module scope (the probe answers the
  * same value for the process), so each test loads a fresh copy of the module
- * through `loadQamExpansion` with the probe value it wants.
+ * through `loadQamExpansion` with the probe value it wants, on a client that
+ * uses the classes it says.
  */
 
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
@@ -22,8 +23,8 @@ import type { QamWidthInstall } from "./qamWidthPatch";
 // --- The QAM's own visibility, backed by a store the tests flip. It keeps its
 // own stub rather than taking test-setup.ts's, whose `() => true` cannot drive
 // the clear-on-close path. Every first-party import of the module under test
-// that reaches Steam is mocked here — this one, installQamWidthPatch and
-// deckyUiInternals — so nothing in this graph reaches @decky/ui.
+// that reaches Steam is mocked here — this one, installQamWidthPatch,
+// deckyUiInternals and steamScopes — so nothing in this graph reaches @decky/ui.
 let qamVisible = true;
 const visibilityListeners = new Set<() => void>();
 const subscribeVisibility = (onChange: () => void) => {
@@ -49,12 +50,18 @@ const PROBE_CLASSES = { ActiveTab: ACTIVE_TAB_CLASS, TabGroupPanel: TAB_PANEL_CL
 type QamExpansion = typeof import("./qamExpansion");
 
 /**
- * A fresh copy of the module with `classes` as the webpack probe's answer.
+ * A fresh copy of the module with `classes` as the search's answer.
  * `vi.doMock` rather than a hoisted `vi.mock`: the hoisted factory's result is
  * cached for the file, so both probe outcomes could not be exercised in one run.
  */
-async function loadQamExpansion(classes: Record<string, string> | undefined): Promise<QamExpansion> {
+async function loadQamExpansion(
+  classes: Record<string, string> | undefined,
+  inSteam: readonly string[] = Object.values(PROBE_CLASSES),
+): Promise<QamExpansion> {
   vi.resetModules();
+  vi.doMock("./steamScopes", () => ({
+    classInUse: (name: string | undefined) => (name !== undefined && inSteam.includes(name) ? name : undefined),
+  }));
   vi.doMock("./deckyUiInternals", () => ({ quickAccessMenuClasses: classes, Tabs: undefined }));
   return await import("./qamExpansion");
 }
@@ -380,9 +387,13 @@ describe("useWideQamPanel", () => {
     expect(css).toContain("padding-bottom: 0");
   });
 
-  it("falls back to the panel's id prefix when the probe is undefined", async () => {
-    const mod = await loadQamExpansion(undefined);
-    const { host } = mountQamDom();
+  it.each([
+    ["the package names no class", undefined],
+    ["the running client no longer uses the class", PROBE_CLASSES],
+  ])("falls back to the panel's id prefix where %s", async (_why, classes) => {
+    const mod = await loadQamExpansion(classes, []);
+    const { host, panelParent } = mountQamDom();
+    panelParent.className = "newer";
     renderWidePage(mod, host);
 
     const css = wideStyles(mod.WIDE_ROOT_CLASS)[0]?.textContent ?? "";

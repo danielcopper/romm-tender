@@ -18,8 +18,8 @@
  * one happened before it renders anything.
  *
  * **One name missing means one predicate went stale. All of them missing means
- * something more basic** — the globals bundle never ran, or Steam's module
- * registry was read before it was complete. That difference is the single fact
+ * something more basic** — the globals bundle never ran, or Steam's modules were
+ * read before they were complete. That difference is the single fact
  * that leads to a repair, so it is what `describeFailure` reports — together
  * with WHOSE copy of `@decky/ui` ran the stale predicate, which is not the same
  * in the two panel bundles and is answered by `searchingCopy.ts`.
@@ -36,9 +36,9 @@
  * ## What this file can and cannot see
  *
  * **Nothing this check asks is answered by Steam's RUNTIME STATE.** Every entry
- * below reads Steam's module registry or a global our own bootstrap installed —
- * one registry, the same one in Big Picture and in the desktop client — and not
- * what Steam has mounted or focused. A name answered that way has no verdict to
+ * below reads Steam's modules or a global our own bootstrap installed — the same
+ * modules in Big Picture and in the desktop client — and not what Steam has
+ * mounted or focused. A name answered that way has no verdict to
  * give at the moment this runs and belongs in {@link ASKED_LIVE}, whose entries
  * are asked by their own consumers when they are needed.
  *
@@ -83,6 +83,7 @@ import {
   FriendsUIStore,
   NotificationStore,
   QuickAccessMenuBrowserView,
+  QuickAccessMenuEmbedded,
   ToastRenderer,
   appActionButtonClasses,
   appDetailsClasses,
@@ -91,8 +92,11 @@ import {
   quickAccessMenuClasses,
   toastClasses,
 } from "../utils/deckyUiInternals";
+import type { QuickAccessLoss } from "../utils/startupMissNotice";
+import { clientUsesClass } from "../utils/steamScopes";
 import type { SearchingCopy } from "./searchingCopy";
 import type { MissedName } from "./startupMiss";
+import { unreadSteamModules } from "./steamModuleHandover";
 import type { SteamFeature } from "./steamInternals";
 
 /**
@@ -195,9 +199,12 @@ const truthyUnexported = (
 });
 
 /**
- * A member Tender reads by name off a class map, asked only of a map that is
- * there: a missing map is its own entry's miss, and counting its members as
- * well would charge a search of `@decky/ui`'s to Tender ({@link searchOwner}).
+ * A member Tender reads by name off a class map, asked of the running client
+ * (`docs/architecture/frontend-bundles.md`, "The class table").
+ *
+ * Asked only of a map that is there: a missing map is its own entry's miss, and
+ * counting its members as well would charge a name of `@decky/ui`'s to Tender
+ * ({@link searchOwner}).
  */
 const classMapMember = <M extends object>(
   mapName: string,
@@ -209,15 +216,20 @@ const classMapMember = <M extends object>(
   name: `${mapName}.${member}`,
   found: () => {
     const classes = map();
-    return classes === undefined || Boolean(classes[member]);
+    if (classes === undefined) return true;
+    const className = classes[member];
+    return typeof className === "string" && clientUsesClass(className);
   },
   deckyUiExport: false,
   absenceCost,
   ...(features.length > 0 ? { features } : {}),
 });
 
-/** The search Tender's Quick Access entry rests on, named once for the check and for the toast its miss raises. */
-export const QUICK_ACCESS_LOOKUP = "QuickAccessMenuBrowserView";
+/** The searches Tender's Quick Access entry rests on, named once for the check and for what is said of a miss. */
+export const QUICK_ACCESS_LOOKUPS = {
+  browserView: "QuickAccessMenuBrowserView",
+  embedded: "QuickAccessMenuEmbedded",
+} as const;
 
 /**
  * The searches a toast is raised through, named once.
@@ -250,24 +262,11 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // panel's failure when they are absent is indistinguishable from a stale
   // predicate, while the repair is completely different.
   //
-  // **Only `SP_REACTDOM` can ever report missing from inside this bundle**, and
-  // the other two are here for a different reader. Measured by parsing both
-  // built artefacts and keeping the references that stand outside every function
-  // body: `SP_REACT` and `SP_JSX` are each read at one such site and
-  // `SP_REACTDOM` at none, in both bundles. In `dist/index.js` the two sites are
-  // lines 852 (react-icons' `IconContext`) and 4969 (a module-scope `SP_JSX.jsx`
-  // from `PlatformDetail.tsx`); in `dist/index-coexistence.js` the same two are
-  // at 231 and 4348. All four run before `definePanel`'s factory can be
-  // obtained, so with either global unset the bundle throws at import, this
-  // check never runs, and nothing it would have said is written anywhere.
-  //
-  // They are listed anyway because these three names are also what
-  // `GlobalsReport.installed` answers for, and that report is there for the
-  // injector to read out of `dist/globals.js` — a bundle that imports none of
-  // this — before it decides whether to load the panel at all (#1900). Nothing
-  // reads it yet. Once something does, a panel that would throw at import is
-  // never loaded, which is the whole value of the guard in `steamGlobals.ts`
-  // that keeps a missed JSX search from reporting as a hit.
+  // **Only `SP_REACTDOM` can report missing from inside this bundle**: the other
+  // two are read at module scope in its import graph, so a panel loaded without
+  // one of them throws at import and this check never runs. They are listed
+  // anyway because these three names are also what `GlobalsReport.installed`
+  // answers for, which is what the injector reads before it imports the panel.
   truthyUnexported("SP_REACT", "panel", () => window.SP_REACT),
   truthyUnexported("SP_REACTDOM", "panel", () => window.SP_REACTDOM),
   truthyUnexported("SP_JSX", "panel", () => window.SP_JSX),
@@ -299,8 +298,10 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
 
   // The class maps and the glyph, which `deckyUiInternals.ts` already types
   // honestly. A missing class map does not throw: every read is either
-  // optional-chained or guarded by one that is — `qamExpansion.ts:50` is a
-  // plain member read, reached only from the true arm of line 49's `?.` test.
+  // optional-chained or guarded by one that is.
+  //
+  // In the standalone bundle these entries always answer: one missing means a
+  // Decky Loader whose copy lacks the name.
   //
   // What the absence costs is per map and is a table rather than a paragraph,
   // because a paragraph is summarised and a cell is checked. Every row below
@@ -312,9 +313,9 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // | --- | --- | --- | --- |
   // | `appActionButtonClasses` | every button branch of `CustomPlayButton` (`bigpicture/CustomPlayButton.tsx`), for `PlayButtonContainer` / `PlayButton` / `Green` / `Throbber` | the class is simply absent — dropped from the list (`.filter(Boolean)`), replaced by `""`, or left undefined where it is the whole of the prop | our own play and download buttons keep their shape and lose Steam's, so a box of ours no longer matches the ones beside it |
   // | `appDetailsClasses` | `InnerContainer` in `findInsertionPoint` (`bigpicture/patches/gameDetailPatch.tsx:90`); `AppDetailsOverviewPanel` in the patch handler `registerGameDetailPatch` installs (`:217`, and its debug line `:222`) | `findInsertionPoint` returns `undefined`; the wrapper takes `""` | `InnerContainer` is a mark on a node of STEAM's, so without it the handler finds no insertion point and returns the tree untouched — no Tender section on the game page at all. Without `AppDetailsOverviewPanel` the wrapper is still inserted, outside `InnerContainer`'s flex and scroll layout |
-  // | `basicAppDetailsSectionStylerClasses` | `PlaySection` in an unnamed `useEffect` of `CustomPlayButton` (`CustomPlayButton.tsx:253`) and on our own row in `RomMPlaySection` (`bigpicture/RomMPlaySection.tsx:991`); also `dumpTree` (`gameDetailPatch.tsx:147-156`) | the effect does not call `hideNativePlaySection`; the row takes `""`; the dump prints `UNDEFINED` | the same member is both kinds at once: it names a node of Steam's for the hide, so Steam's own play section stays on screen beside ours, and a node of ours for the row's styling |
+  // | `basicAppDetailsSectionStylerClasses` | `PlaySection` in an unnamed `useEffect` of `CustomPlayButton` (`CustomPlayButton.tsx:260`) and on our own row in `RomMPlaySection` (`bigpicture/RomMPlaySection.tsx`); also `dumpTree` (`gameDetailPatch.tsx:147-156`) | the effect does not call `hideNativePlaySection`; the row takes `""`; the dump prints `UNDEFINED` | the same member is both kinds at once: it names a node of Steam's for the hide, so Steam's own play section stays on screen beside ours, and a node of ours for the row's styling |
   // | `playSectionClasses` | `Container` in `dumpTree` alone (`gameDetailPatch.tsx:135-143`) | the dump prints `UNDEFINED` and skips the tree search it guards | one line of a debug dump that runs at most once per load names no class. Nothing a user can see |
-  // | `quickAccessMenuClasses` | `TabGroupPanel` at module scope (`utils/qamExpansion.ts:49-51`), read into the selectors of the injected sheet (`:104-105`); `ActiveTab` in `useWideQamPanel`'s effect (`:188`); `ViewPlaceholder` and `Expanded` in `installQamWidthPatch` (`utils/installQamWidthPatch.ts:29-30`); `Title` in `buildEntry` (`qam/quickAccessEntry.tsx:151`), as the entry's heading | `TAB_PANEL_SELECTOR` becomes `PANEL_ID_SELECTOR`, the panel's id; `owningTabActive` defaults to true (`:195`, the default argued just above it) and the `MutationObserver` guarded at `:209` is never constructed; `installQamWidthPatch` wraps nothing; the heading's `className` is `undefined` | the sheet matches the panel by id instead of by class, and the expansion is taken whether or not the page's own tab is the active one and is not re-synced on a tab switch — a leaked expansion the QAM-close and unmount paths still clear; the wide pages stay at Steam's narrow width, their right-hand part off-screen; and Settings › Updates counts its release as seen on whichever tab is active, while the menu is open. The heading is still drawn, unstyled, at body size |
+  // | `quickAccessMenuClasses` | `TabGroupPanel` and `ActiveTab` at module scope (`utils/qamExpansion.ts`), the first for the selectors of the injected sheet, the second for `useWideQamPanel`'s effect; `ViewPlaceholder` and `Expanded` in `installQamWidthPatch` (`utils/installQamWidthPatch.ts:29-30`); `Title` in `buildEntry` (`qam/quickAccessEntry.tsx:151`), as the entry's heading | `TAB_PANEL_SELECTOR` becomes `PANEL_ID_SELECTOR`, the panel's id; `owningTabActive` defaults to true (the default argued just above it) and the `MutationObserver` is never constructed; `installQamWidthPatch` wraps nothing; the heading's `className` is `undefined` | the sheet matches the panel by id instead of by class, and the expansion is taken whether or not the page's own tab is the active one and is not re-synced on a tab switch — a leaked expansion the QAM-close and unmount paths still clear; the wide pages stay at Steam's narrow width, their right-hand part off-screen; and Settings › Updates counts its release as seen on whichever tab is active, while the menu is open. The heading is still drawn, unstyled, at body size |
   //
   // Three of the five block the panel, and that is the status quo rather than a
   // reading of the table: see {@link AbsenceCost} for what moving one off it
@@ -329,12 +330,11 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // The only one of the five maps that styles nothing at all — the table above
   // has its reads and what they cost. What is not in the table: it is a
   // `@decky/ui` export, which is what separates it from the glyph below. In the
-  // coexistence bundle the search behind it is DECKY's, so its repair is not
-  // Tender's to name.
+  // coexistence bundle the map is DECKY's, so its repair is not Tender's to name.
   truthy("playSectionClasses", "diagnostic", () => playSectionClasses),
   truthy("quickAccessMenuClasses", "panel", () => quickAccessMenuClasses),
   // `@decky/ui` does not export the controller glyph at all —
-  // `deckyUiInternals.ts` reaches it with a `findModule` predicate of our own,
+  // `deckyUiInternals.ts` reaches it with a predicate of our own,
   // so it is our search in both bundles.
   //
   // The one name whose absence is cosmetic. Both its consumers draw something
@@ -351,47 +351,53 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // declines to push at all while one is missing; why, and why the error
   // boundary is one of the three, is on `docs/architecture/frontend-bundles.md`.
   //
-  // The renderer is a module probe of ours and the store is a global Steam
+  // The renderer is a search of ours and the store is a global Steam
   // installs, so neither is a `@decky/ui` export. The error boundary is one.
   truthyUnexported(NOTIFICATION_LOOKUPS.renderer, "feature", () => ToastRenderer, "notifications"),
   truthyUnexported(NOTIFICATION_LOOKUPS.store, "feature", () => NotificationStore, "notifications"),
   truthy(NOTIFICATION_LOOKUPS.errorBoundary, "feature", () => ErrorBoundary, "notifications"),
-  // The class names Steam draws its own notifications with. Without them the
-  // toast still appears and still says what it says, in an unstyled box —
-  // `utils/steamToast.tsx` reads every one of them optionally, so a miss costs
-  // the layout and nothing else.
-  truthyUnexported("toastClasses", "appearance", () => toastClasses, "notificationLook"),
+  // `utils/steamToast.tsx` reads every one of these optionally, so a miss costs
+  // the Big Picture popup's box and the look of the entry in the notification
+  // list, and no toast.
+  truthy("toastClasses", "appearance", () => toastClasses, "notificationLook"),
+  classMapMember("toastClasses", () => toastClasses, "ShortTemplate", "appearance", "notificationLook"),
 
-  // The module Steam draws its game page's route from, which is where Tender's
+  // The component Steam draws its game page's route with, which is where Tender's
   // own section is installed (`bigpicture/patches/installGamePagePatch.ts`). A
-  // search of ours in both bundles: `@decky/ui` reads the module registry and
-  // never the factory sources this one matches on, so no copy of the package
-  // can be asked about the name.
+  // search of ours in both bundles.
   //
   // It costs a feature and never the panel: with it missing every page of the
   // panel renders and works, and what is lost is Steam's game page carrying no
   // Tender section — no play button of ours, no game info panel.
-  truthyUnexported("AppDetailsRoute", "feature", () => AppDetailsRoute().length > 0, "gamePage"),
+  truthyUnexported("AppDetailsRoute", "feature", () => AppDetailsRoute, "gamePage"),
+  classMapMember("appDetailsClasses", () => appDetailsClasses, "InnerContainer", "feature", "gamePage"),
+  classMapMember("appDetailsClasses", () => appDetailsClasses, "AppDetailsOverviewPanel", "feature", "gamePage"),
+  classMapMember(
+    "basicAppDetailsSectionStylerClasses",
+    () => basicAppDetailsSectionStylerClasses,
+    "PlaySection",
+    "feature",
+    "gamePage",
+  ),
 
-  // The module Steam draws its Quick Access menu with, which Tender's own entry
+  // The component Steam draws its Quick Access menu with, which Tender's own entry
   // is installed into (`qam/installEntry.tsx`). A search of ours in both
   // bundles. It costs a feature rather than the panel: without it the panel is
   // built and cannot be reached, and the game page's section, the launch check
   // and the save sync around a game still run — the fallback page would take
-  // those away and be just as unreachable. So the notice on Main, which only
-  // the panel shows, cannot carry it either: the factory raises a toast instead
-  // (#2509 D10).
-  truthyUnexported(QUICK_ACCESS_LOOKUP, "feature", () => QuickAccessMenuBrowserView, "quickAccess"),
+  // those away and be just as unreachable.
+  truthyUnexported(QUICK_ACCESS_LOOKUPS.browserView, "feature", () => QuickAccessMenuBrowserView, "quickAccess"),
+  truthyUnexported(QUICK_ACCESS_LOOKUPS.embedded, "feature", () => QuickAccessMenuEmbedded, "quickAccessEmbedded"),
 
-  // What the wrapper on Steam's QAM host reads (`utils/installQamWidthPatch.ts`):
-  // the store whose flag it widens on, a search of ours in both bundles, and the
-  // two classes it reads off the QAM's class map. What losing any of them costs
-  // is on `docs/architecture/frontend-bundles.md`, "The start-up check".
+  // What losing any of these costs is on `docs/architecture/frontend-bundles.md`,
+  // "The start-up check".
   truthyUnexported("FriendsUIStore", "feature", () => FriendsUIStore, "widePages"),
   classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "ViewPlaceholder", "feature", "widePages"),
   classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "Expanded", "feature", "widePages"),
+  classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "ActiveTab", "feature", "widePages"),
+  classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "TabGroupPanel", "feature", "widePages"),
 
-  // React's client module in Steam's registry, which the desktop surface
+  // React's client module among Steam's, which the desktop surface
   // mounts its own trees with (`desktop/desktopWindow.ts`). Asked only in the
   // build that carries that surface: in every other build the stamp folds this
   // entry away, and declaring the desktop modules free of side effects leaves
@@ -430,9 +436,8 @@ export const UNVERIFIABLE: Readonly<Record<string, string>> = {
  * Both answer with what they found and can find nothing, which is what keeps
  * them out of {@link UNVERIFIABLE}.
  *
- * What separates both from {@link STEAM_LOOKUPS} is the axis they search. A
- * module registry is one registry, the same one in Big Picture and in the
- * desktop client. What Steam has mounted and what has focus is neither — the
+ * What separates both from {@link STEAM_LOOKUPS} is the axis they search. Steam's
+ * modules are the same in Big Picture and in the desktop client. What Steam has mounted and what has focus is neither — the
  * same question answers differently a second later — so a reading taken when the
  * injector evaluates this bundle answers for a moment nobody chose, and refusing
  * to mount the panel on it reports a fault that does not exist.
@@ -468,20 +473,18 @@ export const PACKAGE_OWN: Readonly<Record<string, string>> = {
   afterPatch: "the package's own patcher",
   beforePatch: "the package's own patcher, asked to run before the original",
   createReactTreePatcher: "the package's own tree patcher",
-  findClassModule: "the class-map reader itself",
   findInReactTree: "the package's own tree walk",
-  findModule: "the module-cache reader itself",
-  findModuleByExport: "the module-cache reader itself, asked by export",
-  findModuleExport: "the module-cache reader itself, asked about exports rather than modules",
+  findModule: "the reader of Steam's module exports itself",
+  findVar: "the reader of Steam's module scopes itself",
   findInTree: "the package's own walk over any object graph, here a fiber's `return` chain",
   getReactInstance: "the package's own reader of the fiber a DOM element is mounted from",
   getReactRoot: "the package's own reader of a mounted React root",
   GamepadButton: "a TypeScript enum, compiled into the bundle",
   injectFCTrampoline: "the package's own function-component patcher; it searches for nothing",
-  modules:
-    "the module cache itself — the Map every `findModule` above reads, filled once when the " +
-    "package loads. It is always a Map, so asking whether it is there answers nothing; what an " +
-    "empty one costs is reported by the searches over it, each under its own name",
+  moduleScopes:
+    "the scopes of Steam's modules themselves — the Map every `findVar` reads, filled before the " +
+    "package's components are evaluated. It is always a Map, so asking whether it is there answers " +
+    "nothing; what an empty one costs is reported by the searches over it, each under its own name",
 };
 
 /** What the check found. */
@@ -521,10 +524,15 @@ export interface StartupReport {
   readonly missingPackageNames: readonly string[];
   /** How many searches were asked. */
   readonly checked: number;
+  /** The files of Steam's modules the searches ran without, so that a miss says nothing about Steam. */
+  readonly unreadModules: readonly string[];
 }
 
 /** Ask every search whether it found something. */
-export function checkSteamModules(lookups: readonly SteamLookup[] = STEAM_LOOKUPS): StartupReport {
+export function checkSteamModules(
+  lookups: readonly SteamLookup[] = STEAM_LOOKUPS,
+  unreadModules: readonly string[] = unreadSteamModules(),
+): StartupReport {
   const missed = lookups.filter((lookup) => !lookup.found());
   return {
     everySearchAnswered: missed.length === 0,
@@ -532,6 +540,7 @@ export function checkSteamModules(lookups: readonly SteamLookup[] = STEAM_LOOKUP
     missing: missed.map((lookup) => lookup.name),
     missingPackageNames: missed.filter((lookup) => lookup.deckyUiExport).map((lookup) => lookup.name),
     checked: lookups.length,
+    unreadModules,
   };
 }
 
@@ -551,9 +560,9 @@ export function describeMissedLookups(
   return { missed, asked: report.checked };
 }
 
-/** Did the search Tender's Quick Access entry rests on come back empty? */
-export function quickAccessMissing(report: StartupReport): boolean {
-  return report.missing.includes(QUICK_ACCESS_LOOKUP);
+export function quickAccessLoss(report: StartupReport): QuickAccessLoss | null {
+  if (report.missing.includes(QUICK_ACCESS_LOOKUPS.browserView)) return "missing";
+  return report.missing.includes(QUICK_ACCESS_LOOKUPS.embedded) ? "may-be-missing" : null;
 }
 
 /**
@@ -649,6 +658,9 @@ export function searchOwner(report: StartupReport, copy: SearchingCopy): SearchO
 const deckyName = (copy: SearchingCopy): string =>
   copy.owner === "decky" && copy.version !== null ? `Decky Loader ${copy.version}` : "Decky Loader";
 
+/** Did the searches run without all of Steam's modules? Then no miss is evidence that Steam has changed. */
+export const readIncompletely = (report: StartupReport): boolean => report.unreadModules.length > 0;
+
 /** Nothing at all answered — the bootstrap's fault rather than a stale predicate's. */
 const nothingAnswered = (report: StartupReport): boolean => report.missing.length === report.checked;
 
@@ -661,16 +673,12 @@ const nothingAnswered = (report: StartupReport): boolean => report.missing.lengt
  * {@link describeSurvivedMiss} instead, in the log.
  *
  * All of them missing is not "many predicates broke at once" — it is the
- * globals bundle never having run, or Steam's registry having been read before
- * it was complete. That answer is about the bootstrap rather than about either
+ * globals bundle never having run, or Steam's modules having been read before
+ * they were complete. That answer is about the bootstrap rather than about either
  * copy of `@decky/ui`, so the searching copy does not enter it. The sentence
  * tells the reader Tender started before Steam was ready and to restart Steam;
  * that is the plain reading of the second cause only, and the first is not
  * ruled out by anything this check sees.
- *
- * Some of them missing is a stale predicate, and then whose predicate decides
- * the repair: {@link searchOwner} answers that, and this words each of its
- * answers for a user who is looking at a page instead of a panel.
  *
  * `none` names no program to update, and `mixed` names one for the package's
  * share of the miss only. {@link STEAM_LOOKUPS} carries names `@decky/ui` does
@@ -692,6 +700,12 @@ const nothingAnswered = (report: StartupReport): boolean => report.missing.lengt
  */
 export function describeFailure(report: StartupReport, copy: SearchingCopy): string {
   if (report.panelMayMount) return "";
+  if (readIncompletely(report)) {
+    return (
+      "Tender could not read all of Steam's interface this time. Restarting Steam is the first thing to try; " +
+      "if this page comes back every time, please report it."
+    );
+  }
   if (nothingAnswered(report)) {
     return (
       "Tender started before Steam was ready. Restarting Steam is the first thing to try; " +
@@ -745,7 +759,7 @@ export function describeFailure(report: StartupReport, copy: SearchingCopy): str
  * each other instead.
  */
 export function sentenceAsksForAReport(report: StartupReport, copy: SearchingCopy): boolean {
-  if (nothingAnswered(report)) return true;
+  if (readIncompletely(report) || nothingAnswered(report)) return true;
   const owner = searchOwner(report, copy);
   return owner === "none" || owner === "mixed";
 }
@@ -760,7 +774,7 @@ export function sentenceAsksForAReport(report: StartupReport, copy: SearchingCop
  * restart of Steam rather than for any update, whatever the verdict below it.
  */
 export function sentenceNamesATenderUpdate(report: StartupReport, copy: SearchingCopy): boolean {
-  if (nothingAnswered(report)) return false;
+  if (readIncompletely(report) || nothingAnswered(report)) return false;
   const owner = searchOwner(report, copy);
   return owner === "tender" || owner === "disagreement";
 }
@@ -781,14 +795,6 @@ export function sentenceNamesATenderUpdate(report: StartupReport, copy: Searchin
  * answer, including the ones that name Decky Loader. Main carries the same fact
  * as a notice, which is what a user sees; this is what a log reader sees.
  *
- * It answers the same question the page answers — {@link searchOwner}'s, read
- * from the same verdict — rather than naming a repair of its own. It used to
- * name one unconditionally ("a newer Tender"), which was sound only while
- * nothing that could arrive here was a name the package exports.
- * `playSectionClasses` can now, and in the coexistence bundle the search behind
- * it is DECKY's, so that sentence would have sent the user after the wrong
- * program.
- *
  * Both surfaces answer every verdict; where they come apart is the REPAIR. On
  * `none` this line names one and the page names none at all: nothing that
  * missed is a name `@decky/ui` exports, so every one of them is a lookup Tender
@@ -808,9 +814,13 @@ export function describeSurvivedMiss(report: StartupReport, copy: SearchingCopy)
     `${report.missing.length} of ${report.checked} searches into Steam's interface found nothing. ` +
     "Nothing that missed is needed to render the panel, so Tender has started. " +
     featureLost +
-    describeSurvivedSearches(report, copy)
+    (readIncompletely(report) ? describeUnreadModules(report) : describeSurvivedSearches(report, copy))
   );
 }
+
+const describeUnreadModules = (report: StartupReport): string =>
+  `${report.unreadModules.length} of Steam's modules went unread in this load (${report.unreadModules.join(", ")}), ` +
+  "so a miss says nothing about Steam: restarting Steam is the first thing to try.";
 
 /** Whose searches missed, and the repair that follows — for {@link describeSurvivedMiss}. */
 function describeSurvivedSearches(report: StartupReport, copy: SearchingCopy): string {

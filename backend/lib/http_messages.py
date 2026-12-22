@@ -1,12 +1,13 @@
 """HTTP request heads and response heads — the pure half of the host's HTTP.
 
 Contract: the bytes-to-structure half of HTTP/1.1, for the two things this host
-serves — a ``GET`` and a WebSocket upgrade. No socket, no routing, no policy.
+serves — a ``GET`` and a WebSocket upgrade — and for reading the head of an
+answer. No socket, no routing, no policy.
 What a request MEANS is the host's business; what a request IS, is here, so it
 can be pinned against a table of byte strings.
 
-This is deliberately not a general HTTP implementation. It parses a request
-*head* and builds a response *head*; there is no body parsing, no chunked
+This is deliberately not a general HTTP implementation. It parses a request or
+response *head* and builds a response *head*; there is no body parsing, no chunked
 transfer, no content negotiation, because the host answers no request that has a
 body and sends no response that needs negotiating. A parser that did more would
 carry attack surface nothing here asks for.
@@ -32,6 +33,8 @@ HEAD_TERMINATOR = b"\r\n\r\n"
 # anything that matters.
 MAX_HEAD_BYTES = 64 * 1024
 
+_QUOTED_MAX = 100
+
 # Reason phrases for the statuses this host answers with. A phrase is
 # decoration — every client reads the code — but an absent one makes a raw
 # transcript unreadable, and this host's refusals are meant to be read in a log.
@@ -51,7 +54,7 @@ _REASON_PHRASES = {
 
 
 class HttpParseError(ValueError):
-    """Raised when bytes cannot be a valid HTTP request head."""
+    """Raised when bytes cannot be a valid HTTP message head."""
 
 
 @dataclass(frozen=True)
@@ -133,18 +136,36 @@ def _parse_fields(lines: Sequence[bytes]) -> dict[str, str]:
         if not line:
             continue
         if line[:1] in (b" ", b"\t"):
-            raise HttpParseError("obsolete line folding in a request head")
+            raise HttpParseError("obsolete line folding in a message head")
         try:
             field = line.decode("latin-1")
         except UnicodeDecodeError as exc:  # pragma: no cover — latin-1 decodes every byte
             raise HttpParseError("header line is not decodable") from exc
         name, separator, value = field.partition(":")
         if not separator or not name or name != name.strip():
-            raise HttpParseError(f"malformed header line: {field!r}")
+            raise HttpParseError(f"malformed header line: {field[:_QUOTED_MAX]!r}")
         key = name.lower()
         stripped = value.strip()
         headers[key] = f"{headers[key]}, {stripped}" if key in headers else stripped
     return headers
+
+
+@dataclass(frozen=True)
+class ResponseHead:
+    """A parsed response head; ``headers`` is keyed as :class:`RequestHead`'s is."""
+
+    status: int
+    headers: Mapping[str, str]
+
+
+def parse_response_head(raw: bytes) -> ResponseHead:
+    """Parse a complete response head, up to and excluding the blank line, or raise :class:`HttpParseError`."""
+    lines = raw.replace(b"\r\n", b"\n").split(b"\n")
+    version, _, rest = lines[0].decode("latin-1").partition(" ")
+    status = rest[:3]
+    if not version.startswith("HTTP/") or not (len(status) == 3 and status.isascii() and status.isdigit()):
+        raise HttpParseError(f"malformed status line: {lines[0][:_QUOTED_MAX]!r}")
+    return ResponseHead(status=int(status), headers=_parse_fields(lines[1:]))
 
 
 def build_response_head(status: int, headers: Sequence[tuple[str, str]] = ()) -> bytes:
