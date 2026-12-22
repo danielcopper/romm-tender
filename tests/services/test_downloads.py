@@ -597,8 +597,7 @@ class TestCancelDownload:
     @pytest.mark.asyncio
     async def test_cancels_paused_download_deletes_tmp_evicts_and_emits(self, downloads, tmp_path, emit):
         """A paused download has no live task: cancel deletes the partial,
-        emits the terminal cancelled frame, and evicts the entry (#149
-        downloads-round finding A/B). Previously this was a silent no-op."""
+        emits the terminal cancelled frame, and evicts the entry."""
 
         roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
@@ -1805,7 +1804,6 @@ class TestDoDownloadSingleFile:
                 42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
             )
 
-        # File ends up at target_path (not the partial)
         assert os.path.exists(target_path)
         assert not os.path.exists(target_path + ".tender-partial")
         # RomInstall record persisted via the Unit of Work.
@@ -2076,7 +2074,6 @@ class TestDoDownloadMultiFile:
         assert (extract_dir / "disc2.cue").exists()
         # The pre-rename staging dir must not linger.
         assert not (roms_dir / "FF7").exists()
-        # The partial is cleaned up
         assert not os.path.exists(target_path + ".zip.tender-partial")
         # RomInstall record has rom_dir pointing at the renamed dir.
         installed = downloads.uow.rom_installs.get(55)
@@ -2177,7 +2174,6 @@ class TestDoDownloadMultiFile:
         # path exists but as a directory — never a flat verbatim .nsp file.
         assert not os.path.isfile(target_path)
         assert os.path.isdir(target_path)
-        # The partial is cleaned up
         assert not os.path.exists(target_path + ".zip.tender-partial")
         # RomInstall record registers rom_dir (renamed extract path), and the
         # launch file_path points inside it — not a flat file written verbatim.
@@ -4042,7 +4038,6 @@ class TestDoDownloadZipFailure:
             )
 
         assert downloads.queue.entries[66]["status"] == "failed"
-        # The partial should be cleaned up
         assert not os.path.exists(target_path + ".zip.tender-partial")
 
 
@@ -4107,7 +4102,6 @@ class TestDoDownloadPostDecodeTraversal:
         # Already-extracted members are cleaned up — no half-installed ROM dir.
         assert not (roms_dir / "Evil").exists()
         assert not (roms_dir / "Evil.zip").is_dir()
-        # The partial is cleaned up.
         assert not os.path.exists(target_path + ".zip.tender-partial")
         # Nothing persisted.
         assert downloads.uow.rom_installs.get(88) is None
@@ -6336,8 +6330,6 @@ class TestCooperativeCancel:
 
 
 class TestPauseResume:
-    """#1124: pause keeps the partial; resume re-begins with resume=True."""
-
     @staticmethod
     def _folders(tmp_path) -> FakeRetroDeckFolders:
         return FakeRetroDeckFolders(
@@ -6394,7 +6386,6 @@ class TestPauseResume:
                 42, rom_detail, target_path, "n64", "zelda.z64", control, platform_name="Nintendo 64"
             )
 
-        # Status flips to "paused" and the partial is KEPT for resume.
         assert downloads.queue.entries[42]["status"] == "paused"
         assert os.path.exists(target_path + TMP_EXT)
         # A terminal "paused" frame reached the frontend, carrying resumable.
@@ -6457,7 +6448,6 @@ class TestPauseResume:
 
     @pytest.mark.asyncio
     async def test_cancel_still_deletes_tmp(self, make_downloads, tmp_path):
-        """Contrast with pause: a cancel deletes the partial (no resume)."""
         from unittest.mock import patch
 
         downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
@@ -6492,8 +6482,6 @@ class TestPauseResume:
                 42, rom_detail, target_path, "n64", "zelda.z64", control, platform_name="Nintendo 64"
             )
 
-        # Cancel evicts its entry (#149 downloads-round) and deletes the partial
-        # — the contrast with pause, which keeps both for resume.
         assert 42 not in downloads.queue.entries
         assert not os.path.exists(target_path + TMP_EXT)
 
@@ -6603,7 +6591,6 @@ class TestPauseResume:
 
         roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
-        # A partial left by the paused download.
         with open(str(roms_dir / "zelda.z64") + TMP_EXT, "wb") as f:
             f.write(b"\x00" * 256)
 

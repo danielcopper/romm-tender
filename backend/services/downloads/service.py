@@ -467,17 +467,7 @@ class DownloadService:
         raise Refused("no_active_download", "No active download for this ROM")
 
     def _cancel_paused_download(self, rom_id: int, entry: dict[str, Any]) -> None:
-        """Cancel a paused (task-less) download: delete its partial, notify, evict.
-
-        Does the cleanup the running-cancel terminal branch would have, minus the
-        task: removes the partial file (via the ``_target_path``
-        recorded when the entry paused — skipped if absent, the startup sweep
-        still reaps it; a paused transfer is mid-download so it owns no extract
-        dir), emits the same terminal ``download_progress`` ``cancelled`` frame
-        the running-cancel emits (so the button resets and the store drops the
-        row), then evicts the entry — a cancel is an explicit discard that leaves
-        no residue.
-        """
+        """Without a ``_target_path`` in *entry* the partial file is left to the next start."""
         target_path = entry.get("_target_path")
         if target_path:
             self._unpacker.remove_partial_tmp_files(target_path)
@@ -498,7 +488,7 @@ class DownloadService:
             raise Refused("no_active_download", "No active download for this ROM")
         token = self._state.control_tokens.get(rom_id)
         if token is not None:
-            token.paused = True  # stop the executor transfer thread, keeping the partial file (#144)
+            token.paused = True
         task.cancel()
         return {"success": True, "message": "Download paused"}
 

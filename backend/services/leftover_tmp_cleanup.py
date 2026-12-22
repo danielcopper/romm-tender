@@ -1,16 +1,4 @@
-"""LeftoverTmpCleanupService — the start-up removal of partial transfer files.
-
-A single-file download writes its bytes to a ``.tender-partial`` beside its
-target and renames it into place once it is whole, and a BIOS download does the
-same in Tender's firmware store; a download RomM serves as a ZIP is written to a
-``.zip.tender-partial``, which is extracted and then removed, and so is a single
-zip's ``.tender-partial`` that holds a disc image. A backend that stopped mid-transfer leaves
-that partial behind, and a download that failed for too little space to unpack
-keeps its whole one for a retry; this service removes every one it finds under
-RetroDECK's ROM folder — the folder the resolver names, and none it only
-assumed (``RetroDeckFolders``) — and under the firmware store when the backend
-starts, the store only while Tender's folder can be used.
-"""
+"""LeftoverTmpCleanupService — the start-up removal of partial files."""
 
 from __future__ import annotations
 
@@ -30,12 +18,7 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class LeftoverTmpCleanupServiceConfig:
-    """Frozen wiring bundle handed to ``LeftoverTmpCleanupService.__init__``.
-
-    Holds the logger, the file store the partials are listed and removed
-    through, RetroDECK's folders, which name the ROM root, and Tender's folder,
-    which holds the firmware store.
-    """
+    """Frozen wiring bundle handed to ``LeftoverTmpCleanupService.__init__``."""
 
     logger: logging.Logger
     download_file_store: DownloadFileStore
@@ -44,8 +27,6 @@ class LeftoverTmpCleanupServiceConfig:
 
 
 class LeftoverTmpCleanupService:
-    """Removes the partial transfer files a stopped backend left under the ROM folder and the firmware store."""
-
     def __init__(self, *, config: LeftoverTmpCleanupServiceConfig) -> None:
         self._logger = config.logger
         self._download_file_store = config.download_file_store
@@ -65,11 +46,10 @@ class LeftoverTmpCleanupService:
                 self._download_file_store.remove_file(path)
                 removed += 1
             except OSError as e:
-                self._logger.warning(f"Failed to remove tmp file {path}: {e}")
+                self._logger.warning(f"Failed to remove partial file {path}: {e}")
         return removed
 
     def _clean_tmp_files(self, root: str | FolderRefused | None) -> int:
-        """Remove the partial files under *root*; nothing where it names no folder."""
         if root is None or isinstance(root, FolderRefused):
             return 0
         return self._remove_tmp_files(self._download_file_store.walk_files_matching_suffixes(root, (TMP_EXT,)))
@@ -78,7 +58,6 @@ class LeftoverTmpCleanupService:
         return self._clean_tmp_files(self._retrodeck_folders.rom_root())
 
     def _clean_bios_tmp_files(self):
-        """Remove leftover partial files from the firmware store, while Tender's folder can be used."""
         place = self._tender_folder.place()
         if self._tender_folder.condition(place) is not None:
             return 0
@@ -95,4 +74,4 @@ class LeftoverTmpCleanupService:
         """
         cleaned = self._clean_rom_tmp_files() + self._clean_bios_tmp_files()
         if cleaned:
-            self._logger.info(f"Cleaned {cleaned} leftover tmp file(s)")
+            self._logger.info(f"Cleaned {cleaned} leftover partial file(s)")

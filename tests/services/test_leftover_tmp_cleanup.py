@@ -140,7 +140,7 @@ class TestCleanupLeftoverTmpFiles:
 
         # Per-file warning must be emitted.
         assert any(
-            "Failed to remove tmp file" in rec.message and tmp_file_path in rec.message for rec in caplog.records
+            "Failed to remove partial file" in rec.message and tmp_file_path in rec.message for rec in caplog.records
         ), f"expected warning about {tmp_file_path}, got {[r.message for r in caplog.records]}"
         # File still present in fake — service swallowed the OSError.
         assert tmp_file_path in fake.files

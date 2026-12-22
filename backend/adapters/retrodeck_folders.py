@@ -2,9 +2,7 @@
 
 The single place Tender asks where RetroDECK keeps a system's ROMs, its ROM
 root, its BIOS folder and its saves root. Each question takes one reading of
-:mod:`adapters.emulator_sources` and asks RetroDECK's handle in it, because
-until Tender keeps downloads in a library of its own, RetroDECK is the one
-source Tender downloads into and removes from: a system's
+:mod:`adapters.emulator_sources` and asks RetroDECK's handle in it: a system's
 folder is the handle's ``rom_location(system).dir``, and the ROM root (ES-DE's
 ``ROMDirectory``), the home, the BIOS folder and the saves root are the
 handle's ``roots()``. Tender reads no RetroDECK file of its own and builds no

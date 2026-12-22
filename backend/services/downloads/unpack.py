@@ -117,7 +117,7 @@ class DownloadUnpacker:
         progress_callback: ProgressCallback,
         reserved_bytes: int,
     ) -> tuple[str | None, str | None]:
-        """Unpack a multi-file ROM's ``.zip.tender-partial`` and record it; see :meth:`unpack_and_record`.
+        """Unpack a multi-file ROM's partial file and record it; see :meth:`unpack_and_record`.
 
         Of the files a download leaves out (``game_files``), those the zip holds
         all the same — a download that could not leave them out by its request
@@ -152,7 +152,7 @@ class DownloadUnpacker:
         reserved_bytes: int,
         rel_path: str | None = None,
     ) -> tuple[str | None, str | None]:
-        """Move a single file's ``.tender-partial`` into place and record it, or unpack it.
+        """Move a single file's partial file into place and record it, or unpack it.
 
         Returns ``(path, error)``. ``error`` is a string when the RomM data
         fails the ``RomInstall`` invariant — what was placed is removed and
@@ -447,18 +447,18 @@ class DownloadUnpacker:
         race to a committed install routes to the transfer's
         ``_finalize_download_complete`` instead and never reaches here.
 
-        Removes ONLY the transient transfer artifacts (``.zip.tender-partial`` / ``.tender-partial``)
-        and, for a multi-file ROM, the extract dir(s) this download created. The
-        bare ``target_path`` is NEVER removed: a single-file transfer writes to
-        ``target_path + .tender-partial`` and only renames to ``target_path`` on success, so
+        Removes ONLY the partial files and, for a game RomM serves as a zip or
+        holds as a folder, the extract dir(s) this download created. The bare
+        ``target_path`` is NEVER removed: a single-file transfer writes to its
+        partial file and only renames it to ``target_path`` on success, so
         deleting the bare path would destroy a PRE-EXISTING install (a re-download
         that fails mid-stream) or a just-committed one (a cancel race).
 
-        For a multi-file ROM the extract dir may have been renamed for ES-DE
-        collapse after extraction. *final_path* (the resolved launch file,
-        ``None`` until extraction returns it) lets cleanup tear down whichever
-        of the two dir names exists — the staging name *and* the renamed dir
-        (``os.path.dirname(final_path)``) — so no failure path orphans a dir.
+        That extract dir may have been renamed for ES-DE collapse. *final_path*
+        (the resolved launch file, ``None`` until it is known) lets cleanup tear
+        down whichever of the two dir names exists — the staging name *and* the
+        renamed dir (``os.path.dirname(final_path)``) — so no failure path
+        orphans a dir.
 
         *extract_dir_name* is the same ROM-identity-derived base name extraction
         created the staging dir under (``_names.safe_extract_dir_name``), so
@@ -478,15 +478,7 @@ class DownloadUnpacker:
                 self._remove_extract_dir(extract_dir)
 
     def remove_partial_tmp_files(self, target_path: str) -> None:
-        """Remove the ``.zip.tender-partial`` and ``.tender-partial`` partials for *target_path*.
-
-        Each removal is independent so one failure doesn't block the other, and a
-        missing partial is not an error. The bare ``target_path`` is NEVER touched
-        — only the transient transfer artifacts. Shared by
-        :meth:`remove_partial_download` (running-cancel / failure) and the
-        download service's paused-cancel path, which has no live task in scope
-        to name the extension.
-        """
+        """Each removal is independent, and a failure is logged, not raised."""
         for path in (target_path + ZIP_TMP_EXT, target_path + TMP_EXT):
             try:
                 self._download_file_store.remove_file(path)

@@ -911,13 +911,7 @@ class RommHttpAdapter:
     def _resume_branch(self, resp, status: int, existing_size: int) -> tuple[str, int, int]:
         """Decide ``(open_mode, seed_bytes, total)`` from the live response.
 
-        On a ``206`` whose ``Content-Range`` start matches the bytes already on
-        disk: append (``"ab"``), seed the running count with those bytes, and use
-        the Content-Range total (the 206's ``Content-Length`` is only the
-        remainder). A 206 whose start does NOT match the local size is treated as
-        a fresh transfer (truncate + restart) — a stale partial must never be
-        appended onto a mismatched offset. Any other status (a plain ``200`` — the
-        server ignored ``Range``, or a non-resume download) truncates and restarts.
+        A stale partial must never be appended onto a mismatched offset.
         """
         if status == 206:
             parsed = self._parse_content_range(resp.headers.get("Content-Range"))

@@ -14,9 +14,9 @@ from typing import Any
 from domain.disc_formats import TRACK_DESCRIPTORS
 from domain.game_files import game_files
 
-# The suffix a file Tender has not finished writing carries, and the one a download
-# RomM serves as a ZIP is written under before it is extracted. The start-up sweep
-# deletes every file ending in TMP_EXT, so it must be a name no other program uses.
+# The suffix of a download that is not whole yet, a game's or a BIOS file's, and of a
+# playlist being written; a download RomM serves as a ZIP carries ZIP_TMP_EXT. The start-up
+# sweep deletes every file ending in TMP_EXT, so it must be a name no other program uses.
 TMP_EXT = ".tender-partial"
 ZIP_TMP_EXT = ".zip" + TMP_EXT
 
