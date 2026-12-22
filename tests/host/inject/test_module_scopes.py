@@ -87,10 +87,11 @@ async def page(tmp_path: Path) -> AsyncIterator[CdpConnection]:
         process.communicate()
 
 
-def _bootstrap(tmp_path: Path, installer: str, *, react_found: bool = True) -> str:
+def _bootstrap(tmp_path: Path, installer: str, *, react_found: bool = True, not_imported: tuple[str, ...] = ()) -> str:
     """The real bootstrap around a globals bundle whose installer runs *installer*, and a panel that loads."""
     globals_bundle = tmp_path / "globals.mjs"
-    body = f"{installer}; return {{ installed: {{ SP_REACT: {json.dumps(react_found)} }} }};"
+    report = {"installed": {"SP_REACT": react_found}, "notImported": not_imported}
+    body = f"{installer}; return {json.dumps(report)};"
     globals_bundle.write_text(
         f"window.{GLOBALS_INSTALLER} = async (resolve, unread) => {{ {body} }};", encoding="utf-8"
     )
@@ -136,9 +137,10 @@ async def _run(connection: CdpConnection, source: str) -> dict[str, Any]:
     return value
 
 
-def _loaded(read: int, *unread: str, overran: bool = False) -> dict[str, Any]:
+def _loaded(read: int, *unread: str, overran: bool = False, not_imported: tuple[str, ...] = ()) -> dict[str, Any]:
     """The answer of a load that worked, in which *read* modules gave their scope and *unread* did not."""
-    return {"ok": True, "scopes": {"read": read, "unreadFiles": list(unread), "overran": overran}}
+    scopes = {"read": read, "unreadFiles": list(unread), "overran": overran, "notImported": list(not_imported)}
+    return {"ok": True, "scopes": scopes}
 
 
 def _lines(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
@@ -265,6 +267,21 @@ class TestAgainstV8:
 
         (line,) = _lines(caplog, logging.WARNING)
         assert "read the scope of none of Steam's modules" in line
+
+    @pytest.mark.parametrize("react_found", [True, False])
+    async def test_a_module_whose_import_failed_is_named_in_the_log(self, page, tmp_path, caplog, react_found):
+        chunk = json.dumps((tmp_path / "chunk.mjs").as_uri())
+        installer = f"const chunk = await load({chunk}); await resolve(chunk.a, 'chunk.js')"
+        source = _bootstrap(tmp_path, installer, react_found=react_found, not_imported=("lost.js", "gone.js"))
+
+        with caplog.at_level(logging.WARNING, logger="test_module_scopes"):
+            answer = await _run(page, source)
+
+        assert answer["scopes"] == _loaded(1, not_imported=("lost.js", "gone.js"))["scopes"]
+        (line,) = _lines(caplog, logging.WARNING)
+        assert "2 of Steam's modules could not be imported" in line
+        assert "gone.js, lost.js" in line
+        assert MODULES_UNREAD not in str(answer.get("reason"))
 
     async def test_globals_missing_from_a_load_with_unread_modules_send_the_user_to_a_restart(self, page, tmp_path):
         installer = "await resolve(Math.max, 'chunk.js')"

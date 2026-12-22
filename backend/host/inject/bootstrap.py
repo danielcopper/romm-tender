@@ -113,12 +113,14 @@ __TENDER_SCOPE_DESK__
     }
   };
 
+  let notImported = [];
   const installTheGlobals = async () => {
     const install = win[T.installer];
     if (typeof install !== "function") {
       throw new Error(`${T.no_installer} ${T.installer}`);
     }
     const report = await install(desk.resolve, desk.unread).finally(closeTheDesk);
+    notImported = (report && report.notImported) || [];
     const installed = (report && report.installed) || {};
     const names = Object.keys(installed);
     if (names.length === 0) {
@@ -240,7 +242,7 @@ __TENDER_SCOPE_DESK__
         }
       : { ok: true },
     (error) => ({ ok: false, ...drawn(T.title, T.explanation, redact((error && error.stack) || error), true) })
-  ).then((told) => (desk ? { ...told, scopes: desk.ledger() } : told));
+  ).then((told) => (desk ? { ...told, scopes: { ...desk.ledger(), notImported } } : told));
   return mark.outcome;
 })()
 """.replace(_DESK_PLACEHOLDER, DESK_SOURCE)

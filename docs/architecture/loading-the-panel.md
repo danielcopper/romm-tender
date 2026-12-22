@@ -84,11 +84,13 @@ backend does — both inside the sixty seconds the whole expression has.
 got a scope for, and the expression's answer carries that. INFO says how many were read and how long it took. A WARNING
 says that none was read, that the page could not be asked what it needs, or that the twenty seconds ran out; one more
 names each module that went without its scope, with the reason. A module that exports no function to ask through is
-missing without a line: the walk never asks for it.
+missing without a line: the walk never asks for it. A module the walk could not import at all is named in a WARNING of
+its own, off the installer's report (`notImported`).
 
 **The panel is told too.** The unread files go to the globals installer and on to the panel, so that
 [the start-up check](frontend-bundles.md#a-load-that-could-not-read-everything) does not take a miss in such a load for
-a change in Steam.
+a change in Steam. The modules that could not be imported are not told to it: whether a healthy load has some is not
+established, and every miss would then ask for a restart of Steam.
 
 Beside a serving Decky Loader none of this happens: the panel uses the modules Decky has resolved.
 

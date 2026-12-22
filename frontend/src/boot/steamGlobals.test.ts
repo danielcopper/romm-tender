@@ -199,7 +199,11 @@ describe("installing the globals", () => {
    * Load a fresh copy of the module with `window` carrying exactly `state` and
    * Steam holding exactly `steamModules`, one file each.
    */
-  async function install(state: Record<string, unknown>, steamModules: Record<string, unknown>[]) {
+  async function install(
+    state: Record<string, unknown>,
+    steamModules: Record<string, unknown>[],
+    walked: readonly string[] = [],
+  ) {
     for (const key of TOUCHED) delete win()[key];
     Object.assign(window, state);
     vi.resetModules();
@@ -207,7 +211,9 @@ describe("installing the globals", () => {
     // `vi.resetModules` keeps the original behind the mock, and its maps with it.
     system.modules.clear();
     system.moduleScopes.clear();
+    system.processedModules.length = 0;
     vi.mocked(system.initModules).mockImplementation(async (resolve) => {
+      system.processedModules.push(...walked);
       for (const [at, module] of steamModules.entries()) {
         const file = `chunk-${at}.js`;
         system.modules.set(file, module);
@@ -272,6 +278,14 @@ describe("installing the globals", () => {
       ["chunk-0.js", { from: "chunk-0.js" }],
       ["chunk-1.js", { from: "chunk-1.js" }],
     ]);
+  });
+
+  it("names the modules whose import failed to its caller, and not to the panel", async () => {
+    const walked = ["https://steamloopback.host/chunk-0.js", "https://steamloopback.host/lost.js"];
+    const report = await install({}, [REACT, REACT_DOM, JSX], walked);
+
+    expect(report.notImported).toEqual(["https://steamloopback.host/lost.js"]);
+    expect(read("__TENDER_STEAM_MODULES")).toMatchObject({ unreadFiles: ["chunk-9.js"] });
   });
 
   it("falls back to the second ReactDOM search when the first finds nothing", async () => {

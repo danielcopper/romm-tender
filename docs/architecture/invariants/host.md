@@ -28,14 +28,15 @@ listed app runs, and the focus watcher in Desktop Mode. How an entry reads and b
   (`::TestAPanelAnEarlierBackendLeftBehind`). The marks were read off the published builds, and nothing here notices a
   later Decky that spells neither: it reads as unknown, and the wait for `DFL.moduleScopes` is what keeps the panel off
   a package it cannot use
-- **While the page reads Steam's modules, a scope the backend cannot read costs that scope alone, every module that went
-  without one is logged and told to the panel, and nothing of the reading outlives the injection** — test —
-  `tests/host/inject/test_module_scopes.py`, against a node process with its inspector open for what V8 answers, and
-  against the fake debugger for the refusals: a refused, unanswered or absent scope is answered as none, at most ten
-  functions are tried for a module, the page gives up on its own after its budget where the backend falls silent, what
-  it no longer waited for counts as unread, the desk is taken off the window and the object group released. Unseen: what
-  Steam's own modules answer, and a scope read from a function another module declared — an exported name that is an
-  import puts the other module's variables under this one's file
+- **While the page reads Steam's modules, a scope the backend cannot read costs that scope alone, every module the page
+  asked for and got no scope of is logged and told to the panel, one that could not be imported is logged alone, and
+  nothing of the reading outlives the injection** — test — `tests/host/inject/test_module_scopes.py`, against a node
+  process with its inspector open for what V8 answers, and against the fake debugger for the refusals: a refused,
+  unanswered or absent scope is answered as none, at most ten functions are tried for a module, the page gives up on its
+  own after its budget where the backend falls silent, what it no longer waited for counts as unread, the desk is taken
+  off the window and the object group released. Unseen: what Steam's own modules answer, a module that exports no
+  function, which is never asked for, and a scope read from a function another module declared — an exported name that
+  is an import puts the other module's variables under this one's file
 - **Where the globals bundle is loaded, its installer is CALLED between the import that defines it and the panel import,
   and the panel is not imported unless the report says every global it names is installed** — test + prompt-only —
   `tests/host/inject/test_bootstrap.py::TestItRunsUnderNode` runs the bootstrap under node against a stub page, with the
@@ -48,8 +49,8 @@ listed app runs, and the focus watcher in Desktop Mode. How an entry reads and b
   stubs**: the stub report is written from the TypeScript interface rather than derived from it, so a `GlobalsReport`
   that renamed the `installed` field passes every test named here and fails on a device the same silent way — the
   bootstrap reads no keys, refuses, and leaves no panel, a card, and a green suite. Renaming the keys INSIDE `installed`
-  costs nothing, because the gate is generic over whatever the report names. Prompt-only: the stub report's key
-  (`installed`) agrees with `GlobalsReport` in `frontend/src/boot/steamGlobals.ts`
+  costs nothing, because the gate is generic over whatever the report names. Prompt-only: the stub report's keys
+  (`installed`, `notImported`) agree with `GlobalsReport` in `frontend/src/boot/steamGlobals.ts`
 - **A load whose answer was lost is said, and its outcome is asked for once on the next attachment** — test —
   `tests/host/inject/test_injector.py::TestALoadNothingWasHeardBackFrom` pins the warning for a lost connection and for
   the time limit, the report by the next attachment of the same backend, the one question an outcome that never comes

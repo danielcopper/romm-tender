@@ -409,7 +409,7 @@ def _globals_bundle(report: dict[str, Any] | None) -> str:
 
 _PANEL = _module('globalThis.__ran.push("panel");')
 
-_NO_SCOPE = {"read": 0, "unreadFiles": [], "overran": False, "seconds": 0}
+_NO_SCOPE = {"read": 0, "unreadFiles": [], "overran": False, "seconds": 0, "notImported": []}
 
 _PANEL_ERROR = "the panel broke while evaluating"
 

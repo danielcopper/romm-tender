@@ -156,7 +156,7 @@ class ModuleScopeReader:
 
     @property
     def failures(self) -> Mapping[str, str]:
-        """Why a scope was not handed over, by the file of its module, for each that was not."""
+        """Why a function gave no scope, by its module's file; the module may have been read through another."""
         return self._failures
 
     async def answer_the_page(self) -> None:
@@ -250,7 +250,6 @@ class ModuleScopeReader:
 
 
 def say_what_the_page_got(logger: logging.Logger, ledger: object, failures: Mapping[str, str]) -> None:
-    """Log *ledger*, the desk's own count, with the reasons in *failures*; nothing for an answer that carries none."""
     if not isinstance(ledger, dict):
         return
     unread = [str(file) for file in ledger.get("unreadFiles") or ()]
@@ -271,6 +270,12 @@ def say_what_the_page_got(logger: logging.Logger, ledger: object, failures: Mapp
         logger.warning(
             f"inject: {len(unread)} of Steam's modules went without their scope, so what they declare is missing from "
             f"the panel's searches — {named}"
+        )
+    not_imported = sorted(str(file) for file in ledger.get("notImported") or ())
+    if not_imported:
+        logger.warning(
+            f"inject: {len(not_imported)} of Steam's modules could not be imported, so what they declare and export is "
+            f"missing from the panel's searches — {', '.join(not_imported)}"
         )
 
 

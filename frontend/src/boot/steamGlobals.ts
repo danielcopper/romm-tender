@@ -43,7 +43,7 @@
  * own spelling, rather than lifted into a named constant that would read better
  * and compare worse.
  */
-import { findModule, initModules } from "@decky/ui/dist/module-system";
+import { findModule, initModules, modules, processedModules } from "@decky/ui/dist/module-system";
 
 import { leaveSteamModules } from "./steamModuleHandover";
 
@@ -96,6 +96,12 @@ export interface GlobalsReport {
   installed: { SP_REACT: boolean; SP_REACTDOM: boolean; SP_JSX: boolean };
   /** Steam's React version, when it could be read. */
   reactVersion: string | null;
+  /**
+   * The addresses of Steam's modules the walk could not import. For the backend's
+   * log alone: whether a healthy load has some is not established, and the panel
+   * would word every miss as Steam not having been read completely.
+   */
+  notImported: string[];
 }
 
 /**
@@ -140,6 +146,7 @@ export async function installGlobals(
     }
   }
 
+  const imported = [...modules.keys()];
   return {
     alreadyPresent,
     source: whoSetThem(alreadyPresent),
@@ -149,6 +156,7 @@ export async function installGlobals(
       SP_JSX: Boolean(w.SP_JSX),
     },
     reactVersion: w.SP_REACT?.version ?? null,
+    notImported: processedModules.filter((address) => !imported.some((file) => address.endsWith(`/${file}`))),
   };
 }
 
