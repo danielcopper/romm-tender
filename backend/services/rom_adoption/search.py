@@ -144,7 +144,7 @@ class CandidateSearch:
         """
         platform_dir = os.path.dirname(checked_path)
         platform = self._platform_systems.platform_system(PlatformKeys.of_detail(rom_detail), source=RETRODECK)
-        system = platform.one_system
+        system = platform.landing_system
         if system is None:
             return
         incoming_name = os.path.basename(checked_path)
@@ -207,14 +207,14 @@ class CandidateSearch:
         the user has, and a button that ignored it would send them to a dialog
         they were told nothing about.
 
-        The system is the platform's in RetroDECK, asked without reaching RomM,
-        because this is the page's half; a platform with none has no folder to
-        search. ES-DE names no folder for a system it does not declare, and
+        The system is the one a download would land in, asked without reaching
+        RomM, because this is the page's half; a platform with none has no
+        folder to search. ES-DE names no folder for a system it does not declare, and
         :meth:`_searchable_dir` refuses one besides: a namesake in such a
         directory is content no emulator will ever look at.
         """
         platform = self._platform_systems.platform_system(keys, source=RETRODECK, ask_romm=False)
-        system = platform.one_system
+        system = platform.landing_system
         platform_dir = None if system is None else self._platform_dir(system)
         wanted_name = normalize_rom_name(fs_name)
         if system is None or platform_dir is None or not wanted_name:

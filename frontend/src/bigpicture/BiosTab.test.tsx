@@ -190,6 +190,7 @@ describe("BiosTab", () => {
             state: "no_system",
             source: "retrodeck",
             systems: [],
+            download_system: null,
             platform: "Commodore VIC-20",
             slug: "vic-20",
             folder: "vic20",
@@ -199,6 +200,33 @@ describe("BiosTab", () => {
     );
     expect(container.querySelector('[data-testid="bios-reason"]')?.textContent).toBe(
       "RetroDECK has no system for Commodore VIC-20, so Tender cannot download its games.",
+    );
+  });
+
+  it("says why there is no emulator list for several systems a download has one of, and refuses no download", () => {
+    const { container } = render(
+      <BiosTabWithState
+        biosStatus={{ platform_system: null, emulator_source: null, needs_bios: false, bios_status_unknown: true }}
+        biosLevel="unknown"
+        coreInfo={{
+          ...coreInfo,
+          emulators: [],
+          emulator_data_available: false,
+          emulator_data_reason: "platform_systems_several",
+          platform_system: {
+            state: "several",
+            source: "retrodeck",
+            systems: ["mark3", "mastersystem"],
+            download_system: "mastersystem",
+            platform: "Master System",
+            slug: "sms",
+            folder: "sms",
+          },
+        }}
+      />,
+    );
+    expect(container.querySelector('[data-testid="bios-reason"]')?.textContent).toBe(
+      "RetroDECK has several systems for Master System (mark3, mastersystem), so its emulators are not established.",
     );
   });
 
@@ -219,6 +247,7 @@ describe("BiosTab", () => {
             state: "several",
             source: "retrodeck",
             systems: ["mark3", "mastersystem"],
+            download_system: "mastersystem",
             platform: "Master System",
             slug: "sms",
             folder: "sms",
@@ -262,6 +291,7 @@ describe("BiosTab", () => {
             state: "no_system",
             source: "retrodeck",
             systems: [],
+            download_system: null,
             platform: "PC-98",
             slug: "pc-9800-series",
             folder: "pc98",

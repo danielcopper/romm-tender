@@ -140,6 +140,7 @@ async def test_a_platform_with_no_switched_on_system_downloads_nothing_and_says_
             "state": state,
             "source": "retrodeck",
             "systems": [] if system is None else [system],
+            "download_system": None,
             "slug": _SLUG,
             "folder": "gba",
             "platform": "Game Boy Advance",

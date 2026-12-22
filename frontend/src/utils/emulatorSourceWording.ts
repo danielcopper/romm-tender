@@ -241,7 +241,9 @@ const PLATFORM_SYSTEM_SENTENCES: Record<PlatformSystemReason, (answer: PlatformS
   platform_system_off: (answer) =>
     answer.systems.length === 0 ? null : platformSystemOffSentence(answer.source, answer.systems.join(", ")),
   platform_systems_several: (answer) =>
-    severalPlatformSystemsDownloadSentence(answer.source, answer.platform, answer.systems),
+    answer.download_system === null
+      ? severalPlatformSystemsDownloadSentence(answer.source, answer.platform, answer.systems)
+      : severalPlatformSystemsEmulatorsSentence(answer.source, answer.platform, answer.systems),
 };
 
 /** Whether `reason` is one a platform with no system to use answers with. */
@@ -276,7 +278,7 @@ export function withPlatformSystemSentence<T>(answer: T): T {
   const unasked = unaskedCatalogueSentence(answer);
   if (unasked !== null) return { ...answer, message: unasked };
   if (!isPlatformSystemRefusal(answer)) return answer;
-  const sentence = platformSystemSentence(answer.reason, { ...answer, state: "no_system" });
+  const sentence = platformSystemSentence(answer.reason, { ...answer, state: "no_system", download_system: null });
   return sentence === null ? answer : { ...answer, message: sentence };
 }
 
@@ -410,7 +412,7 @@ export const PLATFORM_SYSTEM_FACTS: Record<PlatformSystemReason, (answer: Platfo
 
 /** An answer naming a platform with no system to use, for the sentences below that are worded from its parts. */
 function answerOf(source: string, platform: string, systems: readonly string[] = []): PlatformSystemAnswer {
-  return { state: "no_system", source, systems: [...systems], platform, slug: "", folder: null };
+  return { state: "no_system", source, systems: [...systems], download_system: null, platform, slug: "", folder: null };
 }
 
 /** Why a platform's games cannot be downloaded: the resolver cannot match the platform to a system (#2751 D2). */
@@ -456,6 +458,16 @@ export function severalPlatformSystemsDownloadSentence(
   return `${fact}, so Tender cannot download its games yet.`;
 }
 
+/** Why a platform whose games can be downloaded has no emulator list: several of the source's systems answer it differently. */
+export function severalPlatformSystemsEmulatorsSentence(
+  kind: string,
+  platform: string,
+  systems: readonly string[],
+): string {
+  const fact = PLATFORM_SYSTEM_FACTS.platform_systems_several(answerOf(kind, platform, systems));
+  return `${fact}, so its emulators are not established.`;
+}
+
 /** The sentence for a platform with no system to use, or `null` for any other answer. */
 function platformSystemSentence(reason: EmulatorDataReason | null, answer: PlatformSystemAnswer | null): string | null {
   if (answer === null || reason === null || !isPlatformSystemReason(reason)) return null;
@@ -465,11 +477,11 @@ function platformSystemSentence(reason: EmulatorDataReason | null, answer: Platf
 /**
  * What a game's page says of its platform's system under Play where nothing
  * refuses the start: that several of the source's systems answer it, so the
- * game is linked into no frontend folder (#2225 D8). Empty for every other
- * state.
+ * game is linked into no frontend folder (#2225 D8). Empty where a download
+ * has a system to land in, and for every other state.
  */
 export function platformSystemNotes(platformSystem: PlatformSystemAnswer | null): string[] {
-  if (platformSystem?.state !== "several") return [];
+  if (platformSystem?.state !== "several" || platformSystem.download_system !== null) return [];
   return [severalPlatformSystemsSentence(platformSystem.source, platformSystem.platform, platformSystem.systems)];
 }
 

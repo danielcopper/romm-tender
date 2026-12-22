@@ -5316,6 +5316,7 @@ describe("RomMPlaySection", () => {
         state: "several",
         source: "retrodeck",
         systems: ["mark3", "mastersystem"],
+        download_system: null,
         platform: "Master System",
         slug: "sms",
         folder: "sms",
@@ -5345,6 +5346,15 @@ describe("RomMPlaySection", () => {
         const notes = [...container.querySelectorAll<HTMLElement>('.romm-play-section-row [data-testid="start-note"]')];
         expect(notes.map((note) => note.textContent)).toContain(NOTE);
         expect(container.querySelector('[data-testid="emulator-refusal"]')).toBeNull();
+      });
+
+      it("says nothing of it where a download has a system to land in", async () => {
+        const { container } = await mountWith({
+          emulatorPlatformSystem: { ...SEVERAL, systems: [...SEVERAL.systems], download_system: "mastersystem" },
+        });
+
+        const notes = [...container.querySelectorAll<HTMLElement>('.romm-play-section-row [data-testid="start-note"]')];
+        expect(notes.map((note) => note.textContent)).not.toContain(NOTE);
       });
     });
 

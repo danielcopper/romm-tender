@@ -89,13 +89,15 @@ export interface UnlistedSystem {
  *  none of which is taken, switched-off ones, ones this machine has not set up,
  *  none the source's frontend has, a slug and a folder that name different
  *  systems, or a platform the resolver cannot match (#2751 D2). `systems` is
- *  every one the state names, each by its key;
+ *  every one the state names, each by its key; `download_system` the key of the
+ *  one a download lands in, `null` where a download is refused;
  *  `platform` is RomM's display name, `slug` RomM's slug for it and `folder`
  *  the folder in RomM it was asked with, `null` where it was asked without one. */
 export interface PlatformSystemAnswer {
   state: "found" | "several" | "switched_off" | "not_here" | "no_system" | "unmatched" | "contradicted";
   source: string;
   systems: string[];
+  download_system: string | null;
   platform: string;
   slug: string;
   folder: string | null;

@@ -406,14 +406,21 @@ broken, so Tender cannot download its games."** or **"_Source_'s emulator list c
 download its games."**
 
 Where the platform's slug and folder leave several systems of the source — RetroDECK keeps `mark3` and `mastersystem`
-for the Master System — Tender picks none of them: until downloads land in Tender's own library, **Download** is
+for the Master System — a download goes into the folder of the system earlier Tender versions (up to 0.33.1) used:
+`mastersystem` for the Master System, `wii` for the Wii, `segacd` for the Sega CD. A copy you already have is looked for
+there too. Where that system is not among them, or those versions had none for the platform (`daphne`), **Download** is
 refused, and the pages say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot download its
-games yet."** Where those systems answer alike — the same emulators, the same BIOS files — the pages show their shared
-emulator list and BIOS table. The platform's games are linked into no frontend folder, and a game's page says under
-**Play**: **"_Source_ has several systems for _platform_ (_systems_), and Tender links its games into none of them."** A
-platform's BIOS downloads are not refused: they land in Tender's firmware store and are linked into none of its systems,
-and the BIOS table says so ([Where downloads go](bios-management.md#where-downloads-go)). A game you already installed
-keeps the system it was downloaded under, and the buttons on its **BIOS** tab fetch and link the files for that system.
+games yet."**; a game's page says under **Play**: **"_Source_ has several systems for _platform_ (_systems_), and Tender
+links its games into none of them."**
+
+Everything else about such a platform is asked of its systems together. Where they answer alike — the same emulators,
+the same BIOS files — the pages show their shared emulator list and BIOS table. Where they list different emulators, the
+pages of a platform whose games can be downloaded say **"_Source_ has several systems for _platform_ (_systems_), so its
+emulators are not established."**; once a game is installed, its page lists the emulators of the system it was
+downloaded under. The platform's BIOS downloads are not refused: they land in Tender's firmware store and are linked
+into none of its systems, and the BIOS table says so ([Where downloads go](bios-management.md#where-downloads-go)). A
+game you already installed keeps the system it was downloaded under, and the buttons on its **BIOS** tab fetch and link
+the files for that system.
 
 **A download needs RetroDECK.** **Download** is refused, saying why, while RetroDECK is not installed (**Downloads need
 RetroDECK, which is not installed.**), while it is switched off in **Settings › Emulator sources** (**Downloads need

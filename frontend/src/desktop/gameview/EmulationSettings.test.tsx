@@ -1600,6 +1600,7 @@ describe("EmulationSettings", () => {
             source: "retrodeck",
             platform: "PlayStation",
             systems: ["psx"],
+            download_system: null,
             slug: "psx",
             folder: "psx",
           },
@@ -1628,6 +1629,7 @@ describe("EmulationSettings", () => {
               source: "retrodeck",
               platform: "Master System",
               systems: ["mark3", "mastersystem"],
+              download_system: "mastersystem",
               slug: "sms",
               folder: "sms",
             },
@@ -1654,6 +1656,34 @@ describe("EmulationSettings", () => {
 
       expect(await screen.findByTestId("bios-store-only")).toHaveTextContent(
         "RetroDECK has not been set up yet, so its emulators are not established. Downloads are kept in Tender's firmware store and linked once the platform's system is known.",
+      );
+    });
+
+    it("says why there is no emulator list for several systems a download has one of, and refuses no download", async () => {
+      render(
+        <EmulationSettings
+          appId={APP_ID}
+          detail={makeDetail({
+            emulatorDataAvailable: false,
+            emulatorDataReason: "platform_systems_several",
+            emulatorSource: { kind: "retrodeck", starts_games: true },
+            emulatorPlatformSystem: {
+              state: "several",
+              source: "retrodeck",
+              systems: ["mark3", "mastersystem"],
+              download_system: "mastersystem",
+              platform: "Master System",
+              slug: "sms",
+              folder: "sms",
+            },
+            emulators: [],
+          })}
+        />,
+      );
+
+      await screen.findByTestId("bios-table-header");
+      expect(screen.getByTestId("desktop-emulator-unavailable")).toHaveTextContent(
+        "RetroDECK has several systems for Master System (mark3, mastersystem), so its emulators are not established.",
       );
     });
 
@@ -1692,6 +1722,7 @@ describe("EmulationSettings", () => {
               source: "retrodeck",
               platform: "PlayStation",
               systems: ["psx"],
+              download_system: null,
               slug: "psx",
               folder: "psx",
             },

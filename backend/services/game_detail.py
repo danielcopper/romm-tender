@@ -378,9 +378,10 @@ class GameDetailService:
             return False
         keys = PlatformKeys.of(rom.platform_slug, rom.platform_fs_slug)
         platform = self._platform_systems.platform_system(keys, source=RETRODECK, ask_romm=False)
-        if platform.one_system is None:
+        system = platform.landing_system
+        if system is None:
             return False
-        folder = self._retrodeck_folders.download_folder(platform.one_system)
+        folder = self._retrodeck_folders.download_folder(system)
         if isinstance(folder, FolderRefused):
             return False
         try:

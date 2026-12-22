@@ -286,6 +286,30 @@ class TestPlatformSystem:
         assert isinstance(refusal, FolderRefused)
         assert refusal.reason == "platform_systems_several"
 
+    def test_of_several_a_download_alone_takes_the_system_0_33_1_used(self):
+        """#2225 D8: only the download's folder; every other question still goes with the pairs."""
+        several = PlatformSystem(
+            SEVERAL,
+            PlatformKeys("sms", "sms"),
+            "Master System",
+            source=RETRODECK,
+            named=(_MARK3, _MASTERSYSTEM),
+            asked=_SMS_PAIRS,
+        )
+
+        assert several.download_system(GAME_DOWNLOAD) == (_MASTERSYSTEM, "mastersystem")
+        assert (several.taken, several.one_system) == (_SMS_PAIRS, None)
+        assert several.no_system_reason == "platform_systems_several"
+        assert (several.payload() or {})["download_system"] == "mastersystem"
+
+    @pytest.mark.parametrize("state", [SWITCHED_OFF, NOT_HERE])
+    def test_a_system_0_33_1_used_that_is_not_switched_on_takes_no_download(self, state):
+        platform = PlatformSystem(
+            state, PlatformKeys("wii"), "Wii", source=RETRODECK, named=(SystemPair("esde", "wii"),)
+        )
+
+        assert isinstance(platform.download_system(GAME_DOWNLOAD), FolderRefused)
+
     @pytest.mark.parametrize("state", [SWITCHED_OFF, NOT_HERE])
     def test_every_system_a_platform_without_one_to_use_names_is_asked_on_its_own(self, state):
         """Never the pairs it was asked with, whatever the count."""
@@ -422,6 +446,7 @@ class TestPlatformSystem:
             "state": "switched_off",
             "source": "retrodeck",
             "systems": ["xbox360"],
+            "download_system": None,
             "slug": "vic-20",
             "folder": None,
             "platform": "Commodore VIC-20",
@@ -442,6 +467,7 @@ class TestPlatformSystem:
             "state": "several",
             "source": "retrodeck",
             "systems": ["mark3", "mastersystem"],
+            "download_system": None,
             "slug": "vic-20",
             "folder": None,
             "platform": "Commodore VIC-20",

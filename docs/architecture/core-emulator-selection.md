@@ -251,39 +251,50 @@ key) pairs — RomM's slug in RomM's source, `("romm", slug)`, and the platform'
 two from every caller. The same pairs are asked for every question and every source; RomM's ids are kept but never sent.
 A caller with no folder asks by the slug alone. The resolver translates the pairs through its platform table and answers
 in the asked source's own systems, so a system the user added to a catalogue by hand is answered through its platform
-tag, and nothing in Tender holds a table of platforms or translates a system name. `adapters/atlas_platforms.py` asks
-the question and reads the answer (`read_platform_answer`): whether the resolver can match the platform at all is its
-translation's intersection, and each matching system's status reads into Tender's own — switched on (declared), switched
-off (disabled) or not set up on this machine (absent). `domain/platform_system.py::matched_state` says what the matches
-come to. An answer carrying a status the adapter does not read is never taken as absent: the platform's system is then
-not established (`unavailable`), as where the question raised
-([#2195](https://github.com/danielcopper/romm-tender/issues/2195) D19). An answer whose catalogue was refused is no
-answer about the platform either: the platform is not asked, with the catalogue's reason. A download for it is refused
-with `platform_system_unasked` and that reason — a broken systems file, a RetroDECK not set up, a sealed catalogue — and
-the panel says that catalogue's reason with the download's ending — **"_Source_ has not been set up yet, so Tender
-cannot download its games."**, **"_Source_: ES-DE's systems file is broken, so Tender cannot download its games."**,
-**"_Source_'s emulator list cannot be read yet, so Tender cannot download its games."**; any other refusal, and a
-question that raised, leaves RetroDECK's folders not established.
+tag, and nothing in Tender translates a system name or holds a table of platforms, but for the one that chooses a
+download's folder among several systems (below). `adapters/atlas_platforms.py` asks the question and reads the answer
+(`read_platform_answer`): whether the resolver can match the platform at all is its translation's intersection, and each
+matching system's status reads into Tender's own — switched on (declared), switched off (disabled) or not set up on this
+machine (absent). `domain/platform_system.py::matched_state` says what the matches come to. An answer carrying a status
+the adapter does not read is never taken as absent: the platform's system is then not established (`unavailable`), as
+where the question raised ([#2195](https://github.com/danielcopper/romm-tender/issues/2195) D19). An answer whose
+catalogue was refused is no answer about the platform either: the platform is not asked, with the catalogue's reason. A
+download for it is refused with `platform_system_unasked` and that reason — a broken systems file, a RetroDECK not set
+up, a sealed catalogue — and the panel says that catalogue's reason with the download's ending — **"_Source_ has not
+been set up yet, so Tender cannot download its games."**, **"_Source_: ES-DE's systems file is broken, so Tender cannot
+download its games."**, **"_Source_'s emulator list cannot be read yet, so Tender cannot download its games."**; any
+other refusal, and a question that raised, leaves RetroDECK's folders not established.
 
 **Which answer is taken.** One switched-on system is **found**, and every later question about the platform's games
 names it by the pair the answer named it with — the emulator list, the launch, the BIOS answer, a save's place and the
-folder a download lands in. **Tender picks no system of its own**: where the two pairs leave several switched-on systems
-(on RetroDECK with emu-atlas 0.35.0 the Amiga CD32, the Atari 8-bit, MSX, the Master System and the TurboGrafx-16 keep
-two each), the platform has **several**, and every later question is asked with the two pairs, which the resolver
-answers for those systems alike or for none ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where
-they answer alike (`unanimous`, since emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS
-answer are the systems' shared ones, and Tender's launch reading takes such an answer too (#2751 D3). No game reaches it
-yet: the download is refused, as below, and a game installed earlier is asked by the one system its install record holds
-(#2751 D4). Where they answer differently (`ambiguous`) there is no list, and the page says so. Such a game is linked
-into no frontend folder, since the folder is where the systems differ, and its page says so under Play: **"_Source_ has
-several systems for _platform_ (_systems_), and Tender links its games into none of them."** A download into RetroDECK
-and an adoption, which land in one system's folder, are refused until downloads land in Tender's own library
-([#2223](https://github.com/danielcopper/romm-tender/issues/2223),
-[#2738](https://github.com/danielcopper/romm-tender/issues/2738)), and the refusal and the platform's pages — and the
-emulator list where the systems answer differently — say **"_Source_ has several systems for _platform_ (_systems_), so
-Tender cannot download its games yet."** (`platform_systems_several`). Its BIOS downloads land in Tender's firmware
-store and are linked nowhere, since a link lands in one system's place, and the platform's BIOS answer says why
-(`store_only`). Choosing the system for the link is the user's, in a view that comes later.
+folder a download lands in. **Tender picks no system of its own** but for a download's folder: where the two pairs leave
+several switched-on systems (on RetroDECK with emu-atlas 0.35.0 the Amiga CD32, the Atari 8-bit, MSX, the Master System
+and the TurboGrafx-16 keep two each), the platform has **several**, and every later question is asked with the two
+pairs, which the resolver answers for those systems alike or for none
+([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where they answer alike (`unanimous`, since
+emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS answer are the systems' shared ones, and
+Tender's launch reading takes such an answer too (#2751 D3). No game reaches it yet: an installed game is asked by the
+one system its install record holds (#2751 D4). Where they answer differently (`ambiguous`) there is no list, and the
+page says so.
+
+**Where a download of several lands.** A download into RetroDECK and an adoption land in one system's folder, so until
+downloads land in Tender's own library ([#2737](https://github.com/danielcopper/romm-tender/issues/2737)) they take the
+system Tender 0.33.1 used for the platform, by RomM's slug, where it is among the systems that remain
+(`domain/platform_system.py::PlatformSystem.landing_system`; the why is
+[ADR-0010](../adr/0010-normalize-romm-slug-to-retrodeck-system.md)'s third amendment). The game page's look at the
+download's path and the search for a copy already on disk ask by the same system. No other question does: the emulator
+list and the BIOS answer are still asked with the pairs, and an uninstalled game's save answer is not established. The
+platform's payload names the system as `download_system`, `null` where a download is refused, and the emulator list,
+where the systems answer it differently, then says **"_Source_ has several systems for _platform_ (_systems_), so its
+emulators are not established."**
+
+Where 0.33.1's system is not among them, or it had none for the platform, the download and the adoption are refused, and
+the refusal and that emulator list say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot
+download its games yet."** (`platform_systems_several`). Such a game is linked into no frontend folder, and its page
+says so under Play: **"_Source_ has several systems for _platform_ (_systems_), and Tender links its games into none of
+them."** The BIOS downloads of a platform of several systems, whether or not its games can be downloaded, land in
+Tender's firmware store and are linked nowhere, since a link lands in one system's place, and the platform's BIOS answer
+says why (`store_only`). Choosing the system for the link is the user's, in a view that comes later.
 
 **Where there is none.** A platform with no system to use says which of five cases holds, each in a sentence of its own
 ([#2751](https://github.com/danielcopper/romm-tender/issues/2751) D2):

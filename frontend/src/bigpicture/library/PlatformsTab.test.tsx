@@ -1285,6 +1285,7 @@ describe("Library › Platforms", () => {
             state: "found",
             source: "retrodeck",
             systems: ["gba"],
+            download_system: "gba",
             platform: "GBA",
             slug: "gba",
             folder: "gba",
@@ -1358,6 +1359,7 @@ describe("Library › Platforms", () => {
             state: "found",
             source: "retrodeck",
             systems: ["gba"],
+            download_system: "gba",
             platform: "GBA",
             slug: "gba",
             folder: "gba",
@@ -1372,6 +1374,34 @@ describe("Library › Platforms", () => {
       expect(container.textContent).not.toContain("system: gba");
     });
 
+    it("says why several systems a download has one of have no emulators to pick, and refuses no download", async () => {
+      vi.mocked(backend.getSystemCoreInfo).mockResolvedValue(
+        coreInfo({
+          emulators: [],
+          emulator_data_available: false,
+          emulator_data_reason: "platform_systems_several",
+          emulator_data_system: null,
+          platform_system: {
+            state: "several",
+            source: "retrodeck",
+            systems: ["mark3", "mastersystem"],
+            download_system: "mastersystem",
+            platform: "Master System",
+            slug: "sms",
+            folder: "sms",
+          },
+          active_core_label: null,
+        }),
+      );
+      const { container } = render(<LibraryPage onBack={vi.fn()} />);
+      await flushAsync();
+
+      expect(container.textContent).toContain(
+        "RetroDECK has several systems for Master System (mark3, mastersystem), so its emulators are not established.",
+      );
+      expect(container.textContent).not.toContain("cannot download its games");
+    });
+
     it("says why a platform with no system has no emulators to pick", async () => {
       vi.mocked(backend.getSystemCoreInfo).mockResolvedValue(
         coreInfo({
@@ -1383,6 +1413,7 @@ describe("Library › Platforms", () => {
             state: "no_system",
             source: "retrodeck",
             systems: [],
+            download_system: null,
             platform: "Game Boy Advance",
             slug: "gba",
             folder: "gba",
@@ -1449,6 +1480,7 @@ describe("Library › Platforms", () => {
             state: "switched_off",
             source: "retrodeck",
             systems: ["gbaoff"],
+            download_system: null,
             platform: "GBA",
             slug: "gba",
             folder: "gba",
@@ -2706,6 +2738,7 @@ describe("Library › Platforms", () => {
             state: "several",
             source: "retrodeck",
             systems: ["gba", "gbah"],
+            download_system: null,
             platform: "Game Boy Advance",
             slug: "gba",
             folder: "gba",
