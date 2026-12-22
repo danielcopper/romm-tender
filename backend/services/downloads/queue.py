@@ -358,9 +358,9 @@ class DownloadQueue:
         """Drop a superseded sibling's queue entry when it is paused (#1298 S1).
 
         A paused download whose install a supersede just removed is stale — its
-        "paused" row (and partial ``.tmp``) would otherwise linger and could be
-        resumed into a second installed version. Only a paused row is evicted; a
-        live or terminal row for the sibling is left to its own lifecycle.
+        "paused" row would otherwise linger and could be resumed into a second
+        installed version. Only a paused row is evicted; a live or terminal row
+        for the sibling is left to its own lifecycle.
         """
         entry = self._entries.get(rom_id)
         if entry is not None and entry.get("status") == "paused":

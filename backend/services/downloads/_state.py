@@ -33,7 +33,7 @@ class DownloadControl:
     the in-flight HTTP transfer when EITHER flag is set (#144).
 
     ``cancelled`` and ``paused`` differ only in the terminal handling: a cancel
-    deletes the partial ``.tmp``; a pause keeps it so the transfer can resume
+    deletes the partial file; a pause keeps it so the transfer can resume
     from where it stopped. The abort mechanism (raise to unwind the executor
     transfer) is identical.
 

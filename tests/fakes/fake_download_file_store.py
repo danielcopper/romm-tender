@@ -11,6 +11,7 @@ import zlib
 from typing import TYPE_CHECKING
 
 from domain.rom_candidates import DIR, FILE, LINK, Kind
+from domain.rom_files import TMP_EXT
 from domain.served_shape import unpacked_name
 from lib.path_safety import safe_path_component
 
@@ -404,7 +405,7 @@ class FakeDownloadFileStore:
         return self.files[path].decode("utf-8", errors="replace").splitlines()
 
     def write_text_atomic(self, path: str, content: str) -> None:
-        tmp_path = path + ".tmp"
+        tmp_path = path + TMP_EXT
         self.tmp_files.add(tmp_path)
         if self.fail_on_atomic_write:
             self.tmp_files.discard(tmp_path)

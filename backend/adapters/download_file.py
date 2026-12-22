@@ -20,6 +20,7 @@ import zlib
 from typing import TYPE_CHECKING
 
 from domain.rom_candidates import DIR, FILE, LINK, Kind
+from domain.rom_files import TMP_EXT
 from domain.served_shape import unpacked_name
 from lib.path_safety import safe_path_component
 
@@ -459,13 +460,8 @@ class DownloadFileAdapter:
             return f.read().splitlines()
 
     def write_text_atomic(self, path: str, content: str) -> None:
-        """Atomically write *content* to *path* as UTF-8 text.
-
-        Writes to ``path + ".tmp"`` first, then ``os.replace``s into
-        place. The temp file is removed on any failure so the caller is
-        free to retry without an orphan lingering.
-        """
-        tmp_path = path + ".tmp"
+        """Atomically write *content* to *path* as UTF-8 text."""
+        tmp_path = path + TMP_EXT
         try:
             with open(tmp_path, "w", encoding="utf-8") as f:
                 f.write(content)

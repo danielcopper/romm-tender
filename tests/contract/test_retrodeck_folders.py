@@ -85,9 +85,9 @@ def _seed_what_a_press_would_touch(harness) -> list[str]:
     Answers the paths of what lies on disk, which a refused press must leave.
     """
     installed = _write(seed_install(harness, _ROM_ID))
-    leftover = _write(os.path.join(harness.roms_root, "gba", "half.gba.tmp"))
+    leftover = _write(os.path.join(harness.roms_root, "gba", "half.gba.tender-partial"))
     bios = _write(os.path.join(harness.retrodeck_home, "bios", "dc", "dc_boot.bin"))
-    bios_leftover = _write(os.path.join(harness.retrodeck_home, "bios", "dc", "dc_flash.bin.tmp"))
+    bios_leftover = _write(os.path.join(harness.retrodeck_home, "bios", "dc", "dc_flash.bin.tender-partial"))
     with harness.uow_factory() as uow:
         uow.bios_files.save(
             BiosFile.mark_downloaded(

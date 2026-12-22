@@ -471,17 +471,23 @@ class TestWriteTextAtomic:
     def test_no_tmp_left_after_success(self, adapter, tmp_path):
         dest = tmp_path / "playlist.m3u"
         adapter.write_text_atomic(str(dest), "x")
-        assert not (tmp_path / "playlist.m3u.tmp").exists()
+        assert list(tmp_path.iterdir()) == [dest]
 
     def test_cleans_tmp_on_failure(self, adapter, tmp_path):
         dest = tmp_path / "playlist.m3u"
         with (
-            patch("adapters.download_file.os.replace", side_effect=OSError("boom")),
+            patch("adapters.download_file.os.replace", side_effect=OSError("boom")) as replace,
             pytest.raises(OSError, match="boom"),
         ):
             adapter.write_text_atomic(str(dest), "data")
-        assert not (tmp_path / "playlist.m3u.tmp").exists()
-        assert not dest.exists()
+        assert replace.call_args.args[0] == str(tmp_path / "playlist.m3u.tender-partial")
+        assert list(tmp_path.iterdir()) == []
+
+    def test_leaves_a_tmp_the_game_ships_beside_it(self, adapter, tmp_path):
+        foreign = tmp_path / "playlist.m3u.tmp"
+        foreign.write_text("the game's own")
+        adapter.write_text_atomic(str(tmp_path / "playlist.m3u"), "x")
+        assert foreign.read_text() == "the game's own"
 
     def test_encodes_utf8(self, adapter, tmp_path):
         dest = tmp_path / "playlist.m3u"

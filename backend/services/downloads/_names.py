@@ -74,12 +74,5 @@ def extract_dir_name_for(rom_detail: dict[str, Any], target_path: str, logger: l
 
 
 def partial_tmp_size(download_file_store: DownloadFileStore, target_path: str, *, zipped: bool) -> int:
-    """Bytes already on disk in the partial ``.tmp`` for *target_path*.
-
-    A download RomM serves as a single file streams to ``target_path + .tmp``,
-    one it serves as a zip (*zipped*, ``DownloadFetch.zipped``) to
-    ``target_path + .zip.tmp``. Returns 0 when no partial exists (the file
-    store reports a missing path as size 0).
-    """
     tmp_ext = ZIP_TMP_EXT if zipped else TMP_EXT
     return download_file_store.file_size(target_path + tmp_ext)

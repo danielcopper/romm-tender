@@ -10,7 +10,7 @@ import { showToast } from "./toast";
 
 /**
  * Resume a paused download. The success path is fire-and-forget — the backend
- * re-begins the transfer from the partial .tmp and emits "downloading" frames,
+ * re-begins the transfer from the partial file and emits "downloading" frames,
  * which clear the paused state where they are listened for. A REFUSAL has to be
  * said out loud: a resume can be turned down (content appeared at the game's
  * location while it sat paused, or a version switch stranded this target), and

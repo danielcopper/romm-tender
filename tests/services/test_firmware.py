@@ -6271,7 +6271,7 @@ class TestASingleDownloadThatFails:
         "file_name": "dc_boot.bin",
         "md5_hash": "a" * 32,
     }
-    _TMP = "/fake/Tender/bios/dc/dc_boot.bin.tmp"
+    _TMP = "/fake/Tender/bios/dc/dc_boot.bin.tender-partial"
 
     def _service(self, fake_romm_api, store: FakeFirmwareFileStore) -> FirmwareService:
         fake_romm_api.seed_firmware("dc", dict(self._FW))

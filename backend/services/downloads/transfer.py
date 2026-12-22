@@ -265,7 +265,7 @@ class DownloadTransfer:
                 await self._finalize_download_complete(rom_id, committed_path, rom_name, platform_name)
                 self._logger.info(f"Download cancelled after install committed; surfaced as complete: {rom_name}")
             elif control.paused:
-                # PAUSE: keep the partial ``.tmp`` so the transfer can resume from
+                # PAUSE: keep the partial file so the transfer can resume from
                 # where it stopped. NOTHING is cleaned up.
                 await self._queue.report_paused(rom_id, rom_name, platform_name, file_name, target_path)
                 self._logger.info(f"Download paused: {rom_name}")
