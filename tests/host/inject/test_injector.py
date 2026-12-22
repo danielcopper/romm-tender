@@ -1060,12 +1060,11 @@ class TestALoadNothingWasHeardBackFrom:
         )
         with caplog.at_level(logging.WARNING, logger="test_injector"):
             running = await injecting(page=page)
-            await wait_until(lambda: logged(caplog, "did not say how it went"))
+            await wait_until(lambda: listens(running) == 1)
             await running.debugger.drop_connections()
-            await wait_until(lambda: attachments(running) == 3)
+            await wait_until(lambda: listens(running) == 2)
             await asyncio.sleep(0.2)
 
-        # On the attachment that gave up asking, and on the one after it: the card can still come.
         assert listens(running) == 2
         assert "restart Steam" in logged(caplog, "did not say how it went")[0]
         assert [params.get("expression") for _, params in running.debugger.calls].count(outcome_expression()) == 1
@@ -1096,6 +1095,7 @@ class TestALoadNothingWasHeardBackFrom:
             await running.debugger.drop_connections()
             await wait_until(lambda: len(logged(caplog, "cannot reach this backend")) == 2)
 
+        assert listens(running) == 0
         assert all("not today" in line for line in logged(caplog, "cannot reach this backend"))
         assert logged(caplog, "will draw no button") == []
 
