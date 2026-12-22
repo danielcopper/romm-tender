@@ -319,6 +319,19 @@ class TestTheConnection:
         finally:
             await connection.close()
 
+    async def test_a_cancellation_that_arrives_while_it_closes_reaches_the_caller(self, debugger):
+        connection = await connect_to(debugger)
+        closing = asyncio.ensure_future(connection.close())
+        pump = connection._pump
+        assert pump is not None
+        while not pump.cancelling():
+            await asyncio.sleep(0)
+
+        closing.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await closing
+
     async def test_every_frame_it_sends_is_masked_including_the_close(self, debugger):
         """RFC 6455 §5.1 — and ``close_frame`` builds the SERVER direction."""
         debugger.handlers["Page.enable"] = lambda _params: {}

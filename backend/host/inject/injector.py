@@ -26,7 +26,6 @@ load-failure card and nothing else, so it is no attempt the crash watchdog count
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import os
 import secrets
@@ -717,8 +716,7 @@ class PanelInjector:
         check, self._alive_check = self._alive_check, None
         if check is not None and not check.done():
             check.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await check
+            await asyncio.gather(check, return_exceptions=True)
         if self._watchdog.armed:
             self._watchdog.inconclusive()
 

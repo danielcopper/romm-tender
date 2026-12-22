@@ -342,8 +342,7 @@ class CdpConnection:
             self._writer.close()
         if self._pump is not None:
             self._pump.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._pump
+            await asyncio.gather(self._pump, return_exceptions=True)
         self._release_waiters()
 
     # -- the one reader --------------------------------------------------------

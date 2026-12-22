@@ -498,6 +498,20 @@ class TestTheCardsOneButton:
         assert any("will draw no button" in record.message for record in caplog.records)
 
 
+class TestAShutdown:
+    async def test_one_that_arrives_while_a_verdict_is_dropped_is_not_lost(self, injecting):
+        running = await injecting(override=INJECT_OFF)
+        check = running.injector._alive_check = asyncio.ensure_future(asyncio.sleep(60))
+        dropping = asyncio.ensure_future(running.injector._abandon_alive_check())
+        while not check.cancelling():
+            await asyncio.sleep(0)
+
+        dropping.cancel()
+
+        with pytest.raises(asyncio.CancelledError):
+            await dropping
+
+
 class TestWhenSomethingUnexpectedGoesWrong:
     async def test_the_loop_says_so_and_carries_on(self, injecting, monkeypatch, caplog):
         """This task is awaited only at shutdown, so an escaping exception is silent."""
