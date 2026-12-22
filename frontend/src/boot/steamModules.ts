@@ -298,8 +298,7 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
 
   // The class maps and the glyph, which `deckyUiInternals.ts` already types
   // honestly. A missing class map does not throw: every read is either
-  // optional-chained or guarded by one that is — `qamExpansion.ts:50` is a
-  // plain member read, reached only from the true arm of line 49's `?.` test.
+  // optional-chained or guarded by one that is.
   //
   // In the standalone bundle these entries always answer: one missing means a
   // Decky Loader whose copy lacks the name.
@@ -314,7 +313,7 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // | --- | --- | --- | --- |
   // | `appActionButtonClasses` | every button branch of `CustomPlayButton` (`bigpicture/CustomPlayButton.tsx`), for `PlayButtonContainer` / `PlayButton` / `Green` / `Throbber` | the class is simply absent — dropped from the list (`.filter(Boolean)`), replaced by `""`, or left undefined where it is the whole of the prop | our own play and download buttons keep their shape and lose Steam's, so a box of ours no longer matches the ones beside it |
   // | `appDetailsClasses` | `InnerContainer` in `findInsertionPoint` (`bigpicture/patches/gameDetailPatch.tsx:90`); `AppDetailsOverviewPanel` in the patch handler `registerGameDetailPatch` installs (`:217`, and its debug line `:222`) | `findInsertionPoint` returns `undefined`; the wrapper takes `""` | `InnerContainer` is a mark on a node of STEAM's, so without it the handler finds no insertion point and returns the tree untouched — no Tender section on the game page at all. Without `AppDetailsOverviewPanel` the wrapper is still inserted, outside `InnerContainer`'s flex and scroll layout |
-  // | `basicAppDetailsSectionStylerClasses` | `PlaySection` in an unnamed `useEffect` of `CustomPlayButton` (`CustomPlayButton.tsx:260`) and on our own row in `RomMPlaySection` (`bigpicture/RomMPlaySection.tsx:991`); also `dumpTree` (`gameDetailPatch.tsx:147-156`) | the effect does not call `hideNativePlaySection`; the row takes `""`; the dump prints `UNDEFINED` | the same member is both kinds at once: it names a node of Steam's for the hide, so Steam's own play section stays on screen beside ours, and a node of ours for the row's styling |
+  // | `basicAppDetailsSectionStylerClasses` | `PlaySection` in an unnamed `useEffect` of `CustomPlayButton` (`CustomPlayButton.tsx:260`) and on our own row in `RomMPlaySection` (`bigpicture/RomMPlaySection.tsx`); also `dumpTree` (`gameDetailPatch.tsx:147-156`) | the effect does not call `hideNativePlaySection`; the row takes `""`; the dump prints `UNDEFINED` | the same member is both kinds at once: it names a node of Steam's for the hide, so Steam's own play section stays on screen beside ours, and a node of ours for the row's styling |
   // | `playSectionClasses` | `Container` in `dumpTree` alone (`gameDetailPatch.tsx:135-143`) | the dump prints `UNDEFINED` and skips the tree search it guards | one line of a debug dump that runs at most once per load names no class. Nothing a user can see |
   // | `quickAccessMenuClasses` | `TabGroupPanel` and `ActiveTab` at module scope (`utils/qamExpansion.ts`), the first for the selectors of the injected sheet, the second for `useWideQamPanel`'s effect; `ViewPlaceholder` and `Expanded` in `installQamWidthPatch` (`utils/installQamWidthPatch.ts:29-30`); `Title` in `buildEntry` (`qam/quickAccessEntry.tsx:151`), as the entry's heading | `TAB_PANEL_SELECTOR` becomes `PANEL_ID_SELECTOR`, the panel's id; `owningTabActive` defaults to true (the default argued just above it) and the `MutationObserver` is never constructed; `installQamWidthPatch` wraps nothing; the heading's `className` is `undefined` | the sheet matches the panel by id instead of by class, and the expansion is taken whether or not the page's own tab is the active one and is not re-synced on a tab switch — a leaked expansion the QAM-close and unmount paths still clear; the wide pages stay at Steam's narrow width, their right-hand part off-screen; and Settings › Updates counts its release as seen on whichever tab is active, while the menu is open. The heading is still drawn, unstyled, at body size |
   //
@@ -682,10 +681,6 @@ const nothingAnswered = (report: StartupReport): boolean => report.missing.lengt
  * that is the plain reading of the second cause only, and the first is not
  * ruled out by anything this check sees.
  *
- * Some of them missing is a stale predicate, and then whose predicate decides
- * the repair: {@link searchOwner} answers that, and this words each of its
- * answers for a user who is looking at a page instead of a panel.
- *
  * `none` names no program to update, and `mixed` names one for the package's
  * share of the miss only. {@link STEAM_LOOKUPS} carries names `@decky/ui` does
  * not export, and for the three React globals among them no update follows
@@ -800,14 +795,6 @@ export function sentenceNamesATenderUpdate(report: StartupReport, copy: Searchin
  * verdict sentence right after it does, and that one is right under every
  * answer, including the ones that name Decky Loader. Main carries the same fact
  * as a notice, which is what a user sees; this is what a log reader sees.
- *
- * It answers the same question the page answers — {@link searchOwner}'s, read
- * from the same verdict — rather than naming a repair of its own. It used to
- * name one unconditionally ("a newer Tender"), which was sound only while
- * nothing that could arrive here was a name the package exports.
- * `playSectionClasses` can now, and in the coexistence bundle the search behind
- * it is DECKY's, so that sentence would have sent the user after the wrong
- * program.
  *
  * Both surfaces answer every verdict; where they come apart is the REPAIR. On
  * `none` this line names one and the page names none at all: nothing that

@@ -58,13 +58,15 @@ whole of the SELECTION mechanism: nothing in either bundle is consulted to choos
 anything.
 
 Each panel bundle does, however, know which of the two it is. `frontend/rollup.config.js` serves
-`virtual:tender-bundle-kind` once per panel build with that build's own answer inside, and one module imports it:
-`frontend/src/boot/searchingCopy.ts`. What it answers reaches two places — the fallback page and the log line beside it,
-both from the single resolution `index.tsx` makes. Whose copy of `@decky/ui` ran a search that came back empty decides
-which program the user has to update. It is stamped by the build because a runtime probe cannot answer it:
-`typeof DFL !== "undefined"` is also true of a standalone bundle loaded on a machine where Decky happens to be running,
-and the page would then credit Decky's copy with work our own copy did. `check-bundle-shape.mjs` asserts each artefact's
-stamp, because rollup answers an unresolved import with a warning rather than a failure.
+`virtual:tender-bundle-kind` once per panel build with that build's own answer inside, and two modules import it.
+`frontend/src/boot/takeSteamModules.ts` decides with it whether a hand-over without Steam's modules is a failed load
+([below](#steams-modules-and-their-scopes)). `frontend/src/boot/searchingCopy.ts` answers whose copy ran a search, for
+the fallback page and the log line beside it, both from the single resolution `index.tsx` makes. Whose copy of
+`@decky/ui` ran a search that came back empty decides which program the user has to update. It is stamped by the build
+because a runtime probe cannot answer it: `typeof DFL !== "undefined"` is also true of a standalone bundle loaded on a
+machine where Decky happens to be running, and the page would then credit Decky's copy with work our own copy did.
+`check-bundle-shape.mjs` asserts each artefact's stamp, because rollup answers an unresolved import with a warning
+rather than a failure.
 
 `frontend/scripts/check-bundle-shape.mjs` fails when either bundle stops being what it is — when the standalone one has
 lost the package or searches Steam's modules before it has taken them ([below](#steams-modules-and-their-scopes)), or
@@ -128,8 +130,9 @@ marked with the build of Steam it was read from, and takes the newest one that i
   table goes on answering with the old one, nothing throws, and what is styled or found by it is not. So for the classes
   a feature needs or whose loss is seen, the check does not ask the map: it asks whether the running client still uses
   the name, as a variable or written into a component (`clientUsesClass`, `utils/steamScopes.ts`). Those are the
-  `classMapMember` entries of `boot/steamModules.ts`. Where the code has a fallback for a missing class it asks the same
-  question (`classInUse`), so a name gone stale takes the fallback too. The rest of a map can go stale unreported.
+  `classMapMember` entries of `boot/steamModules.ts`. `utils/qamExpansion.ts` asks the same question of `ActiveTab` and
+  `TabGroupPanel` (`classInUse`), so a name gone stale takes its fallback too. The rest of a map can go stale
+  unreported.
 - **A client older than the oldest list has no table at all**, and `@decky/ui` throws while it is evaluated. Alone, that
   is a failed load and the [load-failure card](loading-the-panel.md#the-load-failure-card). Beside Decky Loader it is
   Decky's own load that fails, `DFL` never appears and the injector goes on waiting for it.
@@ -263,7 +266,7 @@ of how many were asked (`N of M missed —`) and the page's sentence follows the
 states no count, because `describeSurvivedMiss`'s sentence after the names does: how many searches missed, that none of
 them is needed to render the panel, and then the same question the fallback page answers — whose copy of `@decky/ui` ran
 them. It used to name "a newer Tender" unconditionally, which was sound only while nothing that could reach it was a
-name the package exports; `playSectionClasses` is one, and in the coexistence bundle the search behind it is Decky's.
+name the package exports; `playSectionClasses` is one, and in the coexistence bundle the map is Decky's.
 
 **A miss the panel survives also stands on Main**, as the one notice for everything the start-up checks missed
 ([notices and homes](qam-panel.md#notices-and-homes)): the losses of both checks, each once, and a request to report;
@@ -311,13 +314,13 @@ names Decky's and asks for a report about the rest, for the same reason.
 
 The page names every search that came back empty, and distinguishes **some** of them missing from **all** of them. All
 means something more basic than a stale predicate: the React bootstrap never ran, or Steam's modules were read before
-they were complete, or their scopes could not be read at all — neither is `@decky/ui`'s doing, so that one answer is the
-same in both bundles. The page words it as Tender having started before Steam was ready, with restarting Steam as the
-first thing to try, which is the plain reading of the second cause and does not rule out the others. The page uses no
-`@decky/ui`, because a page built out of searches is the wrong thing to render when a search has missed — but for its
-buttons, which only Steam's own components make reachable with the controller: Steam's `DialogButton` in a `Focusable`
-where neither of those two searches missed, and plain buttons under a line asking for the touch screen otherwise, as
-Decky Loader's own error page has them (`frontend/src/boot/fallbackButtons.tsx`, which `index.tsx` hands the page).
+they were complete. Neither is `@decky/ui`'s doing, so that one answer is the same in both bundles. The page words it as
+Tender having started before Steam was ready, with restarting Steam as the first thing to try, which is the plain
+reading of the second cause and does not rule out the first. The page uses no `@decky/ui`, because a page built out of
+searches is the wrong thing to render when a search has missed — but for its buttons, which only Steam's own components
+make reachable with the controller: Steam's `DialogButton` in a `Focusable` where neither of those two searches missed,
+and plain buttons under a line asking for the touch screen otherwise, as Decky Loader's own error page has them
+(`frontend/src/boot/fallbackButtons.tsx`, which `index.tsx` hands the page).
 
 **Some of them missing has five answers, not one, because the predicates are not always ours.** Most belong to
 `@decky/ui`, and the coexistence bundle runs Decky Loader's copy of it. `frontend/src/boot/searchingCopy.ts` decides

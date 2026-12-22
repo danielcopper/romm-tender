@@ -42,6 +42,8 @@ it. A Decky whose age cannot be read is waited for and not refused.
 ### What this changes in ADR-0037
 
 - Its decision 1 has a third outcome beside the two bundles: load nothing.
+- In its decision 1, the stamp that says which bundle this is has a second reader: `takeSteamModules.ts` decides with it
+  whether a panel that is handed no modules is a failed load.
 - In its decision 2, `globals.js` imports `@decky/ui/dist/module-system`, not `dist/webpack`, and hands the modules it
   walked on to `index.js`, which used to walk them again.
 - Its decision 3 rested on Decky skipping its globals block where ours had run. Decky Loader 4 writes the globals
@@ -67,7 +69,8 @@ it. A Decky whose age cannot be read is waited for and not refused.
   twenty for all of them.
 - A load can read some modules and miss others. What went unread is logged and told to the panel, whose start-up check
   then asks for a restart of Steam instead of saying that Steam has changed.
-- A scope holds only variables that some function in the module uses, as they were when it was read.
+- A scope holds the module's exports, and otherwise only variables that some function in the module uses, as they were
+  when it was read.
 - On an older Steam client no panel appears.
 
 Current truth: [loading the panel](../architecture/loading-the-panel.md#reading-the-scopes-of-steams-modules) and

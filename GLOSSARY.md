@@ -199,9 +199,8 @@ and Main's notice ("Steam has changed", or "Steam was not read completely" where
 names what does not work. Every miss writes that warning, the fallback page's included. The log line answers the same
 question the page does — whose copy of `@decky/ui` ran the search — rather than naming a repair of its own, because the
 costs below the panel do not all belong to the same program: `ControllerGlyph` is a search Tender runs itself, and
-`playSectionClasses` is a `@decky/ui` export whose search is Decky's in the coexistence bundle. _Avoid_ **cosmetic
-miss** for the pair: it is true of the glyph and false of `playSectionClasses`, whose absence nothing draws in the first
-place.
+`playSectionClasses` is a `@decky/ui` export whose map is Decky's in the coexistence bundle. _Avoid_ **cosmetic miss**
+for the pair: it is true of the glyph and false of `playSectionClasses`, whose absence nothing draws in the first place.
 
 The second fact that leads to a repair is the **searching copy**: which installed copy of `@decky/ui` ran the predicate
 that went stale, since the coexistence bundle runs Decky Loader's rather than ours. It is read ONCE per start and worded
@@ -222,7 +221,7 @@ who installed it on a machine running both programs is not this page's to decide
 the globals whose absence costs the panel (the three `SP_*`) never reach it, and the names that do reach it in this
 answer are searches Tender runs itself or `NotificationStore`, which Tender reads itself — so there the repair is named,
 a newer Tender. (That is this answer's scope, not a universal: `playSectionClasses` reaches the log line too, and its
-search is the package's.)
+map is the package's.)
 
 _Avoid_: **health check** — it asks one question at one moment and is not a recurring probe. Avoid **degraded mode**:
 the panel is whole or it is absent, and a half-mounted panel acting on what it cannot see is the thing the check exists
