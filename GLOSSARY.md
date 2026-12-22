@@ -676,7 +676,8 @@ for, one whose system is **not set up** on this machine, or one with none switch
 ([#2751](https://github.com/danielcopper/romm-tender/issues/2751) D2), and nothing of it is downloaded. An installed
 game keeps the system its install record holds. Rules:
 [core-emulator-selection.md](docs/architecture/core-emulator-selection.md#a-platforms-system). _Avoid_: platform map,
-mapped system — the table behind a download's folder chooses among the systems answered and maps nothing.
+mapped system — the table behind a download's folder only chooses among the systems answered; it never says what a
+platform is.
 
 ### Core / program / foreign core (what an emulator entry launches)
 

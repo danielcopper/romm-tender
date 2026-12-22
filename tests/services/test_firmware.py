@@ -7259,7 +7259,7 @@ class TestThePlatformsSystem:
             "state": "no_system",
             "source": "retrodeck",
             "systems": [],
-            "download_system": None,
+            "landing_system": None,
             "slug": "dc",
             "folder": None,
             "platform": "Dreamcast",

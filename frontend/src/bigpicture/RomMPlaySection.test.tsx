@@ -5316,7 +5316,7 @@ describe("RomMPlaySection", () => {
         state: "several",
         source: "retrodeck",
         systems: ["mark3", "mastersystem"],
-        download_system: null,
+        landing_system: null,
         platform: "Master System",
         slug: "sms",
         folder: "sms",
@@ -5350,7 +5350,7 @@ describe("RomMPlaySection", () => {
 
       it("says nothing of it where a download has a system to land in", async () => {
         const { container } = await mountWith({
-          emulatorPlatformSystem: { ...SEVERAL, systems: [...SEVERAL.systems], download_system: "mastersystem" },
+          emulatorPlatformSystem: { ...SEVERAL, systems: [...SEVERAL.systems], landing_system: "mastersystem" },
         });
 
         const notes = [...container.querySelectorAll<HTMLElement>('.romm-play-section-row [data-testid="start-note"]')];

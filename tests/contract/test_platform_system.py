@@ -132,15 +132,14 @@ async def test_a_platform_with_no_switched_on_system_downloads_nothing_and_says_
             "state": state,
             "source": "retrodeck",
             "systems": [] if system is None else [system],
-            "download_system": None,
+            "landing_system": None,
             "slug": _SLUG,
             "folder": "gba",
             "platform": "Game Boy Advance",
         }
 
 
-async def test_a_platform_of_several_systems_downloads_nothing_and_names_them(harness):
-    """#2225 D8: a download lands in one system's folder, so several systems refuse it."""
+async def test_several_systems_with_none_to_land_in_download_nothing_and_are_named(harness):
     _seed_server(harness)
     seed_rom(harness, 5, platform_slug=_SLUG, platform_folder=_FOLDER)
     several = (SystemPair("esde", "gba"), SystemPair("esde", "gbah"))

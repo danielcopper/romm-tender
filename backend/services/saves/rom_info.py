@@ -191,7 +191,7 @@ class RomInfoService:
         platform = self._platform_systems.platform_system(keys, source=RETRODECK)
         system = platform.one_system
         if system is None:
-            # No system to download it as, so no path to ask about.
+            # A save's place takes only the one system the platform is, never the download's choice (#2225 D8).
             return unestablished_answer(shape=UNESTABLISHED_NOT_ASKED)
         folder = self._retrodeck_folders.download_folder(system)
         if isinstance(folder, FolderRefused):

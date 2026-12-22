@@ -6,10 +6,8 @@ both, as (source, key) pairs (``adapters/atlas_platforms.py``), and answers in
 the source's own systems; this module holds what that answer comes to — one
 system, several, a switched-off one, one this machine does not have, none, a
 platform the resolver cannot match, or a slug and a folder that name
-different systems — and why there is none to use. Tender
-picks no system among several but for a download's folder
-(:attr:`PlatformSystem.landing_system`) and translates none: a later question
-names the system as the answer named it.
+different systems — and why there is none to use. Tender translates none: a
+later question names the system as the answer named it.
 
 What is kept of each platform RomM lists lives offline beside the platform
 names (``kv_config``), under the platform's folder in RomM (``fs_slug``);
@@ -91,7 +89,6 @@ PlatformState = Literal[
 ]
 
 FOUND: PlatformState = "found"
-# Several switched-on systems answer the platform; Tender picks one only for a download's folder.
 SEVERAL: PlatformState = "several"
 SWITCHED_OFF: PlatformState = "switched_off"
 # The source's frontend has a system for the platform, and this machine has not set it up.
@@ -391,7 +388,6 @@ class PlatformSystem:
 
     @property
     def one_system(self) -> str | SystemPair | None:
-        """The one system the platform is, which a frontend link goes to; ``None`` where there is not one."""
         if self.state != FOUND:
             return None
         if self.recorded is not None:
@@ -400,7 +396,7 @@ class PlatformSystem:
 
     @property
     def landing_system(self) -> str | SystemPair | None:
-        """The system whose folder a download lands in; ``None`` where a download is refused.
+        """The system of the answering source a download could land in; ``None`` where it leaves none.
 
         The one system found, or — of several — the one 0.33.1 used where it is
         among them (#2225 D8). Only a question about where a download lies is
@@ -509,7 +505,7 @@ class PlatformSystem:
             "state": self.state,
             "source": self.source.kind,
             "systems": list(self.shown()),
-            "download_system": None if landing is None else system_key(landing),
+            "landing_system": None if landing is None else system_key(landing),
             "platform": self.platform_name,
             "slug": self.keys.slug,
             "folder": self.keys.folder,

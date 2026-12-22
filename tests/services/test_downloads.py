@@ -3779,7 +3779,6 @@ class TestAPlatformWithNoSystemDownloadsNothing:
 
     @pytest.mark.asyncio
     async def test_a_platform_of_several_systems_without_the_one_0_33_1_used_downloads_into_none(self, make_downloads):
-        """#2225 D8: of several systems only the one 0.33.1 used takes a download."""
         pairs = (SystemPair("romm", "sms"), SystemPair("folder", "sms"))
         named = (SystemPair("esde", "mark3"), SystemPair("esde", "smspower"))
         platform = PlatformSystem(

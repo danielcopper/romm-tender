@@ -209,19 +209,19 @@ class TestFindSaveFiles:
         assert answer.syncable is False
 
     @pytest.mark.parametrize(
-        ("state", "system"),
+        ("state", "slug", "system"),
         [
-            (NO_SYSTEM, "amiga"),
-            (SWITCHED_OFF, "amiga"),
-            (SEVERAL, (SystemPair("esde", "amiga"), SystemPair("esde", "amiga600"))),
+            (NO_SYSTEM, "commodore-amiga", "amiga"),
+            (SWITCHED_OFF, "commodore-amiga", "amiga"),
+            (SEVERAL, "amiga", (SystemPair("esde", "amiga"), SystemPair("esde", "amiga600"))),
         ],
     )
-    def test_an_uninstalled_rom_whose_platform_has_no_system_asks_nothing(self, tmp_path, state, system):
+    def test_an_uninstalled_rom_whose_platform_has_no_system_asks_nothing(self, tmp_path, state, slug, system):
         svc, _ = make_service(tmp_path)
         _seed_amiga_inside_content(svc)
-        _seed_rom(svc, 80, platform_slug="commodore-amiga", fs_name="Turrican.adf")
-        platform = platform_answer(state, "commodore-amiga", system, name="Amiga")
-        svc._rom_info._platform_systems = FakePlatformSystems(answers={"commodore-amiga": platform})
+        _seed_rom(svc, 80, platform_slug=slug, fs_name="Turrican.adf")
+        platform = platform_answer(state, slug, system, name="Amiga")
+        svc._rom_info._platform_systems = FakePlatformSystems(answers={slug: platform})
         folders = svc._rom_info._retrodeck_folders
         asked_folders: list[object] = []
         original = folders.download_folder

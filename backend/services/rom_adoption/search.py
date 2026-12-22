@@ -207,9 +207,8 @@ class CandidateSearch:
         the user has, and a button that ignored it would send them to a dialog
         they were told nothing about.
 
-        The system is the one a download would land in, asked without reaching
-        RomM, because this is the page's half; a platform with none has no
-        folder to search. ES-DE names no folder for a system it does not declare, and
+        The system is asked without reaching RomM, because this is the page's
+        half. ES-DE names no folder for a system it does not declare, and
         :meth:`_searchable_dir` refuses one besides: a namesake in such a
         directory is content no emulator will ever look at.
         """

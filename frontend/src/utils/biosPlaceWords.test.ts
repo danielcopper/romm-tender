@@ -214,7 +214,7 @@ describe("storeOnlySentence", () => {
     state: "no_system",
     source: "retrodeck",
     systems,
-    download_system: null,
+    landing_system: null,
     platform: "Master System",
     slug: "sms",
     folder: "mastersystem",

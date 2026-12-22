@@ -103,7 +103,7 @@ describe("buildEmulatorMenu", () => {
           state: "several",
           source: "retrodeck",
           systems: ["mark3", "mastersystem"],
-          download_system: "mastersystem",
+          landing_system: "mastersystem",
           platform: "Master System",
           slug: "sms",
           folder: "sms",

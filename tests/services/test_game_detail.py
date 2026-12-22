@@ -649,8 +649,7 @@ class TestTargetPathOccupied:
     @pytest.mark.parametrize(
         ("state", "system"), [(NO_SYSTEM, None), (SEVERAL, (SystemPair("esde", "snes"), SystemPair("esde", "sfc")))]
     )
-    async def test_false_where_the_platform_has_no_system_in_retrodeck(self, game_detail, path_probe, state, system):
-        """Several systems are no one folder to look in either."""
+    async def test_false_where_retrodeck_has_no_system_to_land_in(self, game_detail, path_probe, state, system):
         platform = platform_answer(state, "snes", system, name="SNES")
         game_detail.service._platform_systems = FakePlatformSystems(answers={"snes": platform})
         folders = game_detail.service._retrodeck_folders

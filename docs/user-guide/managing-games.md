@@ -383,10 +383,10 @@ folder if it is not there yet, as ES-DE would; it never creates the ROM folder a
 
 **A game's system is your emulator source's answer.** Which system — and so which folder — a platform's games belong to
 is asked of the emulator source, with the platform's slug in RomM and the folder the game lies in on RomM — two folders
-that share a slug, such as `megadrive` and `megadrivejp` under `genesis`, can be two systems; Tender keeps no table of
-platforms of its own. A download, and everything about where one would land, asks RetroDECK; the game's page and the
-platform's page ask the source that answers, which is RetroDECK while it is switched on. Where the platform has no
-system to use, **Download** is refused and the pages say which case holds:
+that share a slug, such as `megadrive` and `megadrivejp` under `genesis`, can be two systems. A download, and everything
+about where one would land, asks RetroDECK; the game's page and the platform's page ask the source that answers, which
+is RetroDECK while it is switched on. Where the platform has no system to use, **Download** is refused and the pages say
+which case holds:
 
 - **"Tender cannot match _platform_ to a system yet, so it cannot download its games."** — neither the platform's slug
   nor its folder is one Tender's emulator knowledge knows.

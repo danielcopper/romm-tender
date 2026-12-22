@@ -263,8 +263,8 @@ class TestPlatformSystem:
 
         assert (found.taken, found.one_system) == (_SNES, _SNES)
 
-    def test_several_systems_are_asked_with_the_platforms_pairs_and_land_nowhere(self):
-        """#2225 D8: questions go to the resolver with the pairs, so it answers alike or not at all; no folder."""
+    def test_several_systems_are_asked_with_the_platforms_pairs_and_are_not_one(self):
+        """#2225 D8: questions go to the resolver with the pairs, so it answers alike or not at all."""
         several = _platform(SEVERAL, named=(_MARK3, _MASTERSYSTEM), asked=_SMS_PAIRS)
 
         assert (several.taken, several.one_system) == (_SMS_PAIRS, None)
@@ -278,7 +278,7 @@ class TestPlatformSystem:
         assert _platform(FOUND, named=(_SNES,)).download_system(GAME_DOWNLOAD) == (_SNES, "snes")
         assert _platform(FOUND, recorded="c64").download_system(GAME_DOWNLOAD) == ("c64", "c64")
 
-    def test_a_download_of_several_systems_is_the_platforms_refusal(self):
+    def test_a_download_of_several_systems_with_none_to_land_in_is_the_platforms_refusal(self):
         several = _platform(SEVERAL, named=(_MARK3, _MASTERSYSTEM), asked=_SMS_PAIRS)
 
         refusal = several.download_system(GAME_DOWNLOAD)
@@ -287,7 +287,6 @@ class TestPlatformSystem:
         assert refusal.reason == "platform_systems_several"
 
     def test_of_several_a_download_alone_takes_the_system_0_33_1_used(self):
-        """#2225 D8: only the download's folder; every other question still goes with the pairs."""
         several = PlatformSystem(
             SEVERAL,
             PlatformKeys("sms", "sms"),
@@ -300,7 +299,7 @@ class TestPlatformSystem:
         assert several.download_system(GAME_DOWNLOAD) == (_MASTERSYSTEM, "mastersystem")
         assert (several.taken, several.one_system) == (_SMS_PAIRS, None)
         assert several.no_system_reason == "platform_systems_several"
-        assert (several.payload() or {})["download_system"] == "mastersystem"
+        assert (several.payload() or {})["landing_system"] == "mastersystem"
 
     @pytest.mark.parametrize("state", [SWITCHED_OFF, NOT_HERE])
     def test_a_system_0_33_1_used_that_is_not_switched_on_takes_no_download(self, state):
@@ -446,7 +445,7 @@ class TestPlatformSystem:
             "state": "switched_off",
             "source": "retrodeck",
             "systems": ["xbox360"],
-            "download_system": None,
+            "landing_system": None,
             "slug": "vic-20",
             "folder": None,
             "platform": "Commodore VIC-20",
@@ -467,7 +466,7 @@ class TestPlatformSystem:
             "state": "several",
             "source": "retrodeck",
             "systems": ["mark3", "mastersystem"],
-            "download_system": None,
+            "landing_system": None,
             "slug": "vic-20",
             "folder": None,
             "platform": "Commodore VIC-20",

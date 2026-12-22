@@ -423,12 +423,12 @@ describe("each case of a platform with no system to use says which it is (#2751 
   const answer = (
     state: PlatformSystemAnswer["state"],
     systems: string[],
-    downloadSystem: string | null = null,
+    landingSystem: string | null = null,
   ): PlatformSystemAnswer => ({
     state,
     source: "retrodeck",
     systems,
-    download_system: downloadSystem,
+    landing_system: landingSystem,
     platform: "Sega Master System",
     slug: "sms",
     folder: "megadrive",
@@ -471,7 +471,7 @@ describe("each case of a platform with no system to use says which it is (#2751 
   });
 
   it.each(cases)("rewords a press refused for %s the way the page says it", (reason, platformSystem, sentence) => {
-    const { state: _state, ...details } = platformSystem;
+    const { state: _state, landing_system: _landing, ...details } = platformSystem;
     const refused = { success: false, reason, message: "backend's own", ...details };
 
     expect(withPlatformSystemSentence(refused).message).toBe(sentence);
@@ -541,7 +541,7 @@ describe("a platform with no system to use", () => {
     state: "no_system",
     source: "retrodeck",
     systems: [],
-    download_system: null,
+    landing_system: null,
     platform: "Commodore VIC-20",
     slug: "vic-20",
     folder: "vic20",
@@ -550,7 +550,7 @@ describe("a platform with no system to use", () => {
     state: "switched_off",
     source: "emudeck",
     systems: ["xbox360"],
-    download_system: null,
+    landing_system: null,
     platform: "Xbox 360",
     slug: "xbox360",
     folder: "xbox360",

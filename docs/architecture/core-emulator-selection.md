@@ -268,14 +268,13 @@ other refusal, and a question that raised, leaves RetroDECK's folders not establ
 **Which answer is taken.** One switched-on system is **found**, and every later question about the platform's games
 names it by the pair the answer named it with — the emulator list, the launch, the BIOS answer, a save's place and the
 folder a download lands in. **Tender picks no system of its own** but for a download's folder: where the two pairs leave
-several switched-on systems (on RetroDECK with emu-atlas 0.35.0 the Amiga CD32, the Atari 8-bit, MSX, the Master System
-and the TurboGrafx-16 keep two each), the platform has **several**, and every later question is asked with the two
-pairs, which the resolver answers for those systems alike or for none
-([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where they answer alike (`unanimous`, since
-emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS answer are the systems' shared ones, and
-Tender's launch reading takes such an answer too (#2751 D3). No game reaches it yet: an installed game is asked by the
-one system its install record holds (#2751 D4). Where they answer differently (`ambiguous`) there is no list, and the
-page says so.
+several switched-on systems (on RetroDECK the Master System, the Wii and the Sega CD among others), the platform has
+**several**, and every later question is asked with the two pairs, which the resolver answers for those systems alike or
+for none ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where they answer alike (`unanimous`,
+since emu-atlas 0.36.0) the answer holds for the platform: its emulator list and BIOS answer are the systems' shared
+ones, and Tender's launch reading takes such an answer too (#2751 D3). No game reaches it yet: an installed game is
+asked by the one system its install record holds (#2751 D4). Where they answer differently (`ambiguous`) there is no
+list, and the page says so.
 
 **Where a download of several lands.** A download into RetroDECK and an adoption land in one system's folder, so until
 downloads land in Tender's own library ([#2737](https://github.com/danielcopper/romm-tender/issues/2737)) they take the
@@ -284,9 +283,9 @@ system Tender 0.33.1 used for the platform, by RomM's slug, where it is among th
 [ADR-0010](../adr/0010-normalize-romm-slug-to-retrodeck-system.md)'s third amendment). The game page's look at the
 download's path and the search for a copy already on disk ask by the same system. No other question does: the emulator
 list and the BIOS answer are still asked with the pairs, and an uninstalled game's save answer is not established. The
-platform's payload names the system as `download_system`, `null` where a download is refused, and the emulator list,
-where the systems answer it differently, then says **"_Source_ has several systems for _platform_ (_systems_), so its
-emulators are not established."**
+platform's payload names, as `landing_system`, the system of the answering source a download could land in, `null` where
+it leaves none. Where it names one and the systems answer the emulator list differently, that list says **"_Source_ has
+several systems for _platform_ (_systems_), so its emulators are not established."**
 
 Where 0.33.1's system is not among them, or it had none for the platform, the download and the adoption are refused, and
 the refusal and that emulator list say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot
@@ -317,9 +316,9 @@ and every frame and event it sends — is the name the `platform_names` cache ho
 (without one, for the `fs_slug` of the record kept for the slug, or for an entry kept before it recorded one, for the
 slug), else the `name` kept with the record (below), else the folder or the slug itself
 ([#2573](https://github.com/danielcopper/romm-tender/issues/2573) D1). The emulator list's reason is then that case's,
-nothing is downloaded, and the platform's BIOS download and an adoption's replace are refused the same way. Every other
-use keeps a state it already has: an uninstalled game's save answer is not established, the search for a copy already on
-disk finds nothing, and the launch is not established.
+and an uninstalled game's save answer and the launch are not established. Where the platform has no landing system
+either, nothing is downloaded, the platform's BIOS download and an adoption's replace are refused the same way, and the
+search for a copy already on disk finds nothing.
 
 **Each source is asked for itself.** A download, and every question about where one would land — an uninstalled game's
 save answer, whether the target is taken, the search for a copy already there, an adoption's target — asks

@@ -1429,18 +1429,22 @@ class TestOnlyTheStore:
         assert machine.store_path("switch", "prod.keys").exists()
         assert entry["store_only"] == reason
 
-    async def test_a_platform_of_several_systems_is_linked_nowhere_and_says_so(self, machine):
+    @pytest.mark.parametrize(
+        ("slug", "systems"),
+        [("saturn", ("saturn", "saturnjp")), ("sms", ("mark3", "mastersystem"))],
+    )
+    async def test_a_platform_of_several_systems_is_linked_nowhere_and_says_so(self, machine, slug, systems):
         """#2225 D8: a link lands in one system's place, so several systems take the store only."""
         _saturn(machine)
-        several = (SystemPair("esde", "saturn"), SystemPair("esde", "saturnjp"))
-        machine.platform_systems.answers["saturn"] = platform_answer(SEVERAL, "saturn", several, name="saturn")
-        machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
+        several = tuple(SystemPair("esde", system) for system in systems)
+        machine.platform_systems.answers[slug] = platform_answer(SEVERAL, slug, several, name=slug)
+        machine.romm.add(1, slug, "sega_101.bin", _SATURN)
 
-        result = await machine.service.download_all_firmware("saturn", "saturn")
-        links = await machine.service.update_bios_links("saturn", "saturn")
-        entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
+        result = await machine.service.download_all_firmware(slug, slug)
+        links = await machine.service.update_bios_links(slug, slug)
+        entry = (await machine.service.get_platform_firmware_status(slug, slug))["platform"]
 
-        assert machine.store_path("saturn", "sega_101.bin").exists()
+        assert machine.store_path(slug, "sega_101.bin").exists()
         assert [path for path in machine.bios.rglob("*") if path.is_symlink()] == []
         assert (result["placed"], links["placed"]) == (0, 0)
         assert entry["store_only"] == "platform_systems_several"

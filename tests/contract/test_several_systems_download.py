@@ -1,7 +1,8 @@
 """Contract tests for the system a download lands in where several of RetroDECK's systems remain (#2225 D8).
 
 The platform is asked of the real resolver over a seeded systems file, so which
-systems remain is its answer and not the test's. The systems and their platform
+systems remain is its answer and not the test's. The systems
+``test_a_download_lands_in_the_system_0_33_1_used`` seeds and their platform
 tags are RetroDECK 0.10.10b's, and for ``c64`` and ``dos`` those of the
 component manifests on its 0.11.0 branch.
 """
@@ -99,7 +100,7 @@ async def test_a_download_lands_in_the_system_0_33_1_used(harness, slug, folder,
 
     assert page["platform_system"]["state"] == "several"
     assert sorted(page["platform_system"]["systems"]) == sorted(systems)
-    assert page["platform_system"]["download_system"] == used
+    assert page["platform_system"]["landing_system"] == used
     assert started["success"] is True
     assert _files(harness) == [f"{used}/{_FILE}"]
     assert _install(harness).system == used
@@ -121,7 +122,7 @@ async def test_a_platform_without_a_0_33_1_system_among_them_stays_refused_with_
     await drain_background_tasks()
 
     assert page["platform_system"]["state"] == "several"
-    assert page["platform_system"]["download_system"] is None
+    assert page["platform_system"]["landing_system"] is None
     assert started["success"] is False
     assert started["reason"] == "platform_systems_several"
     assert sorted(started["systems"]) == sorted(systems)
