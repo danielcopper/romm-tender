@@ -32,6 +32,7 @@ const report = (missing: string[], checked = STEAM_LOOKUPS.length): StartupRepor
   missing,
   missingPackageNames: missing,
   checked,
+  unreadModules: [],
 });
 
 const ISSUES = "github.com/danielcopper/romm-tender/issues";

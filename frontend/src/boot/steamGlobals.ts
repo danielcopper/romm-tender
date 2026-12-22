@@ -47,11 +47,6 @@ import { findModule, initModules } from "@decky/ui/dist/module-system";
 
 import { leaveSteamModules } from "./steamModuleHandover";
 
-interface SteamAppInit {
-  BFinishedInitBeforeLogin?: () => boolean;
-  BFinishedInitStageOne?: () => boolean;
-}
-
 /**
  * The window as this module has to see it: the three globals absent until
  * somebody installs them.
@@ -72,27 +67,11 @@ interface SteamWindow {
   SP_JSX?: { jsx?: unknown; jsxs?: unknown; Fragment?: unknown };
   /** Decky's own `@decky/ui` namespace. Present only when Decky has run in this context. */
   DFL?: unknown;
-  /** Steam's own boot object, which reports when its interface has started. */
-  App?: SteamAppInit;
   /** Where the injector's bootstrap reaches this module's one function. */
   __TENDER_INSTALL_GLOBALS?: typeof installGlobals;
 }
 
 const w = window as unknown as SteamWindow;
-
-/** Has Steam finished the init stage after which its modules hold what they will hold? */
-const steamReady = (): boolean => w.App?.BFinishedInitBeforeLogin?.() ?? w.App?.BFinishedInitStageOne?.() ?? false;
-
-/**
- * How long to wait for Steam's init before installing the globals anyway.
- *
- * The injector has already waited for the same signal before it loads this
- * bundle, so this holds for a hand-driven load. Decky waits without a deadline;
- * here an unbounded wait would be a hang with nothing on screen to say so, where
- * `window.App` is a shape this predicate has never seen. Running past it is
- * reported rather than hidden ({@link GlobalsReport.steamReady}).
- */
-const STEAM_INIT_DEADLINE_MS = 30_000;
 
 /** What `installGlobals` saw and did — the answer its caller gets back. */
 export interface GlobalsReport {
@@ -108,8 +87,6 @@ export interface GlobalsReport {
    * Measured on the device.
    */
   source: "decky" | "tender" | "unknown";
-  /** Did Steam report itself initialised before the deadline? */
-  steamReady: boolean;
   /**
    * Which of the three are set now. Every key of it must be true or the panel
    * is not imported — the injector's bootstrap gates on the keys this object
@@ -129,17 +106,17 @@ export interface GlobalsReport {
  * `resolveModuleScope` answers the scope of the module a function was declared
  * in, which no page can read about itself: the injector resolves it over the
  * debugger (`backend/host/inject/module_scopes.py`). An answer of `undefined`
- * costs the searches that scope would have answered and nothing else.
+ * costs the searches that scope would have answered and nothing else, and
+ * `unreadModules` names the files that got one.
  */
-export async function installGlobals(resolveModuleScope: Parameters<typeof initModules>[0]): Promise<GlobalsReport> {
+export async function installGlobals(
+  resolveModuleScope: Parameters<typeof initModules>[0],
+  unreadModules: () => readonly string[],
+): Promise<GlobalsReport> {
   const alreadyPresent = Boolean(w.SP_REACT && w.SP_JSX && w.SP_REACTDOM);
 
-  const deadline = Date.now() + STEAM_INIT_DEADLINE_MS;
-  while (!steamReady() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 0));
-  const readyInTime = steamReady();
-
   await initModules(resolveModuleScope);
-  leaveSteamModules();
+  leaveSteamModules(unreadModules());
 
   w.SP_REACT ??= findModule((m) => m.Component && m.PureComponent && m.useLayoutEffect);
   w.SP_REACTDOM ??=
@@ -166,7 +143,6 @@ export async function installGlobals(resolveModuleScope: Parameters<typeof initM
   return {
     alreadyPresent,
     source: whoSetThem(alreadyPresent),
-    steamReady: readyInTime,
     installed: {
       SP_REACT: Boolean(w.SP_REACT),
       SP_REACTDOM: Boolean(w.SP_REACTDOM),

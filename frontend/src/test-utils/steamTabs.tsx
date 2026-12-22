@@ -11,7 +11,7 @@ import type { WideTabsProps } from "../utils/deckyUiInternals";
  *
  * The active id it is handed stands on its root as `data-active-tab`.
  *
- * B is wired the way Steam's is (`steamui/sp.js`, the tabbed page): the content
+ * B is wired the way Steam's is (its tabbed page): the content
  * takes it to put focus on the active tab unless `cancelSkipTabHeader` is
  * passed, the page as a whole hands it to `onCancelFromTabHeader`, and a
  * handler stops it unless it answers `false`.

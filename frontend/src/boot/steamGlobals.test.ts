@@ -183,14 +183,12 @@ describe("installing the globals", () => {
     "SP_REACTDOM",
     "SP_JSX",
     "DFL",
-    "App",
     "__TENDER_INSTALL_GLOBALS",
     "__TENDER_STEAM_MODULES",
   ] as const;
   const win = () => window as unknown as Record<string, unknown>;
   const read = (name: string) => win()[name];
 
-  const STEAM_IS_UP = { App: { BFinishedInitBeforeLogin: () => true } };
   const REACT = { Component: 1, PureComponent: 1, useLayoutEffect: 1, Fragment: "the-fragment", version: "19.1.1" };
   const REACT_DOM = { createPortal: 1, createRoot: 1 };
   const JSX = { jsx: "the-jsx", jsxs: "the-jsxs" };
@@ -217,35 +215,32 @@ describe("installing the globals", () => {
       }
     });
     const module = await import("./steamGlobals");
-    return module.installGlobals(resolveScope);
+    return module.installGlobals(resolveScope, () => ["chunk-9.js"]);
   }
 
   afterEach(() => {
     for (const key of TOUCHED) delete win()[key];
-    vi.useRealTimers();
   });
 
   it("leaves all three alone when they are already set, and says Decky set them", async () => {
-    const theirs = { version: "19.1.1" };
-    const report = await install({ ...STEAM_IS_UP, SP_REACT: theirs, SP_REACTDOM: {}, SP_JSX: {}, DFL: {} }, [
-      REACT,
-      REACT_DOM,
-      JSX,
-    ]);
+    const theirs = { SP_REACT: { version: "19.1.1" }, SP_REACTDOM: {}, SP_JSX: {} };
+    const report = await install({ ...theirs, DFL: {} }, [REACT, REACT_DOM, JSX]);
     expect(report.alreadyPresent).toBe(true);
     expect(report.source).toBe("decky");
     expect(report.reactVersion).toBe("19.1.1");
-    expect(win().SP_REACT).toBe(theirs);
+    expect(win().SP_REACT).toBe(theirs.SP_REACT);
+    expect(win().SP_REACTDOM).toBe(theirs.SP_REACTDOM);
+    expect(win().SP_JSX).toBe(theirs.SP_JSX);
   });
 
   it("does not name Decky when Decky's own namespace is absent", async () => {
-    const report = await install({ ...STEAM_IS_UP, SP_REACT: {}, SP_REACTDOM: {}, SP_JSX: {} }, []);
+    const report = await install({ SP_REACT: {}, SP_REACTDOM: {}, SP_JSX: {} }, []);
     expect(report.source).toBe("unknown");
   });
 
   it("finds all three among Steam's modules on a client without webpackChunksteamui", async () => {
     expect("webpackChunksteamui" in window).toBe(false);
-    const report = await install({ ...STEAM_IS_UP }, [{ unrelated: 1 }, REACT, REACT_DOM, JSX]);
+    const report = await install({}, [{ unrelated: 1 }, REACT, REACT_DOM, JSX]);
 
     expect(win().SP_REACT).toBe(REACT);
     expect(win().SP_REACTDOM).toBe(REACT_DOM);
@@ -254,7 +249,6 @@ describe("installing the globals", () => {
     expect(report).toMatchObject({
       alreadyPresent: false,
       source: "tender",
-      steamReady: true,
       installed: { SP_REACT: true, SP_REACTDOM: true, SP_JSX: true },
       reactVersion: "19.1.1",
     });
@@ -264,9 +258,12 @@ describe("installing the globals", () => {
     ["installs them", {}],
     ["finds them set", { SP_REACT: {}, SP_REACTDOM: {}, SP_JSX: {} }],
   ])("leaves the panel Steam's modules and their scopes where it %s", async (_which, globals) => {
-    await install({ ...STEAM_IS_UP, ...globals }, [REACT, REACT_DOM]);
+    await install(globals, [REACT, REACT_DOM]);
 
-    const left = read("__TENDER_STEAM_MODULES") as Record<"modules" | "moduleScopes", Map<string, unknown>>;
+    const left = read("__TENDER_STEAM_MODULES") as Record<"modules" | "moduleScopes", Map<string, unknown>> & {
+      unreadFiles: string[];
+    };
+    expect(left.unreadFiles).toEqual(["chunk-9.js"]);
     expect([...left.modules]).toEqual([
       ["chunk-0.js", REACT],
       ["chunk-1.js", REACT_DOM],
@@ -281,32 +278,23 @@ describe("installing the globals", () => {
     // React 19 moved `createRoot` off the module the first predicate matches, so
     // this is the branch that answers on a current Steam rather than a spare one.
     const reactDom = { createPortal: 1, __DOM_INTERNALS_DO_NOT_USE_OR_WARN_USERS_THEY_CANNOT_UPGRADE: 1 };
-    await install({ ...STEAM_IS_UP }, [REACT, reactDom, JSX]);
+    await install({}, [REACT, reactDom, JSX]);
     expect(win().SP_REACTDOM).toBe(reactDom);
   });
 
   it("aliases jsx into jsxs when Steam's JSX module carries only the one", async () => {
     // The stand-in Decky builds, built the same way: one program's interface can
     // render through what the other installed.
-    await install({ ...STEAM_IS_UP }, [REACT, REACT_DOM, { jsx: "the-only-one" }]);
+    await install({}, [REACT, REACT_DOM, { jsx: "the-only-one" }]);
     expect(win().SP_JSX).toEqual({ jsx: "the-only-one", jsxs: "the-only-one", Fragment: "the-fragment" });
   });
 
   it("leaves SP_JSX unset when the search finds nothing, rather than a hollow stand-in", async () => {
     // A stand-in built from a module that was never found is a perfectly truthy
     // object, so the report the injector gates on would say SP_JSX was installed.
-    const report = await install({ ...STEAM_IS_UP }, [REACT, REACT_DOM]);
+    const report = await install({}, [REACT, REACT_DOM]);
 
     expect(read("SP_JSX")).toBeUndefined();
     expect(report.installed).toEqual({ SP_REACT: true, SP_REACTDOM: true, SP_JSX: false });
-  });
-
-  it("installs anyway once the wait for Steam runs out, and says the wait ran out", async () => {
-    vi.useFakeTimers();
-    const pending = install({ App: { BFinishedInitStageOne: () => false } }, [REACT]);
-    await vi.advanceTimersByTimeAsync(31_000);
-    const report = await pending;
-    expect(report.steamReady).toBe(false);
-    expect(report.installed.SP_REACTDOM).toBe(false);
   });
 });

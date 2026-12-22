@@ -11,7 +11,7 @@ import { componentSource, memoComponent } from "../test-utils/steamScope";
 import { rendersNamed } from "./deckyUiInternals";
 
 describe("rendersNamed", () => {
-  const component = (source: string) => ({ type: { toString: () => source } });
+  const component = memoComponent;
 
   it("answers for a component whose render function's source names the component", () => {
     expect(rendersNamed("QuickAccessMenuBrowserView")(component("function(){return QuickAccessMenuBrowserView}"))).toBe(
@@ -22,18 +22,18 @@ describe("rendersNamed", () => {
   it("answers no for a component that names another, and for a value with no render function", () => {
     const named = rendersNamed("QuickAccessMenuBrowserView");
     expect(named(component("function(){return QuickAccessMenuEmbedded}"))).toBe(false);
+    expect(named(componentSource("function(){return QuickAccessMenuBrowserView}"))).toBe(false);
     expect(named({})).toBe(false);
     expect(named(null)).toBe(false);
   });
 
   it("answers no rather than ending the search where reading the source throws", () => {
-    const throwing = {
-      type: {
-        toString: () => {
-          throw new Error("boom");
-        },
+    const unreadable = Object.assign(() => null, {
+      toString: () => {
+        throw new Error("boom");
       },
-    };
+    });
+    const throwing = { $$typeof: Symbol.for("react.memo"), type: unreadable };
     expect(rendersNamed("QuickAccessMenuBrowserView")(throwing)).toBe(false);
   });
 });

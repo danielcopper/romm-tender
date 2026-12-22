@@ -29,6 +29,7 @@ import { setOwningQamTabActive } from "./owningQamTab";
 import { installQamWidthPatch } from "./installQamWidthPatch";
 import { tryQamWidthInstall } from "./qamWidthPatch";
 import { useQuickAccessVisible } from "./quickAccessVisible";
+import { classInUse } from "./steamScopes";
 
 /** Marker class on a wide page's root, matched by the injected `:has()` rule. */
 export const WIDE_ROOT_CLASS = "romm-wide-qam-root";
@@ -46,9 +47,9 @@ const WIDE_PANEL_STYLE_ID = "romm-wide-qam-styles";
 // key produces has not been measured, and nothing here needs it to be.
 const PANEL_ID_SELECTOR = '[id^="quickaccess_content_"]';
 
-const TAB_PANEL_SELECTOR = quickAccessMenuClasses?.TabGroupPanel
-  ? `.${quickAccessMenuClasses.TabGroupPanel}`
-  : PANEL_ID_SELECTOR;
+const TAB_PANEL_CLASS = classInUse(quickAccessMenuClasses?.TabGroupPanel);
+const TAB_PANEL_SELECTOR = TAB_PANEL_CLASS === undefined ? PANEL_ID_SELECTOR : `.${TAB_PANEL_CLASS}`;
+const ACTIVE_TAB_CLASS = classInUse(quickAccessMenuClasses?.ActiveTab);
 
 // Steam caps every tab's content panel at 300 px and lifts it only for its own
 // Friends panel (ADR-0029). The cap is on the panel element itself: with these
@@ -70,12 +71,12 @@ const TAB_PANEL_SELECTOR = quickAccessMenuClasses?.TabGroupPanel
 // is Steam's other focus form, taken verbatim from the one it uses where a fill
 // will not read (`outline: outset #fff 2px` on `button.DialogButton.gpfocus`
 // inside the QR login's `Overlay` and `Box`, the class map that also names
-// `LoginQR`; `steamui/css/sp.css`), and it is scoped to a wide page of ours.
+// `LoginQR`), and it is scoped to a wide page of ours.
 //
 // **The third rule overrides Steam's own styling, deliberately. It is not a
 // defect fix, and Steam's rule is not wrong** — it is simply applied to a box
 // that is ours. Steam's tabbed page gives its content scroller a
-// `padding-bottom: 40px` (its `TabContentsScroll` class, `steamui/css/sp.css`).
+// `padding-bottom: 40px` (its `TabContentsScroll` class).
 // That scroller sits INSIDE the body `WidePage` measured and handed the tab as
 // its height, so on a tabbed page 40 px of a height the frame sized to the
 // panel go to a reserve nothing of ours asked for — and the reader meets a band
@@ -185,14 +186,13 @@ export function useWideQamPanel(rootRef: RefObject<HTMLElement | null>): void {
     const root = rootRef.current;
     if (!qamVisible || !root) return;
 
-    const activeTabClass = quickAccessMenuClasses?.ActiveTab;
     const panelParent = root.closest(PANEL_ID_SELECTOR)?.parentElement;
 
-    // True while the question cannot be asked — no panel around us, or a probe
-    // that came back undefined so there is no class name to look for. The other
+    // True while the question cannot be asked — no panel around us, or no class
+    // name the running client uses to look for. The other
     // default would make every wide page permanently narrow; this one costs a
     // leaked expansion the QAM-close and unmount paths still clear.
-    const owningTabActive = () => !activeTabClass || !panelParent || panelParent.classList.contains(activeTabClass);
+    const owningTabActive = () => !ACTIVE_TAB_CLASS || !panelParent || panelParent.classList.contains(ACTIVE_TAB_CLASS);
 
     const syncPanelWidth = () => {
       const active = owningTabActive();
@@ -206,7 +206,7 @@ export function useWideQamPanel(rootRef: RefObject<HTMLElement | null>): void {
     // observer is the only thing that sees it.
     let observer: MutationObserver | null = null;
     const panelView = panelParent?.ownerDocument.defaultView;
-    if (activeTabClass && panelParent && panelView) {
+    if (ACTIVE_TAB_CLASS && panelParent && panelView) {
       // The view's own constructor, not this module's. Whether a cross-realm
       // observer would deliver here is not established either way — unlike an
       // `instanceof`, which is measurably false — and taking it from the node

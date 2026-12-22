@@ -1,7 +1,7 @@
 /**
  * Tender's own reads of what Steam's modules declare without exporting it.
  *
- * Steam ships its interface as a few large ES modules whose export names are
+ * Steam ships its interface as ES modules whose export names are
  * minified and whose exports leave most components out, so what is searched is
  * the variables of a module's scope. The package's `findVar` answers a question
  * about one variable; the ones here follow a name from one variable to another.
@@ -21,7 +21,7 @@ export const isMemoComponent = (value: unknown): value is { type: (...args: neve
   typeof (value as { type?: unknown }).type === "function";
 
 /** What a declared component's code reads as: its own source, or that of the function a memo wraps. */
-function sourceOf(value: unknown): string | undefined {
+export function sourceOf(value: unknown): string | undefined {
   try {
     if (typeof value === "function") return String(value);
     return isMemoComponent(value) ? String(value.type) : undefined;
@@ -65,10 +65,6 @@ export const findComponentAt = (site: RegExp): object | undefined => soleCompone
 /**
  * Does the running client still use this class name — as a variable of its own,
  * or written into a component?
- *
- * `@decky/ui` answers its class maps from a table it ships per Steam build, so a
- * map is always there and says nothing about the client that is running
- * (`docs/architecture/frontend-bundles.md`, "The class table").
  */
 export function clientUsesClass(
   className: string,
@@ -83,3 +79,7 @@ export function clientUsesClass(
   }
   return false;
 }
+
+/** *className*, unless a class map named none or the running client no longer uses it. */
+export const classInUse = (className: string | undefined): string | undefined =>
+  className !== undefined && clientUsesClass(className) ? className : undefined;

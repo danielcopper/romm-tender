@@ -1,8 +1,7 @@
 /**
  * Where Tender's section joins Steam's game page — the half that is decidable
  * without Steam: which component the page's route draws, and what one render of
- * it is owed. Reaching Steam at all — the patcher, the live fiber tree — is
- * `installGamePagePatch.ts`, which no test can drive.
+ * it is owed. Installing it is `installGamePagePatch.ts`.
  *
  * The seam itself, and why the page component's own `type` is not it, is on
  * `docs/architecture/frontend-bundles.md`.

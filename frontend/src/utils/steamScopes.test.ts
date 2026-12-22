@@ -1,7 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { moduleScopes } from "@decky/ui";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { componentSource, memoComponent } from "../test-utils/steamScope";
-import { clientUsesClass, soleComponentAt } from "./steamScopes";
+import { classInUse, clientUsesClass, soleComponentAt } from "./steamScopes";
 
 const SITE = /\)\(([\w$]+),\{site:/;
 
@@ -76,5 +77,17 @@ describe("whether the running client still uses a class name", () => {
     const scope = { a: "zz9-new", b: componentSource("function(){return{className:`zz9-new`}}") };
 
     expect(clientUsesClass("aB3-xyz", [scope])).toBe(false);
+  });
+});
+
+describe("a class name off a class map", () => {
+  afterEach(() => moduleScopes.clear());
+
+  it("is answered only where the running client uses it", () => {
+    moduleScopes.set("chunk.js", { a: "aB3-xyz" });
+
+    expect(classInUse("aB3-xyz")).toBe("aB3-xyz");
+    expect(classInUse("zz9-old")).toBeUndefined();
+    expect(classInUse(undefined)).toBeUndefined();
   });
 });

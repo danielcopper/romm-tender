@@ -26,6 +26,7 @@ const report = (missing: string[], missingPackageNames = missing, checked = STEA
   missing,
   missingPackageNames,
   checked,
+  unreadModules: [],
 });
 
 const deckyCopy = (overrides: Partial<DeckyCopy> = {}): DeckyCopy => ({

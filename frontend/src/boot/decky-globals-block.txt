@@ -7,8 +7,7 @@ runs both, one program's interface can render through what the other installed.
 Decky 4 sets all three whenever it starts, whatever is there already: a Decky
 that starts after Tender replaces ours, and Tender's panel reads them live, so
 from then on it renders through Decky's. Tender leaves in place what it finds
-set. (Decky 3 skipped its whole block where `window.SP_REACT` was set, and so
-rendered through ours; Tender does not load beside a Decky 3.)
+set.
 
 That makes "our shape equals Decky's shape" a cross-project invariant with no
 diff that shows both halves. This file is the other half, checked out of

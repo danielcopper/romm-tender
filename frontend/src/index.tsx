@@ -21,6 +21,7 @@ import {
   describeSurvivedMiss,
   notificationsMissing,
   quickAccessMissing,
+  readIncompletely,
   sentenceNamesATenderUpdate,
   type StartupReport,
 } from "./boot/steamModules";
@@ -95,7 +96,7 @@ import {
   placeEntryFocus,
 } from "./utils/entryFocus";
 import { setNotificationsUnavailable } from "./utils/notificationsHealth";
-import { QUICK_ACCESS_MISSING_TOAST, recordStartupMiss } from "./utils/startupMissNotice";
+import { QUICK_ACCESS_MISSING_TOAST, QUICK_ACCESS_UNREAD_TOAST, recordStartupMiss } from "./utils/startupMissNotice";
 import { TOAST_READINESS_DEADLINE_MS, waitUntilSteamServicesInitialized } from "./utils/steamReadyForToasts";
 import { detach } from "./utils/detach";
 import type {
@@ -455,14 +456,25 @@ function startSteamInternalsCheck(notice: boolean): void {
 }
 
 /**
+ * Why nobody can open the panel, where no toast can say so either. The
+ * injector's bootstrap reads it off this module and draws the load-failure card
+ * with it (`backend/host/inject/bootstrap.py`).
+ */
+export let unreachable: string | null = null;
+
+/**
  * Without its Quick Access entry neither the panel, nor the fallback page in
  * its place, nor Main's notice can be reached, so this one miss is also said
- * where Steam shows it — unless one of the three searches a toast is raised
- * through (`NOTIFICATION_LOOKUPS`) missed too, when the log alone carries it.
+ * where Steam shows it: in a toast, or on the load-failure card where one of the
+ * searches a toast is raised through (`NOTIFICATION_LOOKUPS`) missed too.
  */
-function toastAMissingQuickAccessEntry(startup: StartupReport): void {
-  if (quickAccessMissing(startup) && !notificationsMissing(startup)) {
-    detach(toastWhenSteamIsReady(QUICK_ACCESS_MISSING_TOAST, "the toast that Tender's Quick Access entry is missing"));
+function sayTheQuickAccessEntryIsMissing(startup: StartupReport): void {
+  if (!quickAccessMissing(startup)) return;
+  const said = readIncompletely(startup) ? QUICK_ACCESS_UNREAD_TOAST : QUICK_ACCESS_MISSING_TOAST;
+  if (notificationsMissing(startup)) {
+    unreachable = `${said} Missing: ${startup.missing.join(", ")}`;
+  } else {
+    detach(toastWhenSteamIsReady(said, "the toast that Tender's Quick Access entry is missing"));
   }
 }
 
@@ -494,7 +506,7 @@ const tender = definePanel(() => {
     // question about the machine separately and disagree. It is read only where
     // something missed, so the ordinary start touches none of Decky's globals.
     const copy = readSearchingCopy(startup);
-    toastAMissingQuickAccessEntry(startup);
+    sayTheQuickAccessEntryIsMissing(startup);
     // One warning in the backend log for every miss, whether or not the panel
     // mounts over it, so the log holds the whole miss whatever the user saw.
     const { missed, asked } = describeMissedLookups(startup);
@@ -520,7 +532,7 @@ const tender = definePanel(() => {
     // log line the names behind it. Its sentence states the count, so the line
     // ahead of it does not.
     logWarn(`${startupMissLine(MODULES_CHECK, missed, null)} ${describeSurvivedMiss(startup, copy)}`);
-    recordStartupMiss("modules", noticeFeatures(missed));
+    recordStartupMiss("modules", noticeFeatures(missed), readIncompletely(startup));
   }
 
   watchStrandedPanel();
@@ -1246,7 +1258,6 @@ const tender = definePanel(() => {
  *
  * Nothing is awaited and nothing is answered: without a renderer to patch the
  * panel never appears, and there is no second way to show it that a fallback
- * could take. A renderer that is missing is the start-up check's to report, with
- * its warning and, where a toast can be raised, its toast.
+ * could take. A renderer that is missing is the start-up check's to report.
  */
 installQuickAccessEntry(tender);

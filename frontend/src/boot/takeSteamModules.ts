@@ -4,6 +4,8 @@
  * evaluated, and a search over an empty map finds nothing for good.
  */
 
+import { BUNDLE_KIND } from "virtual:tender-bundle-kind";
+
 import { takeSteamModules } from "./steamModuleHandover";
 
-takeSteamModules();
+takeSteamModules(BUNDLE_KIND);

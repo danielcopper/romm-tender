@@ -41,7 +41,7 @@ import {
   type TabsProps,
 } from "@decky/ui";
 
-import { findComponentAt } from "./steamScopes";
+import { findComponentAt, isMemoComponent, sourceOf } from "./steamScopes";
 
 export const appActionButtonClasses: typeof _appActionButtonClasses | undefined = _appActionButtonClasses;
 export const basicAppDetailsSectionStylerClasses: typeof _basicAppDetailsSectionStylerClasses | undefined =
@@ -305,15 +305,8 @@ export const NotificationStore: SteamNotificationStore | undefined = (
  */
 export const rendersNamed =
   (name: string) =>
-  (value: unknown): boolean => {
-    try {
-      const type = (value as { type?: { toString?: () => unknown } } | null | undefined)?.type;
-      const source = type?.toString?.();
-      return typeof source === "string" && source.includes(name);
-    } catch {
-      return false;
-    }
-  };
+  (value: unknown): boolean =>
+    isMemoComponent(value) && sourceOf(value)?.includes(name) === true;
 
 /**
  * The renderers Steam draws its Quick Access menu with: the browser view Gaming
@@ -323,13 +316,7 @@ export const rendersNamed =
 export const QuickAccessMenuBrowserView: object | undefined = findVar(rendersNamed("QuickAccessMenuBrowserView"));
 export const QuickAccessMenuEmbedded: object | undefined = findVar(rendersNamed("QuickAccessMenuEmbedded"));
 
-/**
- * The class names Steam's own notification templates are drawn with.
- *
- * `StandardTemplateDesktop`, `DesktopToastTemplate` and `Multiline` are not in the
- * package's class table (`@decky/ui` 5.0.4), so a toast on the desktop client is
- * drawn without its box.
- */
+/** The class names Steam's own notification templates are drawn with. */
 export interface ToastClasses {
   readonly ShortTemplate?: string;
   readonly TwoLine?: string;

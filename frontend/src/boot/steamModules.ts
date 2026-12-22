@@ -83,6 +83,7 @@ import {
   FriendsUIStore,
   NotificationStore,
   QuickAccessMenuBrowserView,
+  QuickAccessMenuEmbedded,
   ToastRenderer,
   appActionButtonClasses,
   appDetailsClasses,
@@ -94,6 +95,7 @@ import {
 import { clientUsesClass } from "../utils/steamScopes";
 import type { SearchingCopy } from "./searchingCopy";
 import type { MissedName } from "./startupMiss";
+import { unreadSteamModules } from "./steamModuleHandover";
 import type { SteamFeature } from "./steamInternals";
 
 /**
@@ -196,8 +198,7 @@ const truthyUnexported = (
 });
 
 /**
- * A member Tender reads by name off a class map, asked of the running client: the
- * map itself is a table `@decky/ui` ships and is there whatever Steam did
+ * A member Tender reads by name off a class map, asked of the running client
  * (`docs/architecture/frontend-bundles.md`, "The class table").
  *
  * Asked only of a map that is there: a missing map is its own entry's miss, and
@@ -296,11 +297,8 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // optional-chained or guarded by one that is — `qamExpansion.ts:50` is a
   // plain member read, reached only from the true arm of line 49's `?.` test.
   //
-  // The maps come from a table `@decky/ui` ships, so in the standalone bundle
-  // these entries always answer: one missing means a Decky Loader whose copy
-  // lacks the name. Whether the running client still uses a class is asked of the
-  // members further down, whose loss a reader notices; the others keep the
-  // fallback their row names, with nothing reported.
+  // In the standalone bundle these entries always answer: one missing means a
+  // Decky Loader whose copy lacks the name.
   //
   // What the absence costs is per map and is a table rather than a paragraph,
   // because a paragraph is summarised and a cell is checked. Every row below
@@ -312,9 +310,9 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // | --- | --- | --- | --- |
   // | `appActionButtonClasses` | every button branch of `CustomPlayButton` (`bigpicture/CustomPlayButton.tsx`), for `PlayButtonContainer` / `PlayButton` / `Green` / `Throbber` | the class is simply absent — dropped from the list (`.filter(Boolean)`), replaced by `""`, or left undefined where it is the whole of the prop | our own play and download buttons keep their shape and lose Steam's, so a box of ours no longer matches the ones beside it |
   // | `appDetailsClasses` | `InnerContainer` in `findInsertionPoint` (`bigpicture/patches/gameDetailPatch.tsx:90`); `AppDetailsOverviewPanel` in the patch handler `registerGameDetailPatch` installs (`:217`, and its debug line `:222`) | `findInsertionPoint` returns `undefined`; the wrapper takes `""` | `InnerContainer` is a mark on a node of STEAM's, so without it the handler finds no insertion point and returns the tree untouched — no Tender section on the game page at all. Without `AppDetailsOverviewPanel` the wrapper is still inserted, outside `InnerContainer`'s flex and scroll layout |
-  // | `basicAppDetailsSectionStylerClasses` | `PlaySection` in an unnamed `useEffect` of `CustomPlayButton` (`CustomPlayButton.tsx:253`) and on our own row in `RomMPlaySection` (`bigpicture/RomMPlaySection.tsx:991`); also `dumpTree` (`gameDetailPatch.tsx:147-156`) | the effect does not call `hideNativePlaySection`; the row takes `""`; the dump prints `UNDEFINED` | the same member is both kinds at once: it names a node of Steam's for the hide, so Steam's own play section stays on screen beside ours, and a node of ours for the row's styling |
+  // | `basicAppDetailsSectionStylerClasses` | `PlaySection` in an unnamed `useEffect` of `CustomPlayButton` (`CustomPlayButton.tsx:260`) and on our own row in `RomMPlaySection` (`bigpicture/RomMPlaySection.tsx:991`); also `dumpTree` (`gameDetailPatch.tsx:147-156`) | the effect does not call `hideNativePlaySection`; the row takes `""`; the dump prints `UNDEFINED` | the same member is both kinds at once: it names a node of Steam's for the hide, so Steam's own play section stays on screen beside ours, and a node of ours for the row's styling |
   // | `playSectionClasses` | `Container` in `dumpTree` alone (`gameDetailPatch.tsx:135-143`) | the dump prints `UNDEFINED` and skips the tree search it guards | one line of a debug dump that runs at most once per load names no class. Nothing a user can see |
-  // | `quickAccessMenuClasses` | `TabGroupPanel` at module scope (`utils/qamExpansion.ts:49-51`), read into the selectors of the injected sheet (`:104-105`); `ActiveTab` in `useWideQamPanel`'s effect (`:188`); `ViewPlaceholder` and `Expanded` in `installQamWidthPatch` (`utils/installQamWidthPatch.ts:29-30`); `Title` in `buildEntry` (`qam/quickAccessEntry.tsx:151`), as the entry's heading | `TAB_PANEL_SELECTOR` becomes `PANEL_ID_SELECTOR`, the panel's id; `owningTabActive` defaults to true (`:195`, the default argued just above it) and the `MutationObserver` guarded at `:209` is never constructed; `installQamWidthPatch` wraps nothing; the heading's `className` is `undefined` | the sheet matches the panel by id instead of by class, and the expansion is taken whether or not the page's own tab is the active one and is not re-synced on a tab switch — a leaked expansion the QAM-close and unmount paths still clear; the wide pages stay at Steam's narrow width, their right-hand part off-screen; and Settings › Updates counts its release as seen on whichever tab is active, while the menu is open. The heading is still drawn, unstyled, at body size |
+  // | `quickAccessMenuClasses` | `TabGroupPanel` and `ActiveTab` at module scope (`utils/qamExpansion.ts`), the first for the selectors of the injected sheet, the second for `useWideQamPanel`'s effect; `ViewPlaceholder` and `Expanded` in `installQamWidthPatch` (`utils/installQamWidthPatch.ts:29-30`); `Title` in `buildEntry` (`qam/quickAccessEntry.tsx:151`), as the entry's heading | `TAB_PANEL_SELECTOR` becomes `PANEL_ID_SELECTOR`, the panel's id; `owningTabActive` defaults to true (the default argued just above it) and the `MutationObserver` is never constructed; `installQamWidthPatch` wraps nothing; the heading's `className` is `undefined` | the sheet matches the panel by id instead of by class, and the expansion is taken whether or not the page's own tab is the active one and is not re-synced on a tab switch — a leaked expansion the QAM-close and unmount paths still clear; the wide pages stay at Steam's narrow width, their right-hand part off-screen; and Settings › Updates counts its release as seen on whichever tab is active, while the menu is open. The heading is still drawn, unstyled, at body size |
   //
   // Three of the five block the panel, and that is the status quo rather than a
   // reading of the table: see {@link AbsenceCost} for what moving one off it
@@ -329,8 +327,7 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // The only one of the five maps that styles nothing at all — the table above
   // has its reads and what they cost. What is not in the table: it is a
   // `@decky/ui` export, which is what separates it from the glyph below. In the
-  // coexistence bundle the search behind it is DECKY's, so its repair is not
-  // Tender's to name.
+  // coexistence bundle the map is DECKY's, so its repair is not Tender's to name.
   truthy("playSectionClasses", "diagnostic", () => playSectionClasses),
   truthy("quickAccessMenuClasses", "panel", () => quickAccessMenuClasses),
   // `@decky/ui` does not export the controller glyph at all —
@@ -365,14 +362,14 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
 
   // The component Steam draws its game page's route with, which is where Tender's
   // own section is installed (`bigpicture/patches/installGamePagePatch.ts`). A
-  // search of ours in both bundles, and beside it the two classes of Steam's that
-  // section is placed by.
+  // search of ours in both bundles.
   //
   // It costs a feature and never the panel: with it missing every page of the
   // panel renders and works, and what is lost is Steam's game page carrying no
   // Tender section — no play button of ours, no game info panel.
   truthyUnexported("AppDetailsRoute", "feature", () => AppDetailsRoute, "gamePage"),
   classMapMember("appDetailsClasses", () => appDetailsClasses, "InnerContainer", "feature", "gamePage"),
+  classMapMember("appDetailsClasses", () => appDetailsClasses, "AppDetailsOverviewPanel", "feature", "gamePage"),
   classMapMember(
     "basicAppDetailsSectionStylerClasses",
     () => basicAppDetailsSectionStylerClasses,
@@ -390,14 +387,15 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // the panel shows, cannot carry it either: the factory raises a toast instead
   // (#2509 D10).
   truthyUnexported(QUICK_ACCESS_LOOKUP, "feature", () => QuickAccessMenuBrowserView, "quickAccess"),
+  truthyUnexported("QuickAccessMenuEmbedded", "feature", () => QuickAccessMenuEmbedded, "quickAccessEmbedded"),
 
-  // What the wrapper on Steam's QAM host reads (`utils/installQamWidthPatch.ts`):
-  // the store whose flag it widens on, a search of ours in both bundles, and the
-  // two classes it reads off the QAM's class map. What losing any of them costs
-  // is on `docs/architecture/frontend-bundles.md`, "The start-up check".
+  // What losing any of these costs is on `docs/architecture/frontend-bundles.md`,
+  // "The start-up check".
   truthyUnexported("FriendsUIStore", "feature", () => FriendsUIStore, "widePages"),
   classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "ViewPlaceholder", "feature", "widePages"),
   classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "Expanded", "feature", "widePages"),
+  classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "ActiveTab", "feature", "widePages"),
+  classMapMember("quickAccessMenuClasses", () => quickAccessMenuClasses, "TabGroupPanel", "feature", "widePages"),
 
   // React's client module among Steam's, which the desktop surface
   // mounts its own trees with (`desktop/desktopWindow.ts`). Asked only in the
@@ -526,10 +524,15 @@ export interface StartupReport {
   readonly missingPackageNames: readonly string[];
   /** How many searches were asked. */
   readonly checked: number;
+  /** The files of Steam's modules the searches ran without, so that a miss says nothing about Steam. */
+  readonly unreadModules: readonly string[];
 }
 
 /** Ask every search whether it found something. */
-export function checkSteamModules(lookups: readonly SteamLookup[] = STEAM_LOOKUPS): StartupReport {
+export function checkSteamModules(
+  lookups: readonly SteamLookup[] = STEAM_LOOKUPS,
+  unreadModules: readonly string[] = unreadSteamModules(),
+): StartupReport {
   const missed = lookups.filter((lookup) => !lookup.found());
   return {
     everySearchAnswered: missed.length === 0,
@@ -537,6 +540,7 @@ export function checkSteamModules(lookups: readonly SteamLookup[] = STEAM_LOOKUP
     missing: missed.map((lookup) => lookup.name),
     missingPackageNames: missed.filter((lookup) => lookup.deckyUiExport).map((lookup) => lookup.name),
     checked: lookups.length,
+    unreadModules,
   };
 }
 
@@ -654,6 +658,9 @@ export function searchOwner(report: StartupReport, copy: SearchingCopy): SearchO
 const deckyName = (copy: SearchingCopy): string =>
   copy.owner === "decky" && copy.version !== null ? `Decky Loader ${copy.version}` : "Decky Loader";
 
+/** Did the searches run without all of Steam's modules? Then no miss is evidence that Steam has changed. */
+export const readIncompletely = (report: StartupReport): boolean => report.unreadModules.length > 0;
+
 /** Nothing at all answered — the bootstrap's fault rather than a stale predicate's. */
 const nothingAnswered = (report: StartupReport): boolean => report.missing.length === report.checked;
 
@@ -697,6 +704,12 @@ const nothingAnswered = (report: StartupReport): boolean => report.missing.lengt
  */
 export function describeFailure(report: StartupReport, copy: SearchingCopy): string {
   if (report.panelMayMount) return "";
+  if (readIncompletely(report)) {
+    return (
+      "Tender could not read all of Steam's interface this time. Restarting Steam is the first thing to try; " +
+      "if this page comes back every time, please report it."
+    );
+  }
   if (nothingAnswered(report)) {
     return (
       "Tender started before Steam was ready. Restarting Steam is the first thing to try; " +
@@ -750,7 +763,7 @@ export function describeFailure(report: StartupReport, copy: SearchingCopy): str
  * each other instead.
  */
 export function sentenceAsksForAReport(report: StartupReport, copy: SearchingCopy): boolean {
-  if (nothingAnswered(report)) return true;
+  if (readIncompletely(report) || nothingAnswered(report)) return true;
   const owner = searchOwner(report, copy);
   return owner === "none" || owner === "mixed";
 }
@@ -765,7 +778,7 @@ export function sentenceAsksForAReport(report: StartupReport, copy: SearchingCop
  * restart of Steam rather than for any update, whatever the verdict below it.
  */
 export function sentenceNamesATenderUpdate(report: StartupReport, copy: SearchingCopy): boolean {
-  if (nothingAnswered(report)) return false;
+  if (readIncompletely(report) || nothingAnswered(report)) return false;
   const owner = searchOwner(report, copy);
   return owner === "tender" || owner === "disagreement";
 }
@@ -813,9 +826,13 @@ export function describeSurvivedMiss(report: StartupReport, copy: SearchingCopy)
     `${report.missing.length} of ${report.checked} searches into Steam's interface found nothing. ` +
     "Nothing that missed is needed to render the panel, so Tender has started. " +
     featureLost +
-    describeSurvivedSearches(report, copy)
+    (readIncompletely(report) ? describeUnreadModules(report) : describeSurvivedSearches(report, copy))
   );
 }
+
+const describeUnreadModules = (report: StartupReport): string =>
+  `${report.unreadModules.length} of Steam's modules went unread in this load (${report.unreadModules.join(", ")}), ` +
+  "so a miss says nothing about Steam: restarting Steam is the first thing to try.";
 
 /** Whose searches missed, and the repair that follows — for {@link describeSurvivedMiss}. */
 function describeSurvivedSearches(report: StartupReport, copy: SearchingCopy): string {

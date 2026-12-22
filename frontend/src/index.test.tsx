@@ -90,6 +90,7 @@ const everythingResolved = (): StartupReport => ({
   missing: [],
   missingPackageNames: [],
   checked: 33,
+  unreadModules: [],
 });
 let startupAnswer: StartupReport = everythingResolved();
 // The Steam-internals check as the factory reaches it, so a test can make it
@@ -102,6 +103,13 @@ vi.mock("./boot/steamInternalsCheck", async () => {
     checkSteamInternals: (...args: Parameters<typeof actual.checkSteamInternals>) =>
       (checkInternals ?? actual.checkSteamInternals)(...args),
   };
+});
+
+// The hand-over `globals.js` leaves on the window, which the import below takes and refuses to go without.
+vi.hoisted(() => {
+  Object.assign(window, {
+    __TENDER_STEAM_MODULES: { modules: new Map(), moduleScopes: new Map([["library.js", {}]]), unreadFiles: [] },
+  });
 });
 
 vi.mock("./boot/steamModules", async () => {
@@ -257,12 +265,13 @@ import {
 import { registerRomMAppId, unregisterRomMAppId } from "./utils/rommAppIds";
 import {
   QUICK_ACCESS_MISSING_TOAST,
+  QUICK_ACCESS_UNREAD_TOAST,
   resetStartupMissNoticeForTests,
   useStartupMissNotice,
 } from "./utils/startupMissNotice";
 import { installQuickAccessEntry } from "./qam/installEntry";
 import { initSessionManager } from "./utils/sessionManager";
-import "./index";
+import * as panelModule from "./index";
 
 // Importing `./index` runs its last act, which hands the factory to the Quick
 // Access installer mocked above — so the factory is taken from that call, the
@@ -317,6 +326,7 @@ describe("index.tsx — what the factory does when a Steam search found nothing"
     missing: ["Focusable", "PanelSection"],
     missingPackageNames: ["Focusable", "PanelSection"],
     checked: 33,
+    unreadModules: [],
   };
   beforeEach(() => {
     startupAnswer = failing;
@@ -414,6 +424,7 @@ describe("index.tsx — what the factory does when only a decoration was not fou
     missing: ["ControllerGlyph"],
     missingPackageNames: [],
     checked: 33,
+    unreadModules: [],
   };
   beforeEach(() => {
     startupAnswer = cosmeticOnly;
@@ -462,6 +473,7 @@ describe("index.tsx — what the factory records about the toasts", () => {
       missing: ["ToastRenderer"],
       missingPackageNames: [],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
     expect(notificationsUnavailable()).toBe(true);
@@ -505,6 +517,7 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       missing: ["ControllerGlyph", "playSectionClasses"],
       missingPackageNames: ["playSectionClasses"],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
     const lines = linesOf("Steam's modules");
@@ -517,6 +530,28 @@ describe("index.tsx — what the factory writes to the backend log and the notic
     expect(noticeMessage()).toContain("Not working: controller button icons.");
   });
 
+  it("asks on Main for a restart of Steam where modules went unread, whatever the Steam internals miss later", async () => {
+    startupAnswer = {
+      everySearchAnswered: false,
+      panelMayMount: true,
+      missing: ["ControllerGlyph"],
+      missingPackageNames: [],
+      checked: 33,
+      unreadModules: ["library.js"],
+    };
+    vi.stubGlobal("SteamClient", { Apps: { AddShortcut: 42 } });
+    panelFactory();
+    await vi.waitFor(() => expect(linesOf("Steam internals")).toHaveLength(1));
+
+    const { result, unmount } = renderHook(() => useStartupMissNotice());
+    expect(result.current?.title).toBe("Steam was not read completely");
+    expect(result.current?.message).toContain("Restart Steam");
+    expect(result.current?.message).toContain("controller button icons");
+    expect(result.current?.message).not.toContain("This Steam version");
+    unmount();
+    expect(linesOf("Steam's modules")[0]).toContain("(library.js)");
+  });
+
   it("writes the same warning where the fallback page stands in the panel's place, and nothing on Main", () => {
     startupAnswer = {
       everySearchAnswered: false,
@@ -524,6 +559,7 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       missing: ["Focusable", "ToastRenderer"],
       missingPackageNames: ["Focusable"],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
     expect(linesOf("Steam's modules")).toEqual([
@@ -553,6 +589,7 @@ describe("index.tsx — what the factory writes to the backend log and the notic
       missing: ["Focusable"],
       missingPackageNames: ["Focusable"],
       checked: 33,
+      unreadModules: [],
     };
     panelFactory();
     await vi.waitFor(() => expect(linesOf("Steam internals")).toHaveLength(1));
@@ -629,6 +666,7 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     missing: names,
     missingPackageNames: [],
     checked: 33,
+    unreadModules: [],
   });
   const raised = (): unknown[] =>
     vi.mocked(toaster.toast).mock.calls.filter(([toast]) => toast.body === QUICK_ACCESS_MISSING_TOAST);
@@ -654,11 +692,28 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     await vi.waitFor(() => expect(raised()).toHaveLength(1));
   });
 
-  it("raises none where what a toast is raised through missed as well, leaving the log to carry it", async () => {
+  it("says it to the bootstrap where what a toast is raised through missed as well, and raises none", async () => {
+    expect(panelModule.unreachable).toBeNull();
     startupAnswer = missing("QuickAccessMenuBrowserView", "ToastRenderer");
     panelFactory();
     await act(flush);
     expect(raised()).toHaveLength(0);
+    expect(panelModule.unreachable).toBe(
+      `${QUICK_ACCESS_MISSING_TOAST} Missing: QuickAccessMenuBrowserView, ToastRenderer`,
+    );
+  });
+
+  it("asks for a restart of Steam, and not for a report about its version, where modules went unread", async () => {
+    startupAnswer = { ...missing("QuickAccessMenuBrowserView"), unreadModules: ["library.js"] };
+    panelFactory();
+    await vi.waitFor(() =>
+      expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_UNREAD_TOAST }),
+    );
+    expect(QUICK_ACCESS_UNREAD_TOAST).toContain("Restart Steam");
+
+    startupAnswer = { ...missing("QuickAccessMenuBrowserView", "ToastRenderer"), unreadModules: ["library.js"] };
+    panelFactory();
+    expect(panelModule.unreachable).toContain(QUICK_ACCESS_UNREAD_TOAST);
   });
 
   it("raises none where the Quick Access search answered", async () => {

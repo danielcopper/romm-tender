@@ -381,7 +381,7 @@ describe("the start-up check's coverage of what the panel imports", () => {
     // entry is in the list; what a release bundle leaves out is the bundle
     // check's to assert.
     const ownSearches = new Set(tenderOwnSearchNames());
-    for (const name of [QUICK_ACCESS_LOOKUP, "ReactClient"]) {
+    for (const name of [QUICK_ACCESS_LOOKUP, "QuickAccessMenuEmbedded", "ReactClient"]) {
       const entry = STEAM_LOOKUPS.find((lookup) => lookup.name === name);
       expect(entry?.absenceCost).toBe("feature");
       expect(ownSearches).toContain(name);
@@ -433,58 +433,68 @@ describe("what the start-up check hands the log line", () => {
     }
   });
 
-  describe("the class map's two classes the wide pages' wrapper reads", () => {
-    const MEMBERS = ["quickAccessMenuClasses.ViewPlaceholder", "quickAccessMenuClasses.Expanded"];
-
-    /** Every name the check misses with *classes* for the QAM's class map, on a client that uses *inSteam*. */
-    const missedWith = async (classes: Record<string, string> | undefined, inSteam: readonly string[]) => {
+  describe("a class Tender reads off a class map", () => {
+    /** Every name the check misses with *maps* for the package's class maps, on a client that uses *inSteam*. */
+    const missedWith = async (maps: Record<string, object | undefined>, inSteam: readonly string[]) => {
       vi.resetModules();
       const { moduleScopes } = await import("@decky/ui");
       moduleScopes.clear();
       moduleScopes.set("chunk.js", { ...inSteam });
       vi.doMock("../utils/deckyUiInternals", async (importOriginal) => ({
         ...(await importOriginal<typeof import("../utils/deckyUiInternals")>()),
-        quickAccessMenuClasses: classes,
+        ...maps,
       }));
       const check = await import("./steamModules");
       return check.describeMissedLookups(check.checkSteamModules()).missed;
     };
 
-    /** The check's misses among the two members with *classes* for the QAM's class map. */
-    const checkWith = async (classes: Record<string, string> | undefined, inSteam: readonly string[] = ["v", "e"]) =>
-      (await missedWith(classes, inSteam)).filter((name) => MEMBERS.includes(name.name));
+    const ENTRIES = [
+      ["quickAccessMenuClasses", "ViewPlaceholder", "feature", "widePages"],
+      ["quickAccessMenuClasses", "Expanded", "feature", "widePages"],
+      ["quickAccessMenuClasses", "ActiveTab", "feature", "widePages"],
+      ["quickAccessMenuClasses", "TabGroupPanel", "feature", "widePages"],
+      ["appDetailsClasses", "InnerContainer", "feature", "gamePage"],
+      ["appDetailsClasses", "AppDetailsOverviewPanel", "feature", "gamePage"],
+      ["basicAppDetailsSectionStylerClasses", "PlaySection", "feature", "gamePage"],
+      ["toastClasses", "ShortTemplate", "appearance", "notificationLook"],
+    ] as const;
 
     afterEach(() => {
       vi.doUnmock("../utils/deckyUiInternals");
       vi.resetModules();
     });
 
-    it.each([
-      ["Expanded", { Title: "t", ViewPlaceholder: "v" }],
-      ["ViewPlaceholder", { Title: "t", Expanded: "e" }],
-    ])("reports a class map without %s with a loss that names the wide pages", async (member, classes) => {
-      const missed = await checkWith(classes);
-
-      expect(missed).toEqual([
-        { name: `quickAccessMenuClasses.${member}`, absenceCost: "feature", features: ["widePages"] },
-      ]);
-      expect(noticeFeatures(missed)).toEqual([STEAM_FEATURES.widePages]);
+    it("has a case here for every one the check asks after", () => {
+      const members = STEAM_LOOKUPS.map((lookup) => lookup.name).filter((name) => name.includes("."));
+      expect(members.sort()).toEqual(ENTRIES.map(([map, member]) => `${map}.${member}`).sort());
     });
 
-    it("finds both in a class map that carries them, on a client that uses them", async () => {
-      expect(await checkWith({ Title: "t", ViewPlaceholder: "v", Expanded: "e" })).toEqual([]);
-    });
+    it.each(ENTRIES)(
+      "%s.%s is reported with its loss once the client no longer uses it",
+      async (map, member, ...said) => {
+        const [absenceCost, feature] = said;
+        const name = `${map}.${member}`;
+        const maps = { [map]: { [member]: "shipped" } };
+        const missing = async (inSteam: string) =>
+          (await missedWith(maps, [inSteam])).filter((missed) => missed.name === name);
 
-    it("reports a class the running client no longer uses, which the table answers for all the same", async () => {
-      expect(await checkWith({ Title: "t", ViewPlaceholder: "v", Expanded: "e" }, ["v", "newer"])).toEqual([
-        { name: "quickAccessMenuClasses.Expanded", absenceCost: "feature", features: ["widePages"] },
-      ]);
+        expect(await missing("shipped")).toEqual([]);
+        const missed = await missing("newer");
+        expect(missed).toEqual([{ name, absenceCost, features: [feature] }]);
+        expect(noticeFeatures(missed)).toEqual([STEAM_FEATURES[feature]]);
+      },
+    );
+
+    it.each(ENTRIES)("%s.%s is reported where the map does not carry it", async (map, member) => {
+      const missed = await missedWith({ [map]: { Other: "o" } }, ["o"]);
+
+      expect(missed).toContainEqual(expect.objectContaining({ name: `${map}.${member}` }));
     });
 
     it("leaves a missing class map to its own entry rather than counting its members as Tender's misses", async () => {
-      const missed = await missedWith(undefined, []);
+      const missed = await missedWith({ quickAccessMenuClasses: undefined }, []);
 
-      expect(missed.filter((name) => MEMBERS.includes(name.name))).toEqual([]);
+      expect(missed.filter((name) => name.name.startsWith("quickAccessMenuClasses."))).toEqual([]);
       expect(missed).toContainEqual(expect.objectContaining({ name: "quickAccessMenuClasses" }));
     });
   });
@@ -496,6 +506,7 @@ describe("what the start-up check hands the log line", () => {
       missing: names,
       missingPackageNames: [],
       checked: 2,
+      unreadModules: [],
     });
     expect(quickAccessMissing(missing([QUICK_ACCESS_LOOKUP]))).toBe(true);
     expect(quickAccessMissing(missing(["ControllerGlyph"]))).toBe(false);
@@ -519,6 +530,7 @@ describe("what the start-up check reports", () => {
       missing: [],
       missingPackageNames: [],
       checked: 2,
+      unreadModules: [],
     });
     expect(describeFailure(report, ours)).toBe("");
     expect(describeSurvivedMiss(report, ours)).toBe("");
@@ -553,6 +565,58 @@ describe("what the start-up check reports", () => {
     const report = checkSteamModules([lookup("Focusable", false), lookup("Tabs", false)]);
     const theirs: SearchingCopy = { owner: "decky", carriesEveryName: true, version: "v3.2.8" };
     expect(describeFailure(report, theirs)).toBe(describeFailure(report, ours));
+  });
+});
+
+describe("a miss in a load that could not read all of Steam's modules", () => {
+  const lookup = (name: string, present: boolean, absenceCost: "panel" | "feature"): SteamLookup => ({
+    name,
+    found: () => present,
+    deckyUiExport: true,
+    absenceCost,
+  });
+  const ours: SearchingCopy = { owner: "tender" };
+  const answered = lookup("Tabs", true, "panel");
+
+  it("asks the page's reader to restart Steam, names no update and does not say that Steam has changed", () => {
+    const missed = [answered, lookup("Focusable", false, "panel")];
+    expect(describeFailure(checkSteamModules(missed, []), ours)).toContain("Steam has changed");
+
+    const report = checkSteamModules(missed, ["library.js"]);
+    const sentence = describeFailure(report, ours);
+    expect(sentence).toContain("Restarting Steam is the first thing to try");
+    expect(sentence).not.toMatch(/Steam has changed|Updating/);
+    expect(sentenceAsksForAReport(report, ours)).toBe(true);
+    expect(/please report/i.test(sentence)).toBe(true);
+    expect(sentenceNamesATenderUpdate(report, ours)).toBe(false);
+  });
+
+  it("names the unread modules in the log's sentence, and no newer program", () => {
+    const missed = [answered, lookup("ErrorBoundary", false, "feature")];
+    expect(describeSurvivedMiss(checkSteamModules(missed, []), ours)).toContain("a newer Tender is the repair");
+
+    const sentence = describeSurvivedMiss(checkSteamModules(missed, ["library.js", "chunk.js"]), ours);
+    expect(sentence).toContain("2 of Steam's modules went unread in this load (library.js, chunk.js)");
+    expect(sentence).toContain("restarting Steam is the first thing to try");
+    expect(sentence).not.toContain("newer");
+  });
+
+  it("changes nothing where every search answered", () => {
+    const report = checkSteamModules([answered], ["library.js"]);
+    expect(report.everySearchAnswered).toBe(true);
+    expect(describeFailure(report, ours)).toBe("");
+    expect(describeSurvivedMiss(report, ours)).toBe("");
+  });
+
+  it("is told by what the hand-over from globals.js carried", async () => {
+    vi.resetModules();
+    const handover = await import("./steamModuleHandover");
+    handover.leaveSteamModules(["library.js"]);
+    handover.takeSteamModules("coexistence");
+    const check = await import("./steamModules");
+
+    expect(check.checkSteamModules([]).unreadModules).toEqual(["library.js"]);
+    vi.resetModules();
   });
 });
 

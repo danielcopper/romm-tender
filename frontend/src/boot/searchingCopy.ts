@@ -28,12 +28,10 @@
  *
  * Two different things, on two different axes:
  *
- * - **Does it export the name at all?** Measured on the device against Decky
- *   v3.2.8: `window.DFL` is an ESM module namespace object (137 own keys,
- *   `Symbol.toStringTag` `"Module"`, not extensible), and `in` discriminates —
- *   `"DialogButton" in DFL` is true, a generated non-existent name is false.
- *   A name it does not carry is not a stale Steam lookup at all: it is two
- *   independently installed programs disagreeing about the package.
+ * - **Does it export the name at all?** `window.DFL` is the package's own module
+ *   namespace object, so `in` answers it. A name it does not carry is not a
+ *   stale Steam lookup at all: it is two independently installed programs
+ *   disagreeing about the package.
  * - **Did its search find anything?** That is the value, and it is what
  *   `steamModules.ts` already asks.
  *
@@ -43,12 +41,6 @@
  * meaningful (a name the package does not export is absent whatever its value
  * would have been) and would be a different check from this one: it would
  * report a Decky that lacks a name whose search we never ran.
- *
- * The second state — the name present with an `undefined` value — is an
- * inference from how `@decky/ui` declares its exports (`const X =
- * findModuleExport(...)`, an unmatched predicate yielding `undefined`), not
- * something the device run saw: all 33 names the coexistence bundle reads off
- * `DFL` were present with a real value on that install.
  *
  * ## The version is an enrichment and never a requirement
  *
