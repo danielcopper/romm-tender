@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import itertools
 import json
 import logging
 import re
@@ -26,7 +27,7 @@ from host.inject.bootstrap import (
 )
 from host.inject.bundles import COEXISTENCE_PANEL, GLOBALS_BUNDLE, REFUSED, STANDALONE_PANEL, choose_bundles
 from host.inject.injector import InjectionSetup, PanelInjector
-from host.inject.machine import DeckyAge
+from host.inject.machine import DeckyAge, DeckyReading
 from host.inject.module_scopes import NEXT_EXPRESSION
 from host.inject.recovery import RUNNING_APPS_EXPRESSION, ListedApp
 from host.inject.reload_limit import RELOAD_LIMIT_FILENAME, RELOAD_WINDOW_SECONDS
@@ -641,6 +642,50 @@ class TestBesideADeckyLoaderThatIsTooOld:
             assert COEXISTENCE_PANEL in page.bootstraps[0]
         finally:
             await close_listener(server)
+
+    async def test_what_a_peer_answers_with_does_not_make_it_said_again(self, injecting, monkeypatch, caplog):
+        monkeypatch.setattr(injector_module, "READY_WINDOW_SECONDS", 0.05)
+        answers = itertools.count()
+
+        def never_the_same(_reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+            writer.write(f"answer {next(answers)}\r\n\r\n".encode())
+            writer.close()
+
+        server = await asyncio.start_server(never_the_same, host="127.0.0.1", port=0)
+        try:
+            page = a_page(decky_is_serving=True)
+            page.ready = False
+            with caplog.at_level(logging.WARNING, logger="test_injector"):
+                await injecting(page=page, decky_port=server.sockets[0].getsockname()[1])
+                await wait_until(lambda: len(logged(caplog, "was not ready")) >= 3)
+        finally:
+            await close_listener(server)
+
+        assert len(logged(caplog, "cannot tell how old the Decky Loader")) == 1
+
+    async def test_another_reason_is_said_too_and_neither_again_when_it_returns(self, injecting, monkeypatch, caplog):
+        monkeypatch.setattr(injector_module, "READY_WINDOW_SECONDS", 0.05)
+        late = DeckyReading(DeckyAge.UNKNOWN, "it was late", "late")
+        odd = DeckyReading(DeckyAge.UNKNOWN, "it was odd", "odd")
+        readings = itertools.cycle([late, odd])
+
+        async def read(_port: int) -> DeckyReading:
+            return next(readings)
+
+        monkeypatch.setattr(injector_module, "read_decky_age", read)
+        server = await asyncio.start_server(close_at_once, host="127.0.0.1", port=0)
+        try:
+            page = a_page(decky_is_serving=True)
+            page.ready = False
+            with caplog.at_level(logging.WARNING, logger="test_injector"):
+                await injecting(page=page, decky_port=server.sockets[0].getsockname()[1])
+                await wait_until(lambda: len(logged(caplog, "was not ready")) >= 4)
+        finally:
+            await close_listener(server)
+
+        first, second = logged(caplog, "cannot tell how old the Decky Loader")
+        assert "it was late" in first
+        assert "it was odd" in second
 
 
 class TestReadingSteamsModuleScopes:

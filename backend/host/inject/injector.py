@@ -230,7 +230,7 @@ class PanelInjector:
         self._takedowns = 0
         self._outcome_owed = False
         self._card_is_up = False
-        self._why_decky_is_unknown = ""
+        self._decky_troubles_said: set[str] = set()
         self._reload_limit = ReloadLimit(os.path.join(setup.state_dir, RELOAD_LIMIT_FILENAME))
         self._recovery = StrandedPanelRecovery(
             evaluate=self._evaluate_attached,
@@ -515,8 +515,8 @@ class PanelInjector:
         if not await decky_loader_is_serving(port):
             return choose_bundles(None)
         decky = await read_decky_age(port)
-        if decky.age is DeckyAge.UNKNOWN and decky.why != self._why_decky_is_unknown:
-            self._why_decky_is_unknown = decky.why
+        if decky.age is DeckyAge.UNKNOWN and decky.trouble not in self._decky_troubles_said:
+            self._decky_troubles_said.add(decky.trouble)
             self._logger.warning(
                 f"inject: cannot tell how old the Decky Loader that is serving is ({decky.why}); waiting for its "
                 f"interface as for a current one"

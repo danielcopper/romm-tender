@@ -1,8 +1,8 @@
 """HTTP request heads and response heads — the pure half of the host's HTTP.
 
 Contract: the bytes-to-structure half of HTTP/1.1, for the two things this host
-serves — a ``GET`` and a WebSocket upgrade — and the one it asks for, a file on
-loopback. No socket, no routing, no policy.
+serves — a ``GET`` and a WebSocket upgrade — and for reading the head of an
+answer. No socket, no routing, no policy.
 What a request MEANS is the host's business; what a request IS, is here, so it
 can be pinned against a table of byte strings.
 
@@ -32,6 +32,8 @@ HEAD_TERMINATOR = b"\r\n\r\n"
 # making a request. 64 KiB is far above any legitimate head and far below
 # anything that matters.
 MAX_HEAD_BYTES = 64 * 1024
+
+_QUOTED_MAX = 100
 
 # Reason phrases for the statuses this host answers with. A phrase is
 # decoration — every client reads the code — but an absent one makes a raw
@@ -141,7 +143,7 @@ def _parse_fields(lines: Sequence[bytes]) -> dict[str, str]:
             raise HttpParseError("header line is not decodable") from exc
         name, separator, value = field.partition(":")
         if not separator or not name or name != name.strip():
-            raise HttpParseError(f"malformed header line: {field!r}")
+            raise HttpParseError(f"malformed header line: {field[:_QUOTED_MAX]!r}")
         key = name.lower()
         stripped = value.strip()
         headers[key] = f"{headers[key]}, {stripped}" if key in headers else stripped
@@ -162,7 +164,7 @@ def parse_response_head(raw: bytes) -> ResponseHead:
     version, _, rest = lines[0].decode("latin-1").partition(" ")
     status = rest[:3]
     if not version.startswith("HTTP/") or not (len(status) == 3 and status.isascii() and status.isdigit()):
-        raise HttpParseError(f"malformed status line: {lines[0]!r}")
+        raise HttpParseError(f"malformed status line: {lines[0][:_QUOTED_MAX]!r}")
     return ResponseHead(status=int(status), headers=_parse_fields(lines[1:]))
 
 

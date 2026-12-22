@@ -183,10 +183,23 @@ class TestAskingHowOldDeckyIs:
             (sends(b"HTTP/1.1 200 OK\r\nContent-Length: 500\r\n\r\n" + _OLD), "its answer broke off"),
             (sends(b"HTTP/1.1 200 OK\r\n\r\n" + _OLD), "how long its answer is"),
             (sends(b"HTTP/1.1 200 OK\r\nContent-Length: 999999999\r\n\r\n" + _OLD), "over the"),
+            (sends(b"HTTP/1.1 200 OK\r\nContent-Length: " + b"9" * 5000 + b"\r\n\r\n" + _OLD), "over the"),
             (sends(b"not HTTP at all\r\n\r\n"), "malformed status line"),
+            (sends(b"\x80" * 60_000 + b"\r\n\r\n"), "malformed status line"),
+            (sends(b"HTTP/1.1 200 OK\r\n" + b"\x80" * 60_000 + b"\r\n\r\n"), "malformed header line"),
             (sends(b"HTTP/1.1 200 OK\r\nX: " + b"x" * 200_000 + b"\r\n\r\n"), "could not be read"),
         ],
-        ids=["closes", "breaks-off", "no-length", "too-long", "not-http", "endless-header"],
+        ids=[
+            "closes",
+            "breaks-off",
+            "no-length",
+            "too-long",
+            "endless-length",
+            "not-http",
+            "endless-status-line",
+            "endless-header-line",
+            "endless-header",
+        ],
     )
     async def test_an_answer_that_is_not_one_whole_frontend_is_an_unknown_age(self, handler, why):
         server = await asyncio.start_server(handler, host="127.0.0.1", port=0)
@@ -196,7 +209,7 @@ class TestAskingHowOldDeckyIs:
             await close_listener(server)
         assert reading.age is DeckyAge.UNKNOWN
         assert why in reading.why
-        assert reading.why
+        assert 0 < len(reading.why) < 600
 
     @pytest.mark.parametrize(
         "handler",

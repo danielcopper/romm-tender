@@ -125,10 +125,14 @@ class DeckyAge(Enum):
 
 @dataclass(frozen=True)
 class DeckyReading:
-    """How old the Decky Loader that is serving is; ``why`` says what kept an unknown age unknown."""
+    """How old the Decky Loader that is serving is, or what kept that unknown.
+
+    ``why`` can quote what was answered; ``trouble`` names only the kind.
+    """
 
     age: DeckyAge
     why: str = ""
+    trouble: str = ""
 
 
 async def read_decky_age(port: int = DECKY_LOADER_PORT, *, deadline: float = 5.0) -> DeckyReading:
@@ -141,20 +145,19 @@ async def read_decky_age(port: int = DECKY_LOADER_PORT, *, deadline: float = 5.0
         async with asyncio.timeout(deadline):
             frontend = await _fetch_decky_frontend(port)
     except TimeoutError:
-        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend did not arrive whole within {deadline:g}s")
+        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend did not arrive whole within {deadline:g}s", "late")
     except asyncio.IncompleteReadError:
-        return DeckyReading(DeckyAge.UNKNOWN, "its answer broke off")
+        return DeckyReading(DeckyAge.UNKNOWN, "its answer broke off", "broke off")
     except (OSError, asyncio.LimitOverrunError, HttpParseError) as exc:
-        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend could not be read: {exc}")
+        return DeckyReading(DeckyAge.UNKNOWN, f"its frontend could not be read: {exc}", type(exc).__name__)
     if _DECKY_RESOLVER_MARK in frontend:
         return DeckyReading(DeckyAge.CURRENT)
     if _DECKY_WEBPACK_MARK in frontend:
         return DeckyReading(DeckyAge.TOO_OLD)
-    return DeckyReading(DeckyAge.UNKNOWN, "its frontend is neither generation this Tender knows")
+    return DeckyReading(DeckyAge.UNKNOWN, "its frontend is neither generation this Tender knows", "no mark")
 
 
 async def _fetch_decky_frontend(port: int) -> bytes:
-    """The frontend served on *port*; an answer that is not one whole file is an :class:`HttpParseError`."""
     reader, writer = await asyncio.open_connection("127.0.0.1", port)
     try:
         # HTTP/1.0, so the body is not chunked.
@@ -166,8 +169,8 @@ async def _fetch_decky_frontend(port: int) -> bytes:
         length = head.headers.get("content-length", "")
         if not (length.isascii() and length.isdigit()):
             raise HttpParseError("it did not say how long its answer is")
-        if int(length) > _DECKY_FRONTEND_MAX_BYTES:
-            raise HttpParseError(f"its answer of {length} bytes is over the {_DECKY_FRONTEND_MAX_BYTES} cap")
+        if len(length) > len(str(_DECKY_FRONTEND_MAX_BYTES)) or int(length) > _DECKY_FRONTEND_MAX_BYTES:
+            raise HttpParseError(f"its answer is over the cap of {_DECKY_FRONTEND_MAX_BYTES} bytes")
         return await reader.readexactly(int(length))
     finally:
         writer.close()

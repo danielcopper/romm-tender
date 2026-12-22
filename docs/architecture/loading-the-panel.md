@@ -140,8 +140,8 @@ The published builds from 3.0.0 to 3.3.1 spell `Setting up Webpack` in it, 4.0.0
 instead (`read_decky_age`, `backend/host/inject/machine.py`). The answer is one of three: **current**, **too old** —
 only the first mark without the second — or **unknown**, with the reason: a frontend with neither mark, or one that did
 not arrive whole within five seconds, headers included. An unknown Decky is not called old. The injector waits for `DFL`
-as it does for a current one, and logs the reason once. The request goes to the loopback address itself: it follows no
-redirect and no proxy setting.
+as it does for a current one, and logs each kind of reason once. The request goes to the loopback address itself: it
+follows no redirect and no proxy setting.
 
 A refusal is not a load. It claims [the marker](#the-marker), so the same backend tells a context once, and it is no
 attempt [the crash watchdog](#the-crash-watchdog) counts. It leaves nothing in the context but its card, so a later
