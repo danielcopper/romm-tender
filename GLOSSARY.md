@@ -665,18 +665,18 @@ folder a game lies in, or the one a page is about, never another folder of the s
 name, and never read from a table of Tender's own; a platform can be one system in RetroDECK and another in EmuDeck, and
 every later question names it as the answer named it. Only one switched-on system is taken; where the pairs leave
 **several**, Tender asks every later question with the pairs and picks one only for the folder a download lands in: the
-one Tender 0.33.1 used, where it is among them, until downloads land in Tender's own library
-([ADR-0010](docs/adr/0010-normalize-romm-slug-to-retrodeck-system.md)); where it is not, nothing is downloaded. The
-games are linked into no frontend folder. Where those systems answer alike (**unanimous**) the platform's emulator list
-and BIOS answer are their shared ones, and no game is started through the shared answer yet
-([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8,
+one Tender 0.33.1 used for RomM's slug — a few of its own names, else the slug itself — where it is among them, until
+downloads land in Tender's own library ([ADR-0010](docs/adr/0010-normalize-romm-slug-to-retrodeck-system.md)); where it
+is not, nothing is downloaded. The games are linked into no frontend folder. Where those systems answer alike
+(**unanimous**) the platform's emulator list and BIOS answer are their shared ones, and no game is started through the
+shared answer yet ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8,
 [#2751](https://github.com/danielcopper/romm-tender/issues/2751) D3, D4). Where there is none, the platform is one
 Tender **cannot match**, one whose slug and folder in RomM **contradict** each other, one the source has **no system**
 for, one whose system is **not set up** on this machine, or one with none switched on and a **switched-off** one
 ([#2751](https://github.com/danielcopper/romm-tender/issues/2751) D2), and nothing of it is downloaded. An installed
 game keeps the system its install record holds. Rules:
 [core-emulator-selection.md](docs/architecture/core-emulator-selection.md#a-platforms-system). _Avoid_: platform map,
-mapped system — the table behind a download's folder only chooses among the systems answered; it never says what a
+mapped system — the names behind a download's folder only choose among the systems answered; they never say what a
 platform is.
 
 ### Core / program / foreign core (what an emulator entry launches)

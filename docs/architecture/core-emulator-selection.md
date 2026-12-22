@@ -251,7 +251,7 @@ key) pairs — RomM's slug in RomM's source, `("romm", slug)`, and the platform'
 two from every caller. The same pairs are asked for every question and every source; RomM's ids are kept but never sent.
 A caller with no folder asks by the slug alone. The resolver translates the pairs through its platform table and answers
 in the asked source's own systems, so a system the user added to a catalogue by hand is answered through its platform
-tag, and nothing in Tender translates a system name or holds a table of platforms, but for the one that chooses a
+tag, and nothing in Tender translates a system name or holds a table of platforms, but for the rule that chooses a
 download's folder among several systems (below). `adapters/atlas_platforms.py` asks the question and reads the answer
 (`read_platform_answer`): whether the resolver can match the platform at all is its translation's intersection, and each
 matching system's status reads into Tender's own — switched on (declared), switched off (disabled) or not set up on this
@@ -278,7 +278,8 @@ list, and the page says so.
 
 **Where a download of several lands.** A download into RetroDECK and an adoption land in one system's folder, so until
 downloads land in Tender's own library ([#2737](https://github.com/danielcopper/romm-tender/issues/2737)) they take the
-system Tender 0.33.1 used for the platform, by RomM's slug, where it is among the systems that remain
+system Tender 0.33.1 used for RomM's slug, where it is among the systems that remain: another name than the slug for a
+few platforms (`sms` → `mastersystem`, `pc` → `dos`), the slug itself for every other one
 (`domain/platform_system.py::PlatformSystem.landing_system`; the why is
 [ADR-0010](../adr/0010-normalize-romm-slug-to-retrodeck-system.md)'s third amendment). The game page's look at the
 download's path and the search for a copy already on disk ask by the same system. No other question does: the emulator

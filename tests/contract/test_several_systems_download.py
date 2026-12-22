@@ -20,6 +20,7 @@ _FILE = "Game (USA).bin"
 _CONTENT = b"game"
 
 _MASTER_SYSTEM = {"mark3": "mastersystem", "mastersystem": "mastersystem"}
+_MEGA_DRIVE = {"genesis": "genesis", "megadrive": "megadrive", "megadrivejp": "megadrive"}
 # What a folder name the resolver does not know leaves: RomM's slug alone.
 _UNKNOWN_FOLDER = "my-own-folder"
 
@@ -78,14 +79,12 @@ def _files(harness) -> list[str]:
         ("turbografx-cd", "turbografx-cd", {"pcenginecd": "pcenginecd", "tg-cd": "pcenginecd"}, "tg-cd"),
         ("wii", "wii", {"primehack": "wii", "wii": "wii"}, "wii"),
         ("daphne", "daphne", {"daphne": "daphne, arcade", "laserdisc": "daphne, arcade"}, "daphne"),
+        ("primehack", "primehack", {"primehack": "wii", "wii": "wii"}, "primehack"),
+        ("pc", "pc", {"dos": "dos", "pc": "pc"}, "dos"),
         ("arcade", _UNKNOWN_FOLDER, {"arcade": "arcade", "fbneo": "arcade", "mame": "arcade"}, "arcade"),
         ("gbc", _UNKNOWN_FOLDER, {"gbc": "gbc", "sgb": "sgb"}, "gbc"),
-        (
-            "genesis",
-            _UNKNOWN_FOLDER,
-            {"genesis": "genesis", "megadrive": "megadrive", "megadrivejp": "megadrive"},
-            "genesis",
-        ),
+        ("genesis", _UNKNOWN_FOLDER, _MEGA_DRIVE, "genesis"),
+        ("genesis", "megadrive", _MEGA_DRIVE, "genesis"),
         ("c64", "c64", {"c64": "c64", "if": "zmachine, if, pc, pcwindows, dos, c64"}, "c64"),
         ("dos", "dos", {"dos": "dos", "portmaster": "pc, pcwindows, dos"}, "dos"),
     ],

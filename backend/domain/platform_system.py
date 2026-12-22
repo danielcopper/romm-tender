@@ -104,23 +104,13 @@ CONTRADICTED: PlatformState = "contradicted"
 UNASKED: PlatformState = "unasked"
 
 
-# What 0.33.1 used for the platforms several systems remain for; it goes with the library download (ADR-0010).
-_SYSTEM_0_33_1_USED: Mapping[str, str] = {
-    "amiga": "amiga",
+# The systems 0.33.1 named otherwise than RomM's slug, of the platforms several can remain for (ADR-0010).
+_SYSTEM_0_33_1_NAMED_OTHERWISE: Mapping[str, str] = {
     "amiga-cd32": "amigacd32",
-    "arcade": "arcade",
     "atari8bit": "atari800",
-    "c64": "c64",
-    "daphne": "daphne",
-    "dos": "dos",
-    "gbc": "gbc",
-    "genesis": "genesis",
-    "msx": "msx",
-    "segacd": "segacd",
+    "pc": "dos",
     "sms": "mastersystem",
-    "tg16": "tg16",
     "turbografx-cd": "tg-cd",
-    "wii": "wii",
 }
 
 # A platform no source was asked about because the catalogue of the one that
@@ -399,13 +389,14 @@ class PlatformSystem:
     def landing_system(self) -> str | SystemPair | None:
         """The system of the answering source a download could land in; ``None`` where it leaves none.
 
-        The one system found, or — of several — the one 0.33.1 used where it is
+        The one system found, or — of several — the one 0.33.1 used for RomM's
+        slug, which without an entry of its own is the slug itself, where it is
         among them (#2225 D8). Only a question about where a download lies is
         asked by it.
         """
         if self.state != SEVERAL:
             return self.one_system
-        used = _SYSTEM_0_33_1_USED.get(self.keys.slug)
+        used = _SYSTEM_0_33_1_NAMED_OTHERWISE.get(self.keys.slug, self.keys.slug)
         return next((system for system in self.named if system.key == used), None)
 
     @property

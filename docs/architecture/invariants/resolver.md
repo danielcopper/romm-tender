@@ -153,8 +153,9 @@ no resolution and reads as resolved (`adapters/atlas_catalogue.py::resolution_st
 carries none: whether the resolver can match a platform is its translation's `intersection_status`, and a match's
 `status` says how firmly the system is here (`adapters/atlas_platforms.py::read_platform_answer`). An answer names a
 system as a `(source, key)` pair; Tender forwards that pair to the next question and compares no system name of its own,
-with one exception: where several systems remain, a download's folder is that of the one 0.33.1 used, matched by its key
-against the systems the answer named and forwarded as named (`domain/platform_system.py::PlatformSystem.landing_system`,
+with one exception: where several systems remain, a download's folder is that of the one 0.33.1 used for RomM's slug — a
+name of its own for a few slugs, else the slug itself — matched by its key against the systems the answer named and
+forwarded as named (`domain/platform_system.py::PlatformSystem.landing_system`,
 [ADR-0010](../../adr/0010-normalize-romm-slug-to-retrodeck-system.md), third amendment). No other question is asked by
 it, and it goes once downloads land in Tender's own library. A firmware answer listing no emulator beside
 `firmware-declaration-unknown` is a look that found nothing to read, not "nothing needed".

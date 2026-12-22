@@ -544,7 +544,7 @@ class TestAdopt:
         assert snes in h.paths.download_asked
 
     async def test_several_systems_with_none_to_land_in_adopt_nothing(self, h):
-        several = (SystemPair("esde", "snes"), SystemPair("esde", "sfc"))
+        several = (SystemPair("esde", "sfc"), SystemPair("esde", "snesna"))
         h.service._platform_systems = FakePlatformSystems({"snes": several})
         h.seed_rom()
         h.stage_detail(_single_file_detail())
@@ -2117,12 +2117,13 @@ class TestAPlatformWithNoSystem:
         [
             (NO_SYSTEM, "snes"),
             (SWITCHED_OFF, "snes"),
-            (SEVERAL, (SystemPair("esde", "snes"), SystemPair("esde", "sfc"))),
+            (SEVERAL, (SystemPair("esde", "sfc"), SystemPair("esde", "snesna"))),
         ],
     )
     async def test_the_page_finds_no_copy(self, h, state, system):
-        h.system_extensions = {"snes": frozenset({".sfc"})}
-        h.store.files["/roms/snes/Game (U).sfc"] = b"x"
+        for each in ("snes", "sfc", "snesna"):
+            h.system_extensions[each] = frozenset({".sfc"})
+            h.store.files[f"/roms/{each}/Game (U).sfc"] = b"x"
         platform = platform_answer(state, "snes", system, name="SNES")
         h.service._search._platform_systems = FakePlatformSystems(answers={"snes": platform})
 

@@ -647,7 +647,7 @@ class TestTargetPathOccupied:
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize(
-        ("state", "system"), [(NO_SYSTEM, None), (SEVERAL, (SystemPair("esde", "snes"), SystemPair("esde", "sfc")))]
+        ("state", "system"), [(NO_SYSTEM, None), (SEVERAL, (SystemPair("esde", "sfc"), SystemPair("esde", "snesna")))]
     )
     async def test_false_where_retrodeck_has_no_system_to_land_in(self, game_detail, path_probe, state, system):
         platform = platform_answer(state, "snes", system, name="SNES")
