@@ -233,17 +233,17 @@ Tender's. So does `QuickAccessMenuBrowserView`, which Steam draws its Quick Acce
 installed into (`qam/installEntry.tsx`, the search in `utils/deckyUiInternals.ts`): without it the panel is built and
 cannot be reached, while the game page's section, the launch check and the save sync around a game still run — the
 fallback page would take those away and be just as unreachable. So does `QuickAccessMenuEmbedded`, which Steam draws the
-menu with where it keeps it inside its own window; its loss is reported and raises no toast, because the entry is still
-in the other. So do the three things the wrapper on Steam's QAM host reads (`utils/installQamWidthPatch.ts`,
-[two widths](qam-panel.md#two-widths)): `FriendsUIStore`, the store whose flag it widens on, and
-`quickAccessMenuClasses.ViewPlaceholder` and `quickAccessMenuClasses.Expanded`, the two classes it reads off that map.
-The classes are asked of the running client, not of the map ([the class table](#the-class-table)). Without any of the
-three the wrapper is never installed, every page renders and works, and the wide pages stay at Steam's narrow width with
-their right-hand part off-screen. `quickAccessMenuClasses.ActiveTab` and `quickAccessMenuClasses.TabGroupPanel` cost the
-same feature: without the first a wide page stays wide while another tab is open, without the second its styles reach
-the panel by the start of its id instead. `ReactClient`, the desktop surface's search for React's client module
-(`desktop/desktopWindow.ts`), costs a feature too, and is in the list only in the build that carries that surface
-([the desktop dev build](#the-desktop-dev-build-dev-build-only)).
+menu with where it keeps it inside its own window; its loss is logged and named on Main but raises no toast, so where
+Steam draws that one the log alone says why the entry is missing. So do the three things the wrapper on Steam's QAM host
+reads (`utils/installQamWidthPatch.ts`, [two widths](qam-panel.md#two-widths)): `FriendsUIStore`, the store whose flag
+it widens on, and `quickAccessMenuClasses.ViewPlaceholder` and `quickAccessMenuClasses.Expanded`, the two classes it
+reads off that map. The classes are asked of the running client, not of the map ([the class table](#the-class-table)).
+Without any of the three the wrapper is never installed, every page renders and works, and the wide pages stay at
+Steam's narrow width with their right-hand part off-screen. `quickAccessMenuClasses.ActiveTab` and
+`quickAccessMenuClasses.TabGroupPanel` cost the same feature: without the first a wide page stays wide while another tab
+is open, without the second its styles reach the panel by the start of its id instead. `ReactClient`, the desktop
+surface's search for React's client module (`desktop/desktopWindow.ts`), costs a feature too, and is in the list only in
+the build that carries that surface ([the desktop dev build](#the-desktop-dev-build-dev-build-only)).
 
 **Only one of the four costs decides anything.** `checkSteamModules`'s `!== "panel"` decides whether the panel mounts;
 `feature`, `appearance` and `diagnostic` are read only to word a miss. They stay apart because they answer different
