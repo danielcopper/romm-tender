@@ -688,12 +688,12 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
   });
 
   it("says it to the bootstrap where what a toast is raised through missed as well, and raises none", async () => {
-    expect(panelModule.unreachable).toBeNull();
+    expect(panelModule.unreachable()).toBeNull();
     startupAnswer = missing("QuickAccessMenuBrowserView", "ToastRenderer");
     panelFactory();
     await act(flush);
     expect(raised()).toHaveLength(0);
-    expect(panelModule.unreachable).toEqual({
+    expect(panelModule.unreachable()).toEqual({
       wording: "missing",
       reason: `${QUICK_ACCESS_TOASTS.missing.changed} Missing: QuickAccessMenuBrowserView, ToastRenderer`,
     });
@@ -707,7 +707,7 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
 
     startupAnswer = missing("QuickAccessMenuEmbedded", "ToastRenderer");
     panelFactory();
-    expect(panelModule.unreachable).toEqual({
+    expect(panelModule.unreachable()).toEqual({
       wording: "may-be-missing",
       reason: `${QUICK_ACCESS_TOASTS["may-be-missing"].changed} Missing: QuickAccessMenuEmbedded, ToastRenderer`,
     });
@@ -722,7 +722,7 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     (renderer) => {
       startupAnswer = { ...missing("Focusable", renderer, "ToastRenderer"), panelMayMount: false };
       panelFactory();
-      expect(panelModule.unreachable?.wording).toBe("did-not-start");
+      expect(panelModule.unreachable()?.wording).toBe("did-not-start");
     },
   );
 
@@ -736,7 +736,7 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
 
     startupAnswer = { ...missing("QuickAccessMenuBrowserView", "ToastRenderer"), unreadModules: ["library.js"] };
     panelFactory();
-    expect(panelModule.unreachable?.reason).toContain(QUICK_ACCESS_TOASTS.missing.incomplete);
+    expect(panelModule.unreachable()?.reason).toContain(QUICK_ACCESS_TOASTS.missing.incomplete);
   });
 
   it("raises none where the Quick Access search answered", async () => {

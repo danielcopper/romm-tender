@@ -460,12 +460,15 @@ interface UnreachablePanel {
   readonly reason: string;
 }
 
+let unreachablePanel: UnreachablePanel | null = null;
+
 /**
- * Set where the panel cannot be opened, or may not be, and no toast can say so.
- * The injector's bootstrap reads it off this module and draws the load-failure
- * card with it (`UNREACHABLE_CARDS`, `backend/host/inject/bootstrap.py`).
+ * Answers a reason where the panel cannot be opened, or may not be, and no toast
+ * can say so. The injector's bootstrap calls it once this module is imported and
+ * draws the load-failure card with the answer (`UNREACHABLE_CARDS`,
+ * `backend/host/inject/bootstrap.py`).
  */
-export let unreachable: UnreachablePanel | null = null;
+export const unreachable = (): UnreachablePanel | null => unreachablePanel;
 
 /**
  * Without its Quick Access entry neither the panel, nor the fallback page in
@@ -478,7 +481,7 @@ function sayTheQuickAccessEntryIsMissing(startup: StartupReport): void {
   if (loss === null) return;
   const said = QUICK_ACCESS_TOASTS[loss][readIncompletely(startup) ? "incomplete" : "changed"];
   if (notificationsMissing(startup)) {
-    unreachable = {
+    unreachablePanel = {
       wording: startup.panelMayMount ? loss : "did-not-start",
       reason: `${said} Missing: ${startup.missing.join(", ")}`,
     };

@@ -518,7 +518,7 @@ class TestItRunsUnderNode:
     @pytest.mark.parametrize("binding", [STOP_BINDING, ""], ids=["bound", "refused"])
     def test_a_panel_nobody_can_open_gets_its_card_with_a_button_that_only_closes_it(self, tmp_path, wording, binding):
         why = f"no entry, and {TOKEN} is not for the screen"
-        panel = _module(f"export const unreachable = {json.dumps({'wording': wording, 'reason': why})};")
+        panel = _module(f"export const unreachable = () => ({json.dumps({'wording': wording, 'reason': why})});")
 
         answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(panel,), globals_at=None, binding=binding)))
 
@@ -536,7 +536,7 @@ class TestItRunsUnderNode:
         assert set(re.findall(r'"([^"]+)"', found.group(1))) == set(UNREACHABLE_CARDS)
 
     def test_a_panel_that_can_be_opened_says_nothing_and_gets_no_card(self, tmp_path):
-        panel = _module("export const unreachable = null;")
+        panel = _module("export const unreachable = () => null;")
 
         answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(panel,), globals_at=None)))
 

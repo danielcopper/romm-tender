@@ -381,9 +381,9 @@ draws a small card into Steam's own document naming Tender's version, Steam's bu
 listed, and the reason the import gave. It draws the same card, with Decky Loader's releases in place of Tender's, where
 [Decky Loader is too old](#beside-a-decky-loader-that-is-too-old), and once more where the panel was loaded and cannot
 be opened, or may not be: one of the two Quick Access menus Tender's entry goes into was not found and no toast can say
-so ([the start-up check](frontend-bundles.md#the-start-up-check)). The panel exports the reason as `unreachable`, with
-which of three cards says it (`UNREACHABLE_CARDS`): Tender runs and its panel cannot be opened, Tender runs and may be
-missing from the Quick Access menu, or Tender did not start. The expression reads that after the import.
+so ([the start-up check](frontend-bundles.md#the-start-up-check)). The panel exports `unreachable()`, which answers the
+reason and which of three cards says it (`UNREACHABLE_CARDS`): Tender runs and its panel cannot be opened, Tender runs
+and may be missing from the Quick Access menu, or Tender did not start. The expression calls it after the import.
 
 **It is not a React component and it fetches nothing.** Its own subject is that Steam's React globals may be missing,
 and a second file fetched at the moment of failure could fail for the reason the first one did. It is plain nodes built

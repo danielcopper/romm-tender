@@ -227,7 +227,7 @@ what the start-up check asks, logs and shows. How an entry reads and binds, and 
   from a menu whose search missed neither the panel, nor the fallback page in its place, nor Main can be reached, so
   that miss also raises one toast at start-up on either branch — none where one of the three searches a toast is raised
   through (`NOTIFICATION_LOOKUPS`) missed as well, when the load-failure card carries it, through the `unreachable`
-  export the injected expression reads (#2509 D10); a missing `NotificationStore.ProcessNotification` is not one of them
+  export the injected expression calls (#2509 D10); a missing `NotificationStore.ProcessNotification` is not one of them
   and is asked only after the toast is decided, under which the toast is raised into a store that refuses it. The
   Steam-internals check asks once Steam reports its services initialised (#2509 D11), since the panel is loaded the
   moment Steam reports its init finished and whether Steam's stores are assigned by then is not established; asked

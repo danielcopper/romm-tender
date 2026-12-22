@@ -144,7 +144,7 @@ __TENDER_SCOPE_DESK__
         await installTheGlobals();
       }
     }
-    return panel.unreachable;
+    return panel.unreachable?.();
   };
 
   const el = (tag, style, text) => {
