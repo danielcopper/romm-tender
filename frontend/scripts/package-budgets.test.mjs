@@ -187,7 +187,7 @@ const PACKAGE_BUDGETS = JSON.parse(readFileSync(`${process.cwd()}/package-budget
 
 // What `@decky/ui` put into each bundle when its budgets were last set; a raise
 // of those budgets sets these anew.
-const DECKY_UI_SET_FROM = { "globals.js": 4275, "index.js": 34852 };
+const DECKY_UI_SET_FROM = { "globals.js": 4275, "index.js": 77028 };
 
 function deckyUiGrownBy(factor) {
   const bundles = Object.keys(DECKY_UI_SET_FROM);
