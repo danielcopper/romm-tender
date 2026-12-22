@@ -43,6 +43,8 @@ ONE_SCOPE_SECONDS = 5.0
 # end to it. A module where this many had none is given up on.
 ATTEMPTS_PER_MODULE = 10
 
+_EVALUATE = "Runtime.evaluate"
+
 _OBJECT_GROUP = "tender-module-scopes"
 
 # How V8 names the scope of an ES module in a function's ``[[Scopes]]``. The
@@ -176,7 +178,7 @@ class ModuleScopeReader:
     async def _next(self) -> list[tuple[str, str]] | None:
         try:
             answer = await self._connection.call(
-                "Runtime.evaluate", {"expression": NEXT_EXPRESSION, "awaitPromise": True, "returnByValue": True}
+                _EVALUATE, {"expression": NEXT_EXPRESSION, "awaitPromise": True, "returnByValue": True}
             )
         except (CdpConnectionLost, CdpUnavailableError) as exc:
             return self._stop_asking(str(exc))
@@ -214,13 +216,11 @@ class ModuleScopeReader:
         self._failures[file] = why
         with contextlib.suppress(CdpConnectionLost, CdpUnavailableError, TimeoutError):
             async with asyncio.timeout(ONE_SCOPE_SECONDS):
-                await self._connection.call("Runtime.evaluate", {"expression": _give_nothing(key)})
+                await self._connection.call(_EVALUATE, {"expression": _give_nothing(key)})
 
     async def _hand_over(self, key: str) -> str | None:
         """Read one scope and give it to the page; answers why there was none."""
-        declared = await self._connection.call(
-            "Runtime.evaluate", {"expression": _declared(key), "objectGroup": _OBJECT_GROUP}
-        )
+        declared = await self._connection.call(_EVALUATE, {"expression": _declared(key), "objectGroup": _OBJECT_GROUP})
         function_id = _object(declared.get("result")).get("objectId")
         if not isinstance(function_id, str):
             return "the page no longer holds the function"
