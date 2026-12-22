@@ -163,9 +163,10 @@ The three files `pnpm -C frontend build` produces, and the names to use for them
 
 The two panel bundles differ in exactly one thing and are told apart by NAME — nothing inside either is read to choose
 between them. Which one is loaded is the **injection**'s decision, taken from the machine rather than from the window.
-Each does carry a build-time stamp of which of the two it IS, read in one place — `frontend/src/boot/searchingCopy.ts` —
-to name the copy of `@decky/ui` that ran a search that missed. That answer is printed twice: on the start-up check's
-fallback page and in the log line beside it.
+Each does carry a build-time stamp of which of the two it IS. `frontend/src/boot/takeSteamModules.ts` decides with it
+whether a hand-over without Steam's modules is a failed load, and `frontend/src/boot/searchingCopy.ts` names with it the
+copy of `@decky/ui` that ran a search that missed. That answer is printed twice: on the start-up check's fallback page
+and in the log line beside it.
 
 _Avoid_: **DFL build** / **bundled build** — both name the mechanism rather than the situation, and the situation is
 what the choice turns on. Avoid **the bundle** unqualified once more than one exists. Avoid calling the React bootstrap
