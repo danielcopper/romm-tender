@@ -13,6 +13,7 @@ from urllib.parse import quote
 import pytest
 
 from host.inject.bootstrap import (
+    CLOSE,
     DECKY_TOO_OLD_REFUSAL,
     GLOBALS_INSTALLER,
     GLOBALS_MISSING,
@@ -25,7 +26,7 @@ from host.inject.bootstrap import (
     STOP_NOTE,
     STOP_PAYLOAD,
     TITLE,
-    UNREACHABLE_TITLE,
+    UNREACHABLE_CARDS,
     PanelMarker,
     build_bootstrap,
     build_facts,
@@ -39,7 +40,8 @@ from host.inject.bundles import REFUSED
 TOKEN = "a-secret-admission-token"
 URLS = (f"http://127.0.0.1:27737/globals.js?token={TOKEN}", f"http://127.0.0.1:27737/index.js?token={TOKEN}")
 
-_STEAM_GLOBALS_TS = Path(__file__).resolve().parents[3] / "frontend" / "src" / "boot" / "steamGlobals.ts"
+_FRONTEND_SRC = Path(__file__).resolve().parents[3] / "frontend" / "src"
+_STEAM_GLOBALS_TS = _FRONTEND_SRC / "boot" / "steamGlobals.ts"
 
 
 def facts(**overrides):
@@ -237,11 +239,18 @@ class TestTheOneButton:
         for forbidden in ("WebSocket", "fetch(", "XMLHttpRequest"):
             assert forbidden not in source
 
-    def test_no_button_is_drawn_where_there_is_nothing_for_it_to_reach(self):
+    def test_no_button_is_drawn_where_there_is_nothing_for_it_to_reach(self, tmp_path):
         """A button that cannot report a press is worse here than no button."""
-        source = build_bootstrap(facts(binding=""))
-        assert folded_facts(source)["binding"] == ""
-        assert "if (T.binding) {" in source
+        built = build_bootstrap(facts(urls=(_PANEL_THAT_THROWS,), globals_at=None, binding=""))
+        answered = run_under_node(tmp_path, built)
+        assert answered["cards"] == 1
+        assert answered["buttons"] == []
+
+    def test_a_press_sends_the_one_word_and_takes_the_card_away(self, tmp_path):
+        answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(_PANEL_THAT_THROWS,), globals_at=None)))
+        assert answered["buttons"] == [STOP]
+        assert STOP_NOTE in answered["drawn"][0]
+        assert answered["pressed"] == {"told": [STOP_PAYLOAD], "cards": 0}
 
 
 class TestTheCardNeverTakesTheMachineOver:
@@ -317,7 +326,8 @@ _STUB_PAGE = """
 globalThis.__ran = [];
 globalThis.__installs = [];
 
-const element = () => ({
+const element = (tag) => ({
+  tag,
   style: {},
   textContent: "",
   children: [],
@@ -325,15 +335,20 @@ const element = () => ({
     this.children.push(child);
     return child;
   },
-  addEventListener() {},
+  addEventListener(_name, press) {
+    this.press = press;
+  },
   remove() {
     const { appended } = globalThis.window.document.body;
     appended.splice(appended.indexOf(this), 1);
   },
 });
 const textsOf = (node) => [node.textContent, ...node.children.flatMap(textsOf)].filter(Boolean);
+const buttonsOf = (node) => [node, ...node.children.flatMap(buttonsOf)].filter((one) => one.tag === "button");
+const told = [];
 
 globalThis.window = {
+  __TENDER_BINDING__: (word) => told.push(word),
   document: {
     createElement: element,
     body: {
@@ -348,15 +363,23 @@ globalThis.window = {
 
 __TENDER_EARLIER__;
 const answer = await __TENDER_EXPRESSION__;
+const { appended } = globalThis.window.document.body;
+const buttons = appended.flatMap(buttonsOf);
+const press = () => {
+  for (const button of buttons) button.press();
+  return { told, cards: appended.length };
+};
 console.log(
   JSON.stringify({
     answer,
     ran: globalThis.__ran,
     installs: globalThis.__installs.length,
-    cards: globalThis.window.document.body.appended.length,
-    drawn: globalThis.window.document.body.appended.map(textsOf),
+    cards: appended.length,
+    drawn: appended.map(textsOf),
+    buttons: buttons.map((button) => button.textContent),
     owner: __TENDER_OWNER__,
     outcome: await __TENDER_OUTCOME__,
+    pressed: press(),
   })
 );
 """
@@ -417,6 +440,7 @@ def run_under_node(tmp_path, built: str, *, after: str = "") -> dict[str, Any]:
     harness = tmp_path / "run-bootstrap.mjs"
     page = _STUB_PAGE.replace("__TENDER_OWNER__", marker_owner_expression())
     page = page.replace("__TENDER_OUTCOME__", f"({outcome_expression()})")
+    page = page.replace("__TENDER_BINDING__", STOP_BINDING)
     page = page.replace("__TENDER_EARLIER__", f"await {after.strip()}" if after else "")
     harness.write_text(page.replace("__TENDER_EXPRESSION__", built), encoding="utf-8")
     finished = subprocess.run([node_or_skip(), str(harness)], capture_output=True, text=True, check=False)
@@ -490,16 +514,26 @@ class TestItRunsUnderNode:
         assert "remove it" in carried["explanation"]
         assert "decky-loader/releases" in carried["updates"]
 
-    def test_a_panel_nobody_can_open_gets_the_card_and_counts_as_loaded(self, tmp_path):
+    @pytest.mark.parametrize("wording", UNREACHABLE_CARDS)
+    @pytest.mark.parametrize("binding", [STOP_BINDING, ""], ids=["bound", "refused"])
+    def test_a_panel_nobody_can_open_gets_its_card_with_a_button_that_only_closes_it(self, tmp_path, wording, binding):
         why = f"no entry, and {TOKEN} is not for the screen"
-        panel = _module(f"export const unreachable = {json.dumps(why)};")
+        panel = _module(f"export const unreachable = {json.dumps({'wording': wording, 'reason': why})};")
 
-        answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(panel,), globals_at=None)))
+        answered = run_under_node(tmp_path, build_bootstrap(facts(urls=(panel,), globals_at=None, binding=binding)))
 
         reason = "no entry, and <token> is not for the screen"
         assert answered["answer"] == {"ok": True, "unreachable": True, "reason": reason, "shown": True}
-        assert answered["drawn"][0][0] == UNREACHABLE_TITLE
-        assert reason in answered["drawn"][0]
+        assert tuple(answered["drawn"][0][:3]) == (*UNREACHABLE_CARDS[wording], reason)
+        assert STOP_NOTE not in answered["drawn"][0]
+        assert answered["buttons"] == [CLOSE]
+        assert answered["pressed"] == {"told": [], "cards": 0}
+
+    def test_the_cards_are_the_ones_the_panel_can_ask_for(self):
+        written = (_FRONTEND_SRC / "index.tsx").read_text(encoding="utf-8")
+        found = re.search(r"interface UnreachablePanel \{\s*readonly wording:([^;]+);", written)
+        assert found is not None
+        assert set(re.findall(r'"([^"]+)"', found.group(1))) == set(UNREACHABLE_CARDS)
 
     def test_a_panel_that_can_be_opened_says_nothing_and_gets_no_card(self, tmp_path):
         panel = _module("export const unreachable = null;")

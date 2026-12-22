@@ -1031,10 +1031,11 @@ page's status line and Main's transient line say it, each only if it is open whe
 removed-game cleanup that the game page's version picker cannot prepare for one version, which it answers with a toast
 alone; and a play-button download that is refused or fails before it is queued, which never reaches the download queue.
 
-The one start-up miss this notice cannot carry is Tender's Quick Access entry's own search: without it neither the
-panel, nor the fallback page in its place, nor Main can be reached, so the panel factory raises one toast at start-up
-through Tender's own toaster (#2509 D10), once Steam can show it, and none where one of the three searches a toast is
-raised through (`NOTIFICATION_LOOKUPS`) missed too.
+The one start-up miss this notice cannot carry is that of the Quick Access entry's own two searches, one for each menu
+Steam draws: from a menu whose search missed neither the panel, nor the fallback page in its place, nor Main can be
+reached, so the panel factory raises one toast at start-up through Tender's own toaster (#2509 D10), once Steam can show
+it. Where one of the three searches a toast is raised through (`NOTIFICATION_LOOKUPS`) missed too, the
+[load-failure card](loading-the-panel.md#the-load-failure-card) says it instead.
 
 The playtime notice is the one that carries **two** buttons, and they sit side by side on one row rather than on two
 full-width ones: Main is the narrow page, and a notice costing three rows pushes the status block it sits above off the

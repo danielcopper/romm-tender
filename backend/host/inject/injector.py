@@ -679,7 +679,7 @@ class PanelInjector:
         return Fingerprint(tender=self._setup.version, bundle=digest, steam=steam or "")
 
     def _report(self, answer: dict[str, Any]) -> bool:
-        """Say what the evaluated bootstrap answered; is a card now on screen?
+        """Say what the evaluated bootstrap answered; is a card that can stop the loading now on screen?
 
         Its own failure path draws the card that explains the state to the user,
         so what is wanted here is the sentence for the log — and the bootstrap
@@ -698,8 +698,10 @@ class PanelInjector:
             else "and the load-failure card could not be drawn either"
         )
         if value.get("unreachable"):
-            self._logger.error(f"inject: the panel is loaded and cannot be opened ({shown}): {value.get('reason')}")
-            return bool(value.get("shown"))
+            self._logger.error(
+                f"inject: the panel is loaded without a Quick Access entry it needs ({shown}): {value.get('reason')}"
+            )
+            return False
         if value.get("ok"):
             if value.get("already"):
                 self._logger.info("inject: this context already carries the panel")

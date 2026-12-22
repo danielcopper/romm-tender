@@ -233,17 +233,17 @@ Tender's. So does `QuickAccessMenuBrowserView`, which Steam draws its Quick Acce
 installed into (`qam/installEntry.tsx`, the search in `utils/deckyUiInternals.ts`): without it the panel is built and
 cannot be reached, while the game page's section, the launch check and the save sync around a game still run — the
 fallback page would take those away and be just as unreachable. So does `QuickAccessMenuEmbedded`, which Steam draws the
-menu with where it keeps it inside its own window; its loss is logged and named on Main but raises no toast, so where
-Steam draws that one the log alone says why the entry is missing. So do the three things the wrapper on Steam's QAM host
-reads (`utils/installQamWidthPatch.ts`, [two widths](qam-panel.md#two-widths)): `FriendsUIStore`, the store whose flag
-it widens on, and `quickAccessMenuClasses.ViewPlaceholder` and `quickAccessMenuClasses.Expanded`, the two classes it
-reads off that map. The classes are asked of the running client, not of the map ([the class table](#the-class-table)).
-Without any of the three the wrapper is never installed, every page renders and works, and the wide pages stay at
-Steam's narrow width with their right-hand part off-screen. `quickAccessMenuClasses.ActiveTab` and
-`quickAccessMenuClasses.TabGroupPanel` cost the same feature: without the first a wide page stays wide while another tab
-is open, without the second its styles reach the panel by the start of its id instead. `ReactClient`, the desktop
-surface's search for React's client module (`desktop/desktopWindow.ts`), costs a feature too, and is in the list only in
-the build that carries that surface ([the desktop dev build](#the-desktop-dev-build-dev-build-only)).
+menu with where it keeps it inside its own window; which machines that is cannot be told from Steam's packages. So do
+the three things the wrapper on Steam's QAM host reads (`utils/installQamWidthPatch.ts`,
+[two widths](qam-panel.md#two-widths)): `FriendsUIStore`, the store whose flag it widens on, and
+`quickAccessMenuClasses.ViewPlaceholder` and `quickAccessMenuClasses.Expanded`, the two classes it reads off that map.
+The classes are asked of the running client, not of the map ([the class table](#the-class-table)). Without any of the
+three the wrapper is never installed, every page renders and works, and the wide pages stay at Steam's narrow width with
+their right-hand part off-screen. `quickAccessMenuClasses.ActiveTab` and `quickAccessMenuClasses.TabGroupPanel` cost the
+same feature: without the first a wide page stays wide while another tab is open, without the second its styles reach
+the panel by the start of its id instead. `ReactClient`, the desktop surface's search for React's client module
+(`desktop/desktopWindow.ts`), costs a feature too, and is in the list only in the build that carries that surface
+([the desktop dev build](#the-desktop-dev-build-dev-build-only)).
 
 **Only one of the four costs decides anything.** `checkSteamModules`'s `!== "panel"` decides whether the panel mounts;
 `feature`, `appearance` and `diagnostic` are read only to word a miss. They stay apart because they answer different
@@ -267,17 +267,19 @@ name the package exports; `playSectionClasses` is one, and in the coexistence bu
 
 **A miss the panel survives also stands on Main**, as the one notice for everything the start-up checks missed
 ([notices and homes](qam-panel.md#notices-and-homes)): the losses of both checks, each once, and a request to report;
-the names stay in the log. Where the miss is `QuickAccessMenuBrowserView`, the panel — or the fallback page in its place
-— and that notice cannot be reached, so the factory also raises one toast through Tender's own toaster once Steam can
-show it (#2509 D10), on either branch — unless one of the three searches a toast is raised through
-(`NOTIFICATION_LOOKUPS`) missed as well: then the [load-failure card](loading-the-panel.md#the-load-failure-card) says
-it, with the names that missed. The toast is drawn as a popup, which needs no `@decky/ui` component but `ErrorBoundary`,
-which is one of the three; only the notifications-tab layout uses `Focusable`, and a toast without subtext, as this one
-is, is not kept there — so the toast is raised under a fallback page that a missing `Focusable` brought up as well. A
-missing `NotificationStore.ProcessNotification` is not one of the three: the three are the global and the two searches
-the toaster is built from, and a member of the store is a Steam internal, asked by the Steam-internals check — which
-answers only after the toast has been decided, so the toast is raised into a store that refuses it, and the toaster's
-own warning reaches Steam's console alone.
+the names stay in the log. Where one of the two Quick Access searches missed, the panel — or the fallback page in its
+place — and that notice cannot be reached from the menu that search is for, so the factory also raises one toast through
+Tender's own toaster once Steam can show it (#2509 D10), on either branch — unless one of the three searches a toast is
+raised through (`NOTIFICATION_LOOKUPS`) missed as well: then the
+[load-failure card](loading-the-panel.md#the-load-failure-card) says it, with the names that missed. Where
+`QuickAccessMenuEmbedded` alone missed, both say that the entry may be missing, since a machine that never draws that
+menu loses nothing. The toast is drawn as a popup, which needs no `@decky/ui` component but `ErrorBoundary`, which is
+one of the three; only the notifications-tab layout uses `Focusable`, and a toast without subtext, as this one is, is
+not kept there — so the toast is raised under a fallback page that a missing `Focusable` brought up as well. A missing
+`NotificationStore.ProcessNotification` is not one of the three: the three are the global and the two searches the
+toaster is built from, and a member of the store is a Steam internal, asked by the Steam-internals check — which answers
+only after the toast has been decided, so the toast is raised into a store that refuses it, and the toaster's own
+warning reaches Steam's console alone.
 
 A miss of one of those three adds one more sentence ahead of that verdict, because what is gone there is a whole
 function rather than a decoration. It states the loss and names **no repair of its own** — the verdict sentence right

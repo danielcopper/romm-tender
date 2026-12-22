@@ -20,7 +20,7 @@ import {
   describeMissedLookups,
   describeSurvivedMiss,
   notificationsMissing,
-  quickAccessMissing,
+  quickAccessLoss,
   readIncompletely,
   sentenceNamesATenderUpdate,
   type StartupReport,
@@ -96,7 +96,7 @@ import {
   placeEntryFocus,
 } from "./utils/entryFocus";
 import { setNotificationsUnavailable } from "./utils/notificationsHealth";
-import { QUICK_ACCESS_MISSING_TOAST, QUICK_ACCESS_UNREAD_TOAST, recordStartupMiss } from "./utils/startupMissNotice";
+import { QUICK_ACCESS_TOASTS, recordStartupMiss } from "./utils/startupMissNotice";
 import { TOAST_READINESS_DEADLINE_MS, waitUntilSteamServicesInitialized } from "./utils/steamReadyForToasts";
 import { detach } from "./utils/detach";
 import type {
@@ -455,12 +455,17 @@ function startSteamInternalsCheck(notice: boolean): void {
   );
 }
 
+interface UnreachablePanel {
+  readonly wording: "missing" | "may-be-missing" | "did-not-start";
+  readonly reason: string;
+}
+
 /**
- * Why nobody can open the panel, where no toast can say so either. The
- * injector's bootstrap reads it off this module and draws the load-failure card
- * with it (`backend/host/inject/bootstrap.py`).
+ * Set where the panel cannot be opened, or may not be, and no toast can say so.
+ * The injector's bootstrap reads it off this module and draws the load-failure
+ * card with it (`UNREACHABLE_CARDS`, `backend/host/inject/bootstrap.py`).
  */
-export let unreachable: string | null = null;
+export let unreachable: UnreachablePanel | null = null;
 
 /**
  * Without its Quick Access entry neither the panel, nor the fallback page in
@@ -469,10 +474,14 @@ export let unreachable: string | null = null;
  * searches a toast is raised through (`NOTIFICATION_LOOKUPS`) missed too.
  */
 function sayTheQuickAccessEntryIsMissing(startup: StartupReport): void {
-  if (!quickAccessMissing(startup)) return;
-  const said = readIncompletely(startup) ? QUICK_ACCESS_UNREAD_TOAST : QUICK_ACCESS_MISSING_TOAST;
+  const loss = quickAccessLoss(startup);
+  if (loss === null) return;
+  const said = QUICK_ACCESS_TOASTS[loss][readIncompletely(startup) ? "incomplete" : "changed"];
   if (notificationsMissing(startup)) {
-    unreachable = `${said} Missing: ${startup.missing.join(", ")}`;
+    unreachable = {
+      wording: startup.panelMayMount ? loss : "did-not-start",
+      reason: `${said} Missing: ${startup.missing.join(", ")}`,
+    };
   } else {
     detach(toastWhenSteamIsReady(said, "the toast that Tender's Quick Access entry is missing"));
   }

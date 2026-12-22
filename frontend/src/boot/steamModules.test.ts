@@ -36,13 +36,13 @@ import {
   type StartupReport,
   type SteamLookup,
   UNVERIFIABLE,
-  QUICK_ACCESS_LOOKUP,
+  QUICK_ACCESS_LOOKUPS,
   checkSteamModules,
   describeFailure,
   describeMissedLookups,
   describeSurvivedMiss,
   notificationsMissing,
-  quickAccessMissing,
+  quickAccessLoss,
   searchOwner,
   sentenceAsksForAReport,
   sentenceNamesATenderUpdate,
@@ -381,7 +381,7 @@ describe("the start-up check's coverage of what the panel imports", () => {
     // entry is in the list; what a release bundle leaves out is the bundle
     // check's to assert.
     const ownSearches = new Set(tenderOwnSearchNames());
-    for (const name of [QUICK_ACCESS_LOOKUP, "QuickAccessMenuEmbedded", "ReactClient"]) {
+    for (const name of [...Object.values(QUICK_ACCESS_LOOKUPS), "ReactClient"]) {
       const entry = STEAM_LOOKUPS.find((lookup) => lookup.name === name);
       expect(entry?.absenceCost).toBe("feature");
       expect(ownSearches).toContain(name);
@@ -499,7 +499,7 @@ describe("what the start-up check hands the log line", () => {
     });
   });
 
-  it("tells whether the Quick Access entry's search missed", () => {
+  it("tells whether the Quick Access entry is missing or may be, by which of the menu's renderers missed", () => {
     const missing = (names: string[]): StartupReport => ({
       everySearchAnswered: names.length === 0,
       panelMayMount: true,
@@ -508,8 +508,10 @@ describe("what the start-up check hands the log line", () => {
       checked: 2,
       unreadModules: [],
     });
-    expect(quickAccessMissing(missing([QUICK_ACCESS_LOOKUP]))).toBe(true);
-    expect(quickAccessMissing(missing(["ControllerGlyph"]))).toBe(false);
+    expect(quickAccessLoss(missing([QUICK_ACCESS_LOOKUPS.browserView]))).toBe("missing");
+    expect(quickAccessLoss(missing(Object.values(QUICK_ACCESS_LOOKUPS)))).toBe("missing");
+    expect(quickAccessLoss(missing([QUICK_ACCESS_LOOKUPS.embedded]))).toBe("may-be-missing");
+    expect(quickAccessLoss(missing(["ControllerGlyph"]))).toBeNull();
   });
 });
 

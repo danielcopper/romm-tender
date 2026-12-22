@@ -279,19 +279,20 @@ of the three events is meant.
 ### Load-failure card
 
 The small card the injected expression draws into Steam's own document when there is no panel to open: the bundle did
-not load, a Decky Loader too old to run beside kept it from being loaded, or the panel runs and neither its Quick Access
-entry nor a toast could be had. It states Tender's version, Steam's build, the log path, where releases are listed —
-Decky Loader's where that is what has to be updated — and the reason. Plain nodes and inline styles: it uses neither
-React nor `@decky/ui`, because its own subject is that those may be exactly what is missing.
+not load, a Decky Loader too old to run beside kept it from being loaded, or the panel was loaded and neither its Quick
+Access entry nor a toast could be had. It also comes where only one of the two Quick Access menus lacks the entry and no
+toast can say so. It states Tender's version, Steam's build, the log path, where releases are listed — Decky Loader's
+where that is what has to be updated — and the reason. Plain nodes and inline styles: it uses neither React nor
+`@decky/ui`, because its own subject is that those may be exactly what is missing.
 
-It carries **one action** — stop trying until Tender restarts — which reaches the backend through a **debugger binding**
-and nothing else, and takes the card off the screen. The restart meant there is the **backend's own process**, the same
-way back the crash state has. Checking for an update is an address printed as text rather than an action.
+It carries **one action**. Where nothing was loaded that is to stop trying until Tender restarts, which reaches the
+backend through a **debugger binding** and nothing else, and takes the card off the screen. Where the panel was loaded
+it only closes the card. The restart meant there is the **backend's own process**, the same way back the crash state
+has. Checking for an update is an address printed as text rather than an action.
 
 **It is not the start-up check's fallback page** and the two are never called by the same name. The fallback page is a
-React component rendered INSIDE a panel that did mount, when a search into Steam's interface came back empty; this card
-exists because nothing mounted at all. The issue that asked for it called it a fallback page, which is the wording this
-entry replaces.
+React component rendered INSIDE a panel that did mount, when a search into Steam's interface came back empty. The issue
+that asked for the card called it a fallback page, which is the wording this entry replaces.
 
 ### Crash record
 

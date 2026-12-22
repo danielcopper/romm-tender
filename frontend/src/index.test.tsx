@@ -263,12 +263,7 @@ import {
   setNotificationsUnavailable,
 } from "./utils/notificationsHealth";
 import { registerRomMAppId, unregisterRomMAppId } from "./utils/rommAppIds";
-import {
-  QUICK_ACCESS_MISSING_TOAST,
-  QUICK_ACCESS_UNREAD_TOAST,
-  resetStartupMissNoticeForTests,
-  useStartupMissNotice,
-} from "./utils/startupMissNotice";
+import { QUICK_ACCESS_TOASTS, resetStartupMissNoticeForTests, useStartupMissNotice } from "./utils/startupMissNotice";
 import { installQuickAccessEntry } from "./qam/installEntry";
 import { initSessionManager } from "./utils/sessionManager";
 import * as panelModule from "./index";
@@ -668,8 +663,8 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     checked: 33,
     unreadModules: [],
   });
-  const raised = (): unknown[] =>
-    vi.mocked(toaster.toast).mock.calls.filter(([toast]) => toast.body === QUICK_ACCESS_MISSING_TOAST);
+  const raised = (body = QUICK_ACCESS_TOASTS.missing.changed): unknown[] =>
+    vi.mocked(toaster.toast).mock.calls.filter(([toast]) => toast.body === body);
 
   beforeEach(() => vi.mocked(toaster.toast).mockClear());
 
@@ -683,7 +678,7 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     startupAnswer = missing("QuickAccessMenuBrowserView");
     panelFactory();
     await vi.waitFor(() => expect(raised()).toHaveLength(1));
-    expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_MISSING_TOAST });
+    expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_TOASTS.missing.changed });
   });
 
   it("raises it under the fallback page too, which the missing entry leaves just as unreachable", async () => {
@@ -698,22 +693,50 @@ describe("index.tsx — the toast for a Quick Access entry that could not be add
     panelFactory();
     await act(flush);
     expect(raised()).toHaveLength(0);
-    expect(panelModule.unreachable).toBe(
-      `${QUICK_ACCESS_MISSING_TOAST} Missing: QuickAccessMenuBrowserView, ToastRenderer`,
-    );
+    expect(panelModule.unreachable).toEqual({
+      wording: "missing",
+      reason: `${QUICK_ACCESS_TOASTS.missing.changed} Missing: QuickAccessMenuBrowserView, ToastRenderer`,
+    });
   });
+
+  it("says the entry may be missing where the embedded menu's search alone missed", async () => {
+    startupAnswer = missing("QuickAccessMenuEmbedded");
+    panelFactory();
+    await vi.waitFor(() => expect(raised(QUICK_ACCESS_TOASTS["may-be-missing"].changed)).toHaveLength(1));
+    expect(raised()).toHaveLength(0);
+
+    startupAnswer = missing("QuickAccessMenuEmbedded", "ToastRenderer");
+    panelFactory();
+    expect(panelModule.unreachable).toEqual({
+      wording: "may-be-missing",
+      reason: `${QUICK_ACCESS_TOASTS["may-be-missing"].changed} Missing: QuickAccessMenuEmbedded, ToastRenderer`,
+    });
+
+    startupAnswer = { ...missing("QuickAccessMenuEmbedded"), unreadModules: ["library.js"] };
+    panelFactory();
+    await vi.waitFor(() => expect(raised(QUICK_ACCESS_TOASTS["may-be-missing"].incomplete)).toHaveLength(1));
+  });
+
+  it.each(["QuickAccessMenuBrowserView", "QuickAccessMenuEmbedded"])(
+    "tells the card that Tender did not start where the panel did not mount and %s missed",
+    (renderer) => {
+      startupAnswer = { ...missing("Focusable", renderer, "ToastRenderer"), panelMayMount: false };
+      panelFactory();
+      expect(panelModule.unreachable?.wording).toBe("did-not-start");
+    },
+  );
 
   it("asks for a restart of Steam, and not for a report about its version, where modules went unread", async () => {
     startupAnswer = { ...missing("QuickAccessMenuBrowserView"), unreadModules: ["library.js"] };
     panelFactory();
     await vi.waitFor(() =>
-      expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_UNREAD_TOAST }),
+      expect(toaster.toast).toHaveBeenCalledWith({ title: "Tender", body: QUICK_ACCESS_TOASTS.missing.incomplete }),
     );
-    expect(QUICK_ACCESS_UNREAD_TOAST).toContain("Restart Steam");
+    expect(QUICK_ACCESS_TOASTS.missing.incomplete).toContain("Restart Steam");
 
     startupAnswer = { ...missing("QuickAccessMenuBrowserView", "ToastRenderer"), unreadModules: ["library.js"] };
     panelFactory();
-    expect(panelModule.unreachable).toContain(QUICK_ACCESS_UNREAD_TOAST);
+    expect(panelModule.unreachable?.reason).toContain(QUICK_ACCESS_TOASTS.missing.incomplete);
   });
 
   it("raises none where the Quick Access search answered", async () => {

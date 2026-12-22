@@ -92,6 +92,7 @@ import {
   quickAccessMenuClasses,
   toastClasses,
 } from "../utils/deckyUiInternals";
+import type { QuickAccessLoss } from "../utils/startupMissNotice";
 import { clientUsesClass } from "../utils/steamScopes";
 import type { SearchingCopy } from "./searchingCopy";
 import type { MissedName } from "./startupMiss";
@@ -224,8 +225,11 @@ const classMapMember = <M extends object>(
   ...(features.length > 0 ? { features } : {}),
 });
 
-/** The search Tender's Quick Access entry rests on, named once for the check and for the toast its miss raises. */
-export const QUICK_ACCESS_LOOKUP = "QuickAccessMenuBrowserView";
+/** The searches Tender's Quick Access entry rests on, named once for the check and for what is said of a miss. */
+export const QUICK_ACCESS_LOOKUPS = {
+  browserView: "QuickAccessMenuBrowserView",
+  embedded: "QuickAccessMenuEmbedded",
+} as const;
 
 /**
  * The searches a toast is raised through, named once.
@@ -383,11 +387,9 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   // bundles. It costs a feature rather than the panel: without it the panel is
   // built and cannot be reached, and the game page's section, the launch check
   // and the save sync around a game still run — the fallback page would take
-  // those away and be just as unreachable. So the notice on Main, which only
-  // the panel shows, cannot carry it either: the factory raises a toast instead
-  // (#2509 D10).
-  truthyUnexported(QUICK_ACCESS_LOOKUP, "feature", () => QuickAccessMenuBrowserView, "quickAccess"),
-  truthyUnexported("QuickAccessMenuEmbedded", "feature", () => QuickAccessMenuEmbedded, "quickAccessEmbedded"),
+  // those away and be just as unreachable.
+  truthyUnexported(QUICK_ACCESS_LOOKUPS.browserView, "feature", () => QuickAccessMenuBrowserView, "quickAccess"),
+  truthyUnexported(QUICK_ACCESS_LOOKUPS.embedded, "feature", () => QuickAccessMenuEmbedded, "quickAccessEmbedded"),
 
   // What losing any of these costs is on `docs/architecture/frontend-bundles.md`,
   // "The start-up check".
@@ -560,9 +562,9 @@ export function describeMissedLookups(
   return { missed, asked: report.checked };
 }
 
-/** Did the search Tender's Quick Access entry rests on come back empty? */
-export function quickAccessMissing(report: StartupReport): boolean {
-  return report.missing.includes(QUICK_ACCESS_LOOKUP);
+export function quickAccessLoss(report: StartupReport): QuickAccessLoss | null {
+  if (report.missing.includes(QUICK_ACCESS_LOOKUPS.browserView)) return "missing";
+  return report.missing.includes(QUICK_ACCESS_LOOKUPS.embedded) ? "may-be-missing" : null;
 }
 
 /**

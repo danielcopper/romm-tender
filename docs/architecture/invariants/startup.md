@@ -223,33 +223,34 @@ what the start-up check asks, logs and shows. How an entry reads and binds, and 
   the fallback page's miss included (#2455 D1, D2). A miss the panel survives is also the one notice on Main
   (`utils/startupMissNotice.ts`, #2455 D3, D4), which replaced the notice about Steam answering for no notifications:
   the losses both checks named, each once, or, where only a `diagnostic` name missed, the notice without a list; the
-  names stay in the log. Its one blind spot is the Quick Access entry's own search, without which neither the panel, nor
-  the fallback page in its place, nor Main can be reached, so that miss also raises one toast at start-up on either
-  branch — none where one of the three searches a toast is raised through (`NOTIFICATION_LOOKUPS`) missed as well, when
-  the load-failure card carries it, through the `unreachable` export the injected expression reads (#2509 D10); a
-  missing `NotificationStore.ProcessNotification` is not one of them and is asked only after the toast is decided, under
-  which the toast is raised into a store that refuses it. The Steam-internals check asks once Steam reports its services
-  initialised (#2509 D11), since the panel is loaded the moment Steam reports its init finished and whether Steam's
-  stores are assigned by then is not established; asked earlier it could raise a false notice on every cold start, and
-  past the 30-second deadline it asks anyway and says Steam was not ready. The notice can therefore appear after Main
-  has mounted, which is why Main subscribes. Under the fallback page the check is asked as well and only logged, since
-  the log is to be complete whatever the user saw. Where the code falls back from one internal to another, the two are
-  one group of alternatives (`oneOf`, #2509 D13): a group none of whose members is there is a miss like any other,
-  logged and on Main, and a member missing while an alternative is there, or while the alternative cannot be asked at
-  start-up, is logged under its own name and raises no notice — the log stays whole, and a Steam that drops one half
-  raises no false notice. Asked alone, each member would raise one; counting an alternative that cannot be asked as
-  present would drop a miss the check sees from the log too. A log level set to `error` drops the warning like any
-  other, and nothing sees that. What only the desktop surface reaches — `ReactClient`'s search and the desktop internals
-  — is asked only where the build stamp `virtual:tender-desktop-surface` says the surface is in the build (#2509 D12);
-  every other build answers `false`, declares the desktop modules free of side effects so the search is left out with
-  the folded entry, and `frontend/scripts/check-bundle-shape.mjs` holds the release bundles to both (both release panel
-  bundles stamped `DESKTOP_SURFACE = false` and carrying no `createRoot` search); unseen by the bundle check: a desktop
-  search that spells no `createRoot`. Each half fails quietly: a miss logged nowhere is the fault this entry removes,
-  and a release bundle asking after the desktop surface tells every user about a surface their build does not have.
-  Pinned by `frontend/src/index.test.tsx` (one warning for a survived and for a fallback miss, the internals line once
-  Steam is ready, past the deadline and under the fallback page, a failed check logged, a miss an alternative stands in
-  for logged with no notice, the panel mounting over an internals miss, the toast on both branches and its two
-  absences); `frontend/src/boot/steamInternalsCheck.test.ts` (with the groups of alternatives),
+  names stay in the log. Its one blind spot is the Quick Access entry's own two searches, one for each menu Steam draws:
+  from a menu whose search missed neither the panel, nor the fallback page in its place, nor Main can be reached, so
+  that miss also raises one toast at start-up on either branch — none where one of the three searches a toast is raised
+  through (`NOTIFICATION_LOOKUPS`) missed as well, when the load-failure card carries it, through the `unreachable`
+  export the injected expression reads (#2509 D10); a missing `NotificationStore.ProcessNotification` is not one of them
+  and is asked only after the toast is decided, under which the toast is raised into a store that refuses it. The
+  Steam-internals check asks once Steam reports its services initialised (#2509 D11), since the panel is loaded the
+  moment Steam reports its init finished and whether Steam's stores are assigned by then is not established; asked
+  earlier it could raise a false notice on every cold start, and past the 30-second deadline it asks anyway and says
+  Steam was not ready. The notice can therefore appear after Main has mounted, which is why Main subscribes. Under the
+  fallback page the check is asked as well and only logged, since the log is to be complete whatever the user saw. Where
+  the code falls back from one internal to another, the two are one group of alternatives (`oneOf`, #2509 D13): a group
+  none of whose members is there is a miss like any other, logged and on Main, and a member missing while an alternative
+  is there, or while the alternative cannot be asked at start-up, is logged under its own name and raises no notice —
+  the log stays whole, and a Steam that drops one half raises no false notice. Asked alone, each member would raise one;
+  counting an alternative that cannot be asked as present would drop a miss the check sees from the log too. A log level
+  set to `error` drops the warning like any other, and nothing sees that. What only the desktop surface reaches —
+  `ReactClient`'s search and the desktop internals — is asked only where the build stamp
+  `virtual:tender-desktop-surface` says the surface is in the build (#2509 D12); every other build answers `false`,
+  declares the desktop modules free of side effects so the search is left out with the folded entry, and
+  `frontend/scripts/check-bundle-shape.mjs` holds the release bundles to both (both release panel bundles stamped
+  `DESKTOP_SURFACE = false` and carrying no `createRoot` search); unseen by the bundle check: a desktop search that
+  spells no `createRoot`. Each half fails quietly: a miss logged nowhere is the fault this entry removes, and a release
+  bundle asking after the desktop surface tells every user about a surface their build does not have. Pinned by
+  `frontend/src/index.test.tsx` (one warning for a survived and for a fallback miss, the internals line once Steam is
+  ready, past the deadline and under the fallback page, a failed check logged, a miss an alternative stands in for
+  logged with no notice, the panel mounting over an internals miss, the toast on both branches and its two absences);
+  `frontend/src/boot/steamInternalsCheck.test.ts` (with the groups of alternatives),
   `frontend/src/boot/startupMiss.test.ts`, `frontend/src/bigpicture/MainPage.test.tsx` (the card with and without a
   list, an answer landing after Main mounted, no card) and `frontend/src/utils/steamReadyForToasts.test.ts`.
   Prompt-only: the warning is worded only by `boot/startupMiss.ts` and written only by the panel factory; nothing else

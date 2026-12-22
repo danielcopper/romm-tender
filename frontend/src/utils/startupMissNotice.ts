@@ -90,17 +90,27 @@ function noticeFor(current: StartupMissState): StartupMissNotice | null {
   };
 }
 
-/**
- * The toast raised at start-up where Tender's Quick Access entry could not be
- * added: without the entry neither the panel nor this notice can be reached
- * (#2509 D10).
- */
-export const QUICK_ACCESS_MISSING_TOAST =
-  "Tender couldn't add its Quick Access entry with this Steam version. Please report this.";
+export type QuickAccessLoss = "missing" | "may-be-missing";
 
-/** The same toast where not all of Steam's modules could be read. */
-export const QUICK_ACCESS_UNREAD_TOAST =
-  "Tender couldn't add its Quick Access entry this time. Restart Steam; if it stays missing, please report it.";
+/**
+ * The toast raised at start-up over Tender's Quick Access entry: without the
+ * entry neither the panel nor this notice can be reached (#2509 D10). `incomplete`
+ * is the wording where not all of Steam's modules could be read.
+ */
+export const QUICK_ACCESS_TOASTS: Readonly<
+  Record<QuickAccessLoss, Readonly<Record<"changed" | "incomplete", string>>>
+> = {
+  missing: {
+    changed: "Tender couldn't add its Quick Access entry with this Steam version. Please report this.",
+    incomplete:
+      "Tender couldn't add its Quick Access entry this time. Restart Steam; if it stays missing, please report it.",
+  },
+  "may-be-missing": {
+    changed: "Tender may be missing from the Quick Access menu with this Steam version. Please report this.",
+    incomplete:
+      "Tender may be missing from the Quick Access menu this time. Restart Steam; if this comes back, please report it.",
+  },
+};
 
 /** The notice as a component reads it, re-rendered whenever a check records a miss. */
 export function useStartupMissNotice(): StartupMissNotice | null {

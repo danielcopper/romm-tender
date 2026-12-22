@@ -951,16 +951,22 @@ class TestWhatItSaysAboutAFailedLoad:
             await injecting(page=page)
             await wait_until(lambda: any("could not be evaluated" in r.message for r in caplog.records))
 
-    async def test_a_panel_nobody_can_open_is_reported_and_its_card_listened_for(self, injecting, caplog):
+    async def test_a_panel_nobody_can_open_is_reported_and_its_card_has_nothing_to_listen_for(self, injecting, caplog):
         page = a_page()
         page.bootstrap_answer = {"ok": True, "unreachable": True, "reason": "no entry", "shown": True}
         with caplog.at_level(logging.ERROR, logger="test_injector"):
             running = await injecting(page=page)
-            await wait_until(lambda: any(method == "Runtime.enable" for method, _ in running.debugger.calls))
+            await wait_until(lambda: logged(caplog, "without a Quick Access entry"))
+            await running.debugger.drop_connections()
+            await wait_until(lambda: attachments(running) == 2)
+            await asyncio.sleep(0.1)
 
-        (line,) = logged(caplog, "cannot be opened")
+        (line,) = logged(caplog, "without a Quick Access entry")
         assert "no entry" in line
         assert "the load-failure card is up" in line
+        assert listens(running) == 0
+        page.running_apps = ["Celeste"]
+        assert await running.injector.running_apps() == (ListedApp("Celeste", status_read=True),)
 
 
 CARD_IS_UP = {"ok": False, "reason": "TypeError: undefined", "shown": True}

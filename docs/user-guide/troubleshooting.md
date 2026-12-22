@@ -130,7 +130,11 @@ log.
 **Symptom**: A notification says "Tender couldn't add its Quick Access entry with this Steam version. Please report
 this.", and Tender's entry is not in the Quick Access menu. Or it says "Tender couldn't add its Quick Access entry this
 time. Restart Steam; if it stays missing, please report it." Or a small card in Steam's lower left corner says "Tender
-is running, but its panel cannot be opened".
+is running, but its panel cannot be opened" or "Tender did not start".
+
+Where it says instead that Tender **may be missing** from the Quick Access menu, only one of the two ways Steam draws
+that menu lacks the entry: inside its own window. Not every machine uses it, so where you see Tender in the menu,
+nothing is lost. Otherwise try the menu over a running game, which Steam draws the other way.
 
 **Explanation**: The part of Steam that Tender's entry is put into was not found, so the panel cannot be opened: in this
 Steam version, or only this time, where Tender could not read all of Steam's interface. Where nothing else is missing,
@@ -141,6 +145,7 @@ missing.
 
 **What to do**: Where the message says so, restart Steam first. Otherwise, or if it comes back, report it with Tender's
 log. The card appears where Steam's notifications are affected as well; it lists what was missing and where the log is.
+**Close** takes it off the screen and changes nothing else.
 
 ## Tender Says It Was Restarted
 

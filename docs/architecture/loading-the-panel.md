@@ -375,10 +375,11 @@ what this reading is for.
 For the other failure: the interface is alive and our bundle does not mount. The evaluated expression catches it and
 draws a small card into Steam's own document naming Tender's version, Steam's build, the log path, where releases are
 listed, and the reason the import gave. It draws the same card, with Decky Loader's releases in place of Tender's, where
-[Decky Loader is too old](#beside-a-decky-loader-that-is-too-old), and once more where the panel is running and nobody
-can open it: Tender's Quick Access entry could not be installed and no toast can say so
-([the start-up check](frontend-bundles.md#the-start-up-check)). The panel exports that reason as `unreachable`, and the
-expression reads it after the import.
+[Decky Loader is too old](#beside-a-decky-loader-that-is-too-old), and once more where the panel was loaded and cannot
+be opened, or may not be: one of the two Quick Access menus Tender's entry goes into was not found and no toast can say
+so ([the start-up check](frontend-bundles.md#the-start-up-check)). The panel exports the reason as `unreachable`, with
+which of three cards says it (`UNREACHABLE_CARDS`): Tender runs and its panel cannot be opened, Tender runs and may be
+missing from the Quick Access menu, or Tender did not start. The expression reads that after the import.
 
 **It is not a React component and it fetches nothing.** Its own subject is that Steam's React globals may be missing,
 and a second file fetched at the moment of failure could fail for the reason the first one did. It is plain nodes built
@@ -392,17 +393,20 @@ happens to that button. A fixed overlay that swallowed input would be worse than
 
 ### One button, and an address in plain text
 
-The card carries exactly one action — **Stop trying until Tender restarts** — and the releases address as text.
+The card carries exactly one action and the releases address as text. Where nothing was loaded the action is **Stop
+trying until Tender restarts**. Where the panel was loaded there is nothing to stop, and the backend goes on serving it
+over the debugger connection — the running apps, the focus pin — so the button there is **Close**: it takes the card off
+the screen and tells the backend nothing.
 
-The button reaches this process through a **debugger binding** (`Runtime.addBinding`), which is the whole of the card's
-way back: the card holds no token, opens no socket of its own, and the backend grows no route for it. Pressed, it sends
-one word, the injector stops loading anything into Steam for the rest of this process, and the card is taken off the
-screen. "Restart" there means **this backend's own process** — not Steam, not the machine — and the card says so under
-the button, because that is the word a reader is most likely to get wrong.
+The stop button reaches this process through a **debugger binding** (`Runtime.addBinding`), which is the whole of the
+card's way back: the card holds no token, opens no socket of its own, and the backend grows no route for it. Pressed, it
+sends one word, the injector stops loading anything into Steam for the rest of this process, and the card is taken off
+the screen. "Restart" there means **this backend's own process** — not Steam, not the machine — and the card says so
+under the button, because that is the word a reader is most likely to get wrong.
 
 Two properties of the binding decide where it is installed:
 
-- It goes on **before** the source that may draw the card is evaluated, so the button is wired from the moment it
+- It goes on **before** the source that may draw the card is evaluated, so the stop button is wired from the moment it
   exists. Whether it is drawn at all is the injector's answer: `Runtime.addBinding` is asked first, and a refusal is
   carried into the card as "no button", because a button that cannot report a press is worse here than none.
 - It is **re-installed on every injection** rather than once per attachment. Whether a binding survives a JS-context
