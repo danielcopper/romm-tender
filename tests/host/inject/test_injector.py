@@ -968,7 +968,10 @@ class TestALoadNothingWasHeardBackFrom:
     async def test_what_the_page_got_is_reported_with_it(self, injecting, caplog):
         page = a_page()
         page.loads_in_silence = True
-        page.bootstrap_answer = {"ok": True, "scopes": {"read": 3, "unread": ["a.js"], "overran": False, "seconds": 1}}
+        page.bootstrap_answer = {
+            "ok": True,
+            "scopes": {"read": 3, "unreadFiles": ["a.js"], "overran": False, "seconds": 1},
+        }
         with caplog.at_level(logging.INFO, logger="test_injector"):
             running = await injecting(page=page)
             await wait_until(lambda: page.bootstraps)

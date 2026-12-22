@@ -118,7 +118,7 @@ DESK_SOURCE = """
       });
     };
     const unread = () => [...attempts.keys()].filter((file) => !read.has(file));
-    const ledger = () => ({ read: read.size, unread: unread(), overran, seconds: took / 1000 });
+    const ledger = () => ({ read: read.size, unreadFiles: unread(), overran, seconds: took / 1000 });
     const next = () => new Promise((answer) => {
       asking = answer;
       answerTheAsker();
@@ -152,12 +152,12 @@ class ModuleScopeReader:
     def __init__(self, connection: CdpConnection, logger: logging.Logger) -> None:
         self._connection = connection
         self._logger = logger
-        self._refused: dict[str, str] = {}
+        self._failures: dict[str, str] = {}
 
     @property
-    def refused(self) -> Mapping[str, str]:
+    def failures(self) -> Mapping[str, str]:
         """Why a scope was not handed over, by the file of its module, for each that was not."""
-        return self._refused
+        return self._failures
 
     async def answer_the_page(self) -> None:
         """Answer until the page closes its desk; never raises for what the debugger does.
@@ -211,7 +211,7 @@ class ModuleScopeReader:
             why = f"an unexpected {type(exc).__name__}"
         if why is None:
             return
-        self._refused[file] = why
+        self._failures[file] = why
         with contextlib.suppress(CdpConnectionLost, CdpUnavailableError, TimeoutError):
             async with asyncio.timeout(ONE_SCOPE_SECONDS):
                 await self._connection.call("Runtime.evaluate", {"expression": _give_nothing(key)})
@@ -249,11 +249,11 @@ class ModuleScopeReader:
         return rows if isinstance(rows, list) else []
 
 
-def say_what_the_page_got(logger: logging.Logger, ledger: object, refused: Mapping[str, str]) -> None:
-    """Log *ledger*, the desk's own count, with the reasons in *refused*; nothing for an answer that carries none."""
+def say_what_the_page_got(logger: logging.Logger, ledger: object, failures: Mapping[str, str]) -> None:
+    """Log *ledger*, the desk's own count, with the reasons in *failures*; nothing for an answer that carries none."""
     if not isinstance(ledger, dict):
         return
-    unread = [str(file) for file in ledger.get("unread") or ()]
+    unread = [str(file) for file in ledger.get("unreadFiles") or ()]
     if ledger.get("read"):
         logger.info(
             f"inject: read the scopes of {ledger['read']} of Steam's modules in {ledger.get('seconds', 0):.1f}s"
@@ -267,7 +267,7 @@ def say_what_the_page_got(logger: logging.Logger, ledger: object, refused: Mappi
         )
     if unread:
         otherwise = "the page had stopped waiting for it" if ledger.get("overran") else "no answer reached the page"
-        named = "; ".join(f"{file}: {refused.get(file, otherwise)}" for file in sorted(unread))
+        named = "; ".join(f"{file}: {failures.get(file, otherwise)}" for file in sorted(unread))
         logger.warning(
             f"inject: {len(unread)} of Steam's modules went without their scope, so what they declare is missing from "
             f"the panel's searches — {named}"

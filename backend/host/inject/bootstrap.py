@@ -83,7 +83,7 @@ _SOURCE = """
   const T = __TENDER_FACTS__;
   const win = window;
   const found = win[T.marker];
-  if (found && found.kind !== T.refused) {
+  if (found && found.kind !== T.refused_kind) {
     return Promise.resolve({ ok: true, already: true });
   }
   if (found && found.card) {
@@ -268,7 +268,7 @@ class BootstrapFacts:
     no_installer: str
     unreachable_title: str
     unreachable_explanation: str
-    refused: str
+    refused_kind: str
     refusal: str
     scopes: str
     scope_attempts: int
@@ -384,7 +384,7 @@ def build_facts(
         no_installer=NO_INSTALLER,
         unreachable_title=UNREACHABLE_TITLE,
         unreachable_explanation=UNREACHABLE_EXPLANATION,
-        refused=REFUSED,
+        refused_kind=REFUSED,
         refusal=DECKY_TOO_OLD_REFUSAL if decky_too_old else "",
         scopes=DESK,
         scope_attempts=ATTEMPTS_PER_MODULE,

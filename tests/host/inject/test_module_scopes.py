@@ -138,7 +138,7 @@ async def _run(connection: CdpConnection, source: str) -> dict[str, Any]:
 
 def _loaded(read: int, *unread: str, overran: bool = False) -> dict[str, Any]:
     """The answer of a load that worked, in which *read* modules gave their scope and *unread* did not."""
-    return {"ok": True, "scopes": {"read": read, "unread": list(unread), "overran": overran}}
+    return {"ok": True, "scopes": {"read": read, "unreadFiles": list(unread), "overran": overran}}
 
 
 def _lines(caplog: pytest.LogCaptureFixture, level: int) -> list[str]:
@@ -364,7 +364,7 @@ class TestWhatCannotBeRead:
         await reader.answer_the_page()
 
         assert sorted(given) == ["module-2", "nothing for 1"]
-        assert list(reader.refused) == ["bad.js"]
+        assert list(reader.failures) == ["bad.js"]
 
     async def test_one_that_fails_in_a_way_nobody_planned_for_costs_that_one_alone(self, scripted, monkeypatch, caplog):
         _debugger, connection, given = scripted
@@ -381,7 +381,7 @@ class TestWhatCannotBeRead:
             await reader.answer_the_page()
 
         assert sorted(given) == ["module-2", "nothing for 1"]
-        assert reader.refused == {"bad.js": "an unexpected KeyError"}
+        assert reader.failures == {"bad.js": "an unexpected KeyError"}
         assert "Traceback" in caplog.text
 
     @pytest.mark.parametrize(

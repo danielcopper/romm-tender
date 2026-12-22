@@ -282,7 +282,7 @@ class TestTheMarker:
         assert source.index("win[T.marker] =") < source.index("mark.outcome =")
 
     def test_a_context_that_already_carries_the_panel_is_left_alone(self):
-        assert "if (found && found.kind !== T.refused) {" in build_bootstrap(facts())
+        assert "if (found && found.kind !== T.refused_kind) {" in build_bootstrap(facts())
 
     def test_the_question_the_injector_asks_names_the_same_global(self):
         assert MARKER in marker_present_expression()
@@ -386,7 +386,7 @@ def _globals_bundle(report: dict[str, Any] | None) -> str:
 
 _PANEL = _module('globalThis.__ran.push("panel");')
 
-_NO_SCOPE = {"read": 0, "unread": [], "overran": False, "seconds": 0}
+_NO_SCOPE = {"read": 0, "unreadFiles": [], "overran": False, "seconds": 0}
 
 _PANEL_ERROR = "the panel broke while evaluating"
 

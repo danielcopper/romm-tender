@@ -602,7 +602,7 @@ class PanelInjector:
             if reading is not None:
                 # The page closed its desk before it answered, so this is the tidying up.
                 await asyncio.wait({reading}, timeout=COMMAND_TIMEOUT_SECONDS)
-            say_what_the_page_got(self._logger, _ledger_in(answer), reader.refused)
+            say_what_the_page_got(self._logger, _ledger_in(answer), reader.failures)
             return answer
         finally:
             loading.cancel()
