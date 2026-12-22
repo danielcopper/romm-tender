@@ -367,6 +367,10 @@ already-installed copy of the game is never removed, so cancelling a re-download
 leaves your existing install intact. If the cancel happens to land just as the download finishes, the game is kept as
 **Installed** rather than torn down.
 
+While a download runs, its file ends in `.tender-partial`. If Tender is stopped before the download is done, the next
+start removes that file — and only files with that ending, so a `.tmp` file that belongs to a game stays. An older
+version of Tender named these files `.tmp`; one it left behind right before the update stays where it is.
+
 A game RomM has **no file** for — its file has left RomM's disk, or it is a physical game — cannot be downloaded. When
 the last sync saw that, the button reads _"No file on RomM"_ and is greyed out. Tender also asks RomM when a download
 starts, so a file that left since the last sync starts nothing either, and a notification says _"No file on RomM"_. If

@@ -10,7 +10,7 @@ A download (a game, or a BIOS file) needs RetroDECK detected and switched on,
 because until Tender keeps downloads in a library of its own, RetroDECK is the
 one source Tender downloads into. Removing what Tender
 put there — an uninstall, the removed-game cleanup, the start-up removal of
-leftover ``.tmp`` files — needs it only detected, whatever its switch. Both
+leftover partial downloads — needs it only detected, whatever its switch. Both
 need the folder they use to be one the resolver did not only assume
 (:mod:`domain.source_roots`), and neither uses one where a question about
 RetroDECK's folders failed, since then nothing established where they are.

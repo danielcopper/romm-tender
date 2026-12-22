@@ -336,7 +336,7 @@ class DownloadFileStore(Protocol):
         """Return the size in bytes of the file at *path*, or 0 if it's missing.
 
         Used by the resume pre-flight to discount the bytes already held by a
-        partial ``.tmp``. A missing path reports 0 (no partial to discount).
+        partial file. A missing path reports 0 (no partial to discount).
         """
         ...
 

@@ -358,7 +358,7 @@ class DownloadQueue:
         """Drop a superseded sibling's queue entry when it is paused (#1298 S1).
 
         A paused download whose install a supersede just removed is stale — its
-        "paused" row (and partial ``.tmp``) would otherwise linger and could be
+        "paused" row (and partial file) would otherwise linger and could be
         resumed into a second installed version. Only a paused row is evicted; a
         live or terminal row for the sibling is left to its own lifecycle.
         """

@@ -286,6 +286,19 @@ class TestADownloadLandsInTheStore:
         }
         assert (result["downloaded"], result["placed"], result["left_in_place"]) == (1, 2, 0)
 
+    async def test_a_foreign_tmp_beside_the_store_place_is_left_as_it_is(self, machine):
+        _saturn(machine)
+        machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
+        stored = machine.store_path("saturn", "sega_101.bin")
+        foreign = stored.with_name("sega_101.bin.tmp")
+        foreign.parent.mkdir(parents=True)
+        foreign.write_text("someone else's")
+
+        await machine.service.download_platform_firmware_file("saturn", "saturn", "sega_101.bin")
+
+        assert foreign.read_text() == "someone else's"
+        assert sorted(stored.parent.iterdir()) == [stored, foreign]
+
     async def test_nothing_is_written_into_retrodecks_bios_folder_but_links(self, machine):
         _saturn(machine)
         machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)

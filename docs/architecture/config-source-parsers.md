@@ -272,7 +272,7 @@ folder: where the resolver names none, nothing that depends on it runs and the a
 folder and saves root are whole-source roots, which not every source has; they are used only as RetroDECK's, and only by
 what still lies in RetroDECK's folders — whether the removed-game cleanup may start, the bound of a BIOS file an older
 version downloaded there, which places a BIOS link may take, the cleanup's save backups, the start-up removal of
-leftover `.tmp` files, and the move code.
+leftover partial downloads, and the move code.
 
 **A removal of a game's files is bounded by its system's own ROM folder**, never by the ROM root: uninstalling,
 "Uninstall all", the removed-game cleanup's removal of a game's files and its recovery bundle, an archive's extraction,
@@ -323,16 +323,16 @@ are still checked on their own, as before — a missing ROM or BIOS folder, a RO
 findings beside them — is asked once, up front, for every folder question; it carries every finding a folder rule reads,
 so `health()` and the four single-root questions are not asked. Where detecting the emulator sources raises, or the
 roots question does, nothing established where the folders are, so every folder question refuses — a removal's bound as
-well as a download's — the start-up removal of `.tmp` files removes nothing, the move code sees no move, and the migrate
-press is refused before anything moves, the pending move left recorded. The one exception is a download while RetroDECK
-is switched off, which says so as it would anyway: the switch is the user's setting, and holds whatever the resolver
-answered. The refusal is its own (`retrodeck_unanswered`) and says **RetroDECK's folders could not be established, so
-Tender downloads into and removes from none of them.**; it never reads as RetroDECK not installed — a detection that
-raised is not one that found nothing, and the reading says which (`DetectedSourcesReading.detection_failed`, read by
-this adapter, by `adapters/atlas_platforms.py` and by the launch check's `check_start_source`; every other reader of the
-sources still takes such a reading as one that detected none) — nor as RetroDECK naming no folder, both of which would
-be statements about an installation nobody heard from. Like a finding's refusal it also keeps the removed-game cleanup
-from starting (`EveryFolderRefused`, which both are).
+well as a download's — the start-up removal of leftover partial downloads removes nothing, the move code sees no move,
+and the migrate press is refused before anything moves, the pending move left recorded. The one exception is a download
+while RetroDECK is switched off, which says so as it would anyway: the switch is the user's setting, and holds whatever
+the resolver answered. The refusal is its own (`retrodeck_unanswered`) and says **RetroDECK's folders could not be
+established, so Tender downloads into and removes from none of them.**; it never reads as RetroDECK not installed — a
+detection that raised is not one that found nothing, and the reading says which
+(`DetectedSourcesReading.detection_failed`, read by this adapter, by `adapters/atlas_platforms.py` and by the launch
+check's `check_start_source`; every other reader of the sources still takes such a reading as one that detected none) —
+nor as RetroDECK naming no folder, both of which would be statements about an installation nobody heard from. Like a
+finding's refusal it also keeps the removed-game cleanup from starting (`EveryFolderRefused`, which both are).
 
 A system's own ROM folder (`rom_location(system)`) is not a root: it is asked only by the questions that need it, the
 download's folder and a removal's bound. Its raise refuses those alone, with the same sentence — a game download, using

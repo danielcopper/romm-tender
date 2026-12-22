@@ -3,6 +3,7 @@
 import logging
 import os
 
+import pytest
 from fakes.fake_download_file_store import FakeDownloadFileStore
 from fakes.fake_retrodeck_folders import FakeRetroDeckFolders
 
@@ -35,7 +36,7 @@ class TestCleanupLeftoverTmpFiles:
 
         system_dir = tmp_path / "retrodeck" / "roms" / "n64"
         system_dir.mkdir(parents=True)
-        tmp_file = system_dir / "zelda.z64.tmp"
+        tmp_file = system_dir / "zelda.z64.tender-partial"
         tmp_file.write_text("partial download")
 
         service.cleanup_leftover_tmp_files()
@@ -46,7 +47,7 @@ class TestCleanupLeftoverTmpFiles:
 
         system_dir = tmp_path / "retrodeck" / "roms" / "psx"
         system_dir.mkdir(parents=True)
-        tmp_file = system_dir / "game.zip.tmp"
+        tmp_file = system_dir / "game.zip.tender-partial"
         tmp_file.write_text("partial zip")
 
         service.cleanup_leftover_tmp_files()
@@ -74,22 +75,45 @@ class TestCleanupLeftoverTmpFiles:
 
         store_dir = tmp_path / "Tender" / "bios" / "dc"
         store_dir.mkdir(parents=True)
-        tmp_file = store_dir / "dc_boot.bin.tmp"
+        tmp_file = store_dir / "dc_boot.bin.tender-partial"
         tmp_file.write_text("partial bios")
 
         service.cleanup_leftover_tmp_files()
         assert not tmp_file.exists()
 
-    def test_leaves_a_tmp_in_retrodecks_bios_folder_which_no_download_writes_into(self, logger, tmp_path):
+    def test_leaves_a_partial_in_retrodecks_bios_folder_which_no_download_writes_into(self, logger, tmp_path):
         service = _service(logger, _paths_under(tmp_path), home=tmp_path)
 
         bios_dir = tmp_path / "retrodeck" / "bios" / "dc"
         bios_dir.mkdir(parents=True)
-        tmp_file = bios_dir / "dc_boot.bin.tmp"
+        tmp_file = bios_dir / "dc_boot.bin.tender-partial"
         tmp_file.write_text("someone else's partial")
 
         service.cleanup_leftover_tmp_files()
         assert tmp_file.exists()
+
+    @pytest.mark.parametrize(
+        "place",
+        [
+            "retrodeck/roms/n64/zelda.z64.tmp",
+            "retrodeck/roms/n64/zelda.zip.tmp",
+            "retrodeck/roms/ps3/Game.ps3/PS3_GAME/USRDIR/cache.tmp",
+            "Tender/bios/dc/dc_boot.bin.tmp",
+        ],
+        ids=["beside a game", "a zip's beside a game", "inside a game", "in the firmware store"],
+    )
+    def test_leaves_a_foreign_tmp(self, logger, tmp_path, place):
+        service = _service(logger, _paths_under(tmp_path), home=tmp_path)
+        foreign = tmp_path / place
+        foreign.parent.mkdir(parents=True)
+        foreign.write_text("the game's own")
+        partial = foreign.with_name("half.tender-partial")
+        partial.write_text("a stopped download")
+
+        service.cleanup_leftover_tmp_files()
+
+        assert foreign.read_text() == "the game's own"
+        assert not partial.exists()
 
     def test_no_roms_dir_no_crash(self, logger, tmp_path):
         service = _service(logger, _paths_under(tmp_path))
@@ -102,7 +126,7 @@ class TestCleanupLeftoverTmpFiles:
         # ``remove_failures`` set makes the subsequent remove raise OSError.
         roms_base = str(tmp_path / "retrodeck" / "roms")
         bios_base = str(tmp_path / "retrodeck" / "bios")
-        tmp_file_path = os.path.join(roms_base, "n64", "zelda.z64.tmp")
+        tmp_file_path = os.path.join(roms_base, "n64", "zelda.z64.tender-partial")
 
         fake = FakeDownloadFileStore()
         fake.make_dirs(roms_base)

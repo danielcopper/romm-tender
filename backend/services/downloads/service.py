@@ -228,8 +228,8 @@ class DownloadService:
         then runs the three pre-flights **in this order**: the occupancy gate, the #1298 sibling supersede, the
         disk-space check. Only then is the download admitted — its entry into the queue, and its task, byte reservation
         and control token into the state box. On ``resume=True`` the disk pre-flight discounts the bytes already on the
-        existing ``.tmp`` and the transfer appends rather than restarts. The ``already_downloading`` guard stays with
-        ``start_download``; ``resume_download`` validates the paused entry before calling here.
+        existing partial file and the transfer appends rather than restarts. The ``already_downloading`` guard stays
+        with ``start_download``; ``resume_download`` validates the paused entry before calling here.
 
         Holds the ROM's in-progress claim from the first step and gives it back on every way out but a started
         download, a cancelled start included, so the ROM is never stuck "Already downloading". A partial failure the
@@ -445,7 +445,7 @@ class DownloadService:
         partial, emits the terminal ``cancelled`` frame, and evicts the entry.
 
         A **paused** download has NO task — the pause already cancelled it,
-        leaving the entry "paused" and the partial ``.tmp`` kept for resume.
+        leaving the entry "paused" and the partial file kept for resume.
         ``_cancel_paused_download`` deletes the partial, emits the same terminal
         ``cancelled`` frame, and evicts the entry.
 
@@ -470,7 +470,7 @@ class DownloadService:
         """Cancel a paused (task-less) download: delete its partial, notify, evict.
 
         Does the cleanup the running-cancel terminal branch would have, minus the
-        task: removes the partial ``.tmp``/``.zip.tmp`` (via the ``_target_path``
+        task: removes the partial file (via the ``_target_path``
         recorded when the entry paused — skipped if absent, the startup sweep
         still reaps it; a paused transfer is mid-download so it owns no extract
         dir), emits the same terminal ``download_progress`` ``cancelled`` frame
@@ -484,12 +484,12 @@ class DownloadService:
         self._queue.cancel_paused(rom_id, entry)
 
     def pause_download(self, rom_id):
-        """Pause an in-flight download, keeping the partial ``.tmp`` for resume.
+        """Pause an in-flight download, keeping the partial file for resume.
 
         Mirrors ``cancel_download`` but flips ``control.paused`` instead of
         ``cancelled`` before cancelling the task, so the transfer's terminal
         handler routes to the pause branch (status "paused", no cleanup) rather
-        than the cancel branch (status "cancelled", ``.tmp`` deleted). Kept
+        than the cancel branch (status "cancelled", partial deleted). Kept
         defensive — the frontend only offers Pause when a download is resumable.
         """
         rom_id = int(rom_id)
@@ -498,12 +498,12 @@ class DownloadService:
             raise Refused("no_active_download", "No active download for this ROM")
         token = self._state.control_tokens.get(rom_id)
         if token is not None:
-            token.paused = True  # stop the executor transfer thread, keeping the .tmp (#144)
+            token.paused = True  # stop the executor transfer thread, keeping the partial file (#144)
         task.cancel()
         return {"success": True, "message": "Download paused"}
 
     async def resume_download(self, rom_id):
-        """Resume a previously paused download from its partial ``.tmp``.
+        """Resume a previously paused download from its partial file.
 
         Requires a queue entry in status "paused"; otherwise refuses with
         ``not_paused``. A switch may have moved the group's shortcut
@@ -515,7 +515,7 @@ class DownloadService:
         honoured the original ``Range`` probe).
 
         The occupancy gate runs again, against the **final** path rather than the
-        partial ``.tmp``. A single-file replace's final path still holds the file
+        partial file. A single-file replace's final path still holds the file
         the user chose to replace, so the entry's stored answer goes back to the
         gate — without it the resume is refused by the very file it is replacing,
         every time. Anything else faces a free path, or a refusal if content

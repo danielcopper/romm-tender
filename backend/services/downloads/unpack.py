@@ -117,7 +117,7 @@ class DownloadUnpacker:
         progress_callback: ProgressCallback,
         reserved_bytes: int,
     ) -> tuple[str | None, str | None]:
-        """Unpack a multi-file ROM's ``.zip.tmp`` and record it; see :meth:`unpack_and_record`.
+        """Unpack a multi-file ROM's ``.zip.tender-partial`` and record it; see :meth:`unpack_and_record`.
 
         Of the files a download leaves out (``game_files``), those the zip holds
         all the same — a download that could not leave them out by its request
@@ -152,7 +152,7 @@ class DownloadUnpacker:
         reserved_bytes: int,
         rel_path: str | None = None,
     ) -> tuple[str | None, str | None]:
-        """Move a single file's ``.tmp`` into place and record it, or unpack it.
+        """Move a single file's ``.tender-partial`` into place and record it, or unpack it.
 
         Returns ``(path, error)``. ``error`` is a string when the RomM data
         fails the ``RomInstall`` invariant — what was placed is removed and
@@ -447,10 +447,10 @@ class DownloadUnpacker:
         race to a committed install routes to the transfer's
         ``_finalize_download_complete`` instead and never reaches here.
 
-        Removes ONLY the transient transfer artifacts (``.zip.tmp`` / ``.tmp``)
+        Removes ONLY the transient transfer artifacts (``.zip.tender-partial`` / ``.tender-partial``)
         and, for a multi-file ROM, the extract dir(s) this download created. The
         bare ``target_path`` is NEVER removed: a single-file transfer writes to
-        ``target_path + .tmp`` and only renames to ``target_path`` on success, so
+        ``target_path + .tender-partial`` and only renames to ``target_path`` on success, so
         deleting the bare path would destroy a PRE-EXISTING install (a re-download
         that fails mid-stream) or a just-committed one (a cancel race).
 
@@ -478,7 +478,7 @@ class DownloadUnpacker:
                 self._remove_extract_dir(extract_dir)
 
     def remove_partial_tmp_files(self, target_path: str) -> None:
-        """Remove the ``.zip.tmp`` and ``.tmp`` partials for *target_path*.
+        """Remove the ``.zip.tender-partial`` and ``.tender-partial`` partials for *target_path*.
 
         Each removal is independent so one failure doesn't block the other, and a
         missing partial is not an error. The bare ``target_path`` is NEVER touched

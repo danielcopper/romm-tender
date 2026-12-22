@@ -634,7 +634,7 @@ class RommHttpAdapter:
         caller's translation, like every other failure of the transfer.
 
         ``mode`` is ``"ab"`` for a resumed transfer (append onto the existing
-        ``.tmp``) or ``"wb"`` for a fresh one. ``downloaded`` seeds the running
+        partial file) or ``"wb"`` for a fresh one. ``downloaded`` seeds the running
         byte count with the bytes already on disk so progress + validation count
         against the FULL file. ``total`` overrides the ``Content-Length``-derived
         total — required on a 206, whose ``Content-Length`` is only the REMAINING
@@ -742,7 +742,7 @@ class RommHttpAdapter:
         def _do_download():
             req = self._new_request(url, method="GET")
             self._apply_default_headers(req)
-            # Re-evaluated on every retry attempt from the CURRENT .tmp size, so a
+            # Re-evaluated on every retry attempt from the CURRENT partial size, so a
             # retried resume picks up wherever the previous attempt left the file.
             existing_size = dest_path.stat().st_size if (resume and dest_path.exists()) else 0
             if existing_size > 0:
@@ -915,7 +915,7 @@ class RommHttpAdapter:
         disk: append (``"ab"``), seed the running count with those bytes, and use
         the Content-Range total (the 206's ``Content-Length`` is only the
         remainder). A 206 whose start does NOT match the local size is treated as
-        a fresh transfer (truncate + restart) — a stale ``.tmp`` must never be
+        a fresh transfer (truncate + restart) — a stale partial must never be
         appended onto a mismatched offset. Any other status (a plain ``200`` — the
         server ignored ``Range``, or a non-resume download) truncates and restarts.
         """

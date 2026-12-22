@@ -1,10 +1,10 @@
 """LeftoverTmpCleanupService — the start-up removal of partial transfer files.
 
-A single-file download writes its bytes to a ``.tmp`` beside its target and
-renames it into place once it is whole, and a BIOS download does the same in
-Tender's firmware store; a download RomM serves as a ZIP is written to a
-``.zip.tmp``, which is extracted and then removed, and so is a single zip's
-``.tmp`` that holds a disc image. A backend that stopped mid-transfer leaves
+A single-file download writes its bytes to a ``.tender-partial`` beside its
+target and renames it into place once it is whole, and a BIOS download does the
+same in Tender's firmware store; a download RomM serves as a ZIP is written to a
+``.zip.tender-partial``, which is extracted and then removed, and so is a single
+zip's ``.tender-partial`` that holds a disc image. A backend that stopped mid-transfer leaves
 that partial behind, and a download that failed for too little space to unpack
 keeps its whole one for a retry; this service removes every one it finds under
 RetroDECK's ROM folder — the folder the resolver names, and none it only
@@ -20,7 +20,7 @@ from typing import TYPE_CHECKING
 
 from domain.firmware_store import STORE_FOLDER
 from domain.retrodeck_folders import FolderRefused
-from domain.rom_files import TMP_EXT, ZIP_TMP_EXT
+from domain.rom_files import TMP_EXT
 
 if TYPE_CHECKING:
     import logging
@@ -68,27 +68,26 @@ class LeftoverTmpCleanupService:
                 self._logger.warning(f"Failed to remove tmp file {path}: {e}")
         return removed
 
-    def _clean_tmp_files(self, root: str | FolderRefused | None, suffixes: tuple[str, ...]) -> int:
-        """Remove the files ending in *suffixes* under *root*; nothing where it names no folder."""
+    def _clean_tmp_files(self, root: str | FolderRefused | None) -> int:
+        """Remove the partial files under *root*; nothing where it names no folder."""
         if root is None or isinstance(root, FolderRefused):
             return 0
-        return self._remove_tmp_files(self._download_file_store.walk_files_matching_suffixes(root, suffixes))
+        return self._remove_tmp_files(self._download_file_store.walk_files_matching_suffixes(root, (TMP_EXT,)))
 
     def _clean_rom_tmp_files(self):
-        """Remove leftover .tmp and .zip.tmp files from ROM directories."""
-        return self._clean_tmp_files(self._retrodeck_folders.rom_root(), (TMP_EXT, ZIP_TMP_EXT))
+        return self._clean_tmp_files(self._retrodeck_folders.rom_root())
 
     def _clean_bios_tmp_files(self):
-        """Remove leftover .tmp files from the firmware store, while Tender's folder can be used."""
+        """Remove leftover partial files from the firmware store, while Tender's folder can be used."""
         place = self._tender_folder.place()
         if self._tender_folder.condition(place) is not None:
             return 0
-        return self._clean_tmp_files(os.path.join(place.folder, STORE_FOLDER), (TMP_EXT,))
+        return self._clean_tmp_files(os.path.join(place.folder, STORE_FOLDER))
 
     def cleanup_leftover_tmp_files(self):
-        """Remove leftover .tmp and .zip.tmp files from the ROM folder and the firmware store on startup.
+        """Remove leftover partial files from the ROM folder and the firmware store on startup.
 
-        This also deletes the ``.tmp`` of a download paused before the backend
+        This also deletes the partial file of a download paused before the backend
         stopped, and the zip a download kept after too little space to unpack
         it. The in-memory download queue does not survive a restart either, so a
         paused download could not have been resumed across one regardless; the

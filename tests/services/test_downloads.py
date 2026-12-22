@@ -30,6 +30,7 @@ from fakes.system_time import FakeClock
 from adapters.adoption_move import AdoptionMoveAdapter
 from adapters.download_file import DownloadFileAdapter
 from adapters.rom_files import RomFileAdapter
+from adapters.tender_folder import TenderFolderAdapter
 from domain.platform_system import NO_SYSTEM, SEVERAL, SWITCHED_OFF, PlatformKeys, PlatformSystem, SystemPair
 from domain.refusal import DomainRefused
 from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused, finding_refusal, switched_off
@@ -55,6 +56,7 @@ from services.downloads import (
 )
 from services.downloads._names import safe_extract_dir_name
 from services.downloads._state import DownloadControl
+from services.leftover_tmp_cleanup import LeftoverTmpCleanupService, LeftoverTmpCleanupServiceConfig
 from services.rom_adoption import RomAdoptionService, RomAdoptionServiceConfig
 from services.rom_adoption.renamer import AdoptionIncomplete
 from services.rom_install_recorder import RomInstallRecorder, RomInstallRecorderConfig
@@ -594,14 +596,14 @@ class TestCancelDownload:
 
     @pytest.mark.asyncio
     async def test_cancels_paused_download_deletes_tmp_evicts_and_emits(self, downloads, tmp_path, emit):
-        """A paused download has no live task: cancel deletes the partial .tmp,
+        """A paused download has no live task: cancel deletes the partial,
         emits the terminal cancelled frame, and evicts the entry (#149
         downloads-round finding A/B). Previously this was a silent no-op."""
 
         roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
         target_path = str(roms_dir / "zelda.z64")
-        tmp_file = target_path + ".tmp"
+        tmp_file = target_path + ".tender-partial"
         with open(tmp_file, "wb") as f:
             f.write(b"\x00" * 256)  # the partial the pause kept for resume
 
@@ -637,7 +639,7 @@ class TestCancelDownload:
     async def test_cancels_paused_download_without_recorded_target_still_evicts(self, downloads, emit):
         """A paused entry lacking ``_target_path`` (defensive) still cancels: no
         tmp removal attempted, entry evicted, success returned. The startup sweep
-        reaps any orphaned .tmp."""
+        reaps any orphaned partial."""
 
         downloads.queue.enqueue(
             42,
@@ -1803,9 +1805,9 @@ class TestDoDownloadSingleFile:
                 42, rom_detail, target_path, "n64", "zelda.z64", _admitted(downloads, 42), platform_name="Nintendo 64"
             )
 
-        # File ends up at target_path (not .tmp)
+        # File ends up at target_path (not the partial)
         assert os.path.exists(target_path)
-        assert not os.path.exists(target_path + ".tmp")
+        assert not os.path.exists(target_path + ".tender-partial")
         # RomInstall record persisted via the Unit of Work.
         installed = downloads.uow.rom_installs.get(42)
         assert installed is not None
@@ -2074,8 +2076,8 @@ class TestDoDownloadMultiFile:
         assert (extract_dir / "disc2.cue").exists()
         # The pre-rename staging dir must not linger.
         assert not (roms_dir / "FF7").exists()
-        # .zip.tmp is cleaned up
-        assert not os.path.exists(target_path + ".zip.tmp")
+        # The partial is cleaned up
+        assert not os.path.exists(target_path + ".zip.tender-partial")
         # RomInstall record has rom_dir pointing at the renamed dir.
         installed = downloads.uow.rom_installs.get(55)
         assert installed is not None
@@ -2175,8 +2177,8 @@ class TestDoDownloadMultiFile:
         # path exists but as a directory — never a flat verbatim .nsp file.
         assert not os.path.isfile(target_path)
         assert os.path.isdir(target_path)
-        # .zip.tmp is cleaned up
-        assert not os.path.exists(target_path + ".zip.tmp")
+        # The partial is cleaned up
+        assert not os.path.exists(target_path + ".zip.tender-partial")
         # RomInstall record registers rom_dir (renamed extract path), and the
         # launch file_path points inside it — not a flat file written verbatim.
         installed = downloads.uow.rom_installs.get(99)
@@ -2276,7 +2278,7 @@ class TestDoDownloadMultiFile:
         roms_dir = tmp_path / "retrodeck" / "roms" / "ps3"
         roms_dir.mkdir(parents=True)
         # target_path is derived from files[0] (the nested-single filename) — for a
-        # multi-file ROM it only ever names the transient .zip.tmp, never the dir.
+        # multi-file ROM it only ever names the transient partial, never the dir.
         target_path = str(roms_dir / "AttackoftheDwarfGekko.dbm")
 
         # ZIP mirroring RomM's mod_zip output: PS3_GAME at the root (no wrapper
@@ -2627,7 +2629,7 @@ class TestDoDownloadMultiFile:
 
         roms_base = str(tmp_path / "retrodeck" / "roms")
         target_path = os.path.join(roms_base, "psx", "FF7.zip")
-        tmp_zip = target_path + ".zip.tmp"
+        tmp_zip = target_path + ".zip.tender-partial"
 
         fake.make_dirs(roms_base)
         # The ZIP the fake "extracts": two members so total > any single member.
@@ -2706,7 +2708,7 @@ class TestADownloadUnderWay:
         target_path = os.path.join(roms_base, "psx", "FF7.zip")
         fake = FakeDownloadFileStore()
         fake.make_dirs(roms_base)
-        fake.set_zip_members(target_path + ".zip.tmp", {"disc1.bin": b"\x00" * 6, "disc2.bin": b"\x00" * 4})
+        fake.set_zip_members(target_path + ".zip.tender-partial", {"disc1.bin": b"\x00" * 6, "disc2.bin": b"\x00" * 4})
         downloads = make_downloads(retrodeck_folders=folders, download_file_store=fake)
         rom_detail = {
             "id": 55,
@@ -3362,7 +3364,7 @@ class TestDoDownloadNestedSingleFile:
         assert installed.rom_dir == str(roms_dir / "My Game.chd")
         assert installed.file_path == str(roms_dir / "My Game.chd" / "My Game.chd")
         assert os.path.isfile(installed.file_path)
-        assert not os.path.exists(target_path + ".tmp")
+        assert not os.path.exists(target_path + ".tender-partial")
 
     @pytest.mark.asyncio
     async def test_nested_single_file_start_download_uses_files_entry(self, make_downloads, tmp_path):
@@ -3860,7 +3862,7 @@ class TestCleanupPartialDownload:
 
     def test_cleans_tmp_file_single(self, downloads, tmp_path):
         target = str(tmp_path / "game.z64")
-        tmp_file = tmp_path / "game.z64.tmp"
+        tmp_file = tmp_path / "game.z64.tender-partial"
         tmp_file.write_text("partial")
 
         # Single-file: no extract dir, so extract_dir_name is unused ("").
@@ -3869,7 +3871,7 @@ class TestCleanupPartialDownload:
 
     def test_cleans_zip_tmp_multi(self, downloads, tmp_path):
         target = str(tmp_path / "game.zip")
-        zip_tmp = tmp_path / "game.zip.zip.tmp"
+        zip_tmp = tmp_path / "game.zip.zip.tender-partial"
         zip_tmp.write_text("partial zip")
 
         downloads.unpacker.remove_partial_download(target, True, "game")
@@ -4040,8 +4042,8 @@ class TestDoDownloadZipFailure:
             )
 
         assert downloads.queue.entries[66]["status"] == "failed"
-        # .zip.tmp should be cleaned up
-        assert not os.path.exists(target_path + ".zip.tmp")
+        # The partial should be cleaned up
+        assert not os.path.exists(target_path + ".zip.tender-partial")
 
 
 class TestDoDownloadPostDecodeTraversal:
@@ -4105,8 +4107,8 @@ class TestDoDownloadPostDecodeTraversal:
         # Already-extracted members are cleaned up — no half-installed ROM dir.
         assert not (roms_dir / "Evil").exists()
         assert not (roms_dir / "Evil.zip").is_dir()
-        # .zip.tmp cleaned up.
-        assert not os.path.exists(target_path + ".zip.tmp")
+        # The partial is cleaned up.
+        assert not os.path.exists(target_path + ".zip.tender-partial")
         # Nothing persisted.
         assert downloads.uow.rom_installs.get(88) is None
         # Queue marked failed.
@@ -5148,7 +5150,7 @@ class TestCleanupPartialDownloadFailureInjection:
         fake = FakeDownloadFileStore()
         target = "/roms/n64/game.z64"
         # Stage the two transient candidates plus a pre-existing install at the
-        # bare target. Cleanup must remove only the transients (the .tmp variant
+        # bare target. Cleanup must remove only the transients (the single file's
         # is marked failing) and NEVER the bare target (#1049 data-loss guard).
         fake.files[target + ZIP_TMP_EXT] = b"junk1"
         fake.files[target + TMP_EXT] = b"junk2"
@@ -6334,7 +6336,7 @@ class TestCooperativeCancel:
 
 
 class TestPauseResume:
-    """#1124: pause keeps the partial .tmp; resume re-begins with resume=True."""
+    """#1124: pause keeps the partial; resume re-begins with resume=True."""
 
     @staticmethod
     def _folders(tmp_path) -> FakeRetroDeckFolders:
@@ -6365,7 +6367,7 @@ class TestPauseResume:
         control = DownloadControl()
 
         def fake_pause(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
-            # Write a partial .tmp, then simulate the progress callback aborting
+            # Write a partial, then simulate the progress callback aborting
             # because the control was paused (the real path raises CancelledError).
             with open(dest, "wb") as f:
                 f.write(b"\x00" * 256)
@@ -6392,7 +6394,7 @@ class TestPauseResume:
                 42, rom_detail, target_path, "n64", "zelda.z64", control, platform_name="Nintendo 64"
             )
 
-        # Status flips to "paused" and the partial .tmp is KEPT for resume.
+        # Status flips to "paused" and the partial is KEPT for resume.
         assert downloads.queue.entries[42]["status"] == "paused"
         assert os.path.exists(target_path + TMP_EXT)
         # A terminal "paused" frame reached the frontend, carrying resumable.
@@ -6403,9 +6405,59 @@ class TestPauseResume:
         assert paused_frames[0][0][1]["resumable"] is True
         assert paused_frames[0][0][1]["bytes_downloaded"] == 256
 
+    @pytest.mark.parametrize("multi", [False, True], ids=["single file", "multi-file"])
+    async def test_the_next_start_removes_what_a_stopped_download_left_and_no_foreign_tmp(
+        self, make_downloads, tmp_path, logger, multi
+    ):
+        folders = self._folders(tmp_path)
+        downloads = make_downloads(retrodeck_folders=folders)
+        system_dir = tmp_path / "retrodeck" / "roms" / "n64"
+        system_dir.mkdir(parents=True)
+        target = system_dir / "zelda.z64"
+        foreign = [system_dir / "zelda.z64.tmp", system_dir / "zelda.z64.zip.tmp"]
+        for path in foreign:
+            path.write_text("someone else's")
+        rom_detail = {
+            "id": 42,
+            "name": "Zelda",
+            "fs_name": "zelda.z64",
+            "platform_slug": "n64",
+            "platform_name": "Nintendo 64",
+            "has_multiple_files": multi,
+        }
+        control = DownloadControl()
+
+        def stop_midway(_rom_id, _filename, dest, _progress_callback=None, *, resume=False, on_meta=None):
+            Path(dest).write_bytes(b"\x00" * 256)
+            control.paused = True
+            raise asyncio.CancelledError()
+
+        downloads.queue.enqueue(42, {"rom_id": 42, "status": "downloading", "progress": 0})
+        with (
+            patch.object(downloads.romm_api, "download_rom_content", side_effect=stop_midway),
+            pytest.raises(asyncio.CancelledError),
+        ):
+            await downloads.transfer.run(
+                42, rom_detail, str(target), "n64", "zelda.z64", control, platform_name="Nintendo 64"
+            )
+        left = [path for path in system_dir.iterdir() if path not in foreign]
+        assert [path.stat().st_size for path in left] == [256]
+
+        LeftoverTmpCleanupService(
+            config=LeftoverTmpCleanupServiceConfig(
+                logger=logger,
+                download_file_store=DownloadFileAdapter(),
+                retrodeck_folders=folders,
+                tender_folder=TenderFolderAdapter(settings={}, user_home=str(tmp_path)),
+            )
+        ).cleanup_leftover_tmp_files()
+
+        assert sorted(system_dir.iterdir()) == foreign
+        assert [path.read_text() for path in foreign] == ["someone else's"] * 2
+
     @pytest.mark.asyncio
     async def test_cancel_still_deletes_tmp(self, make_downloads, tmp_path):
-        """Contrast with pause: a cancel deletes the partial .tmp (no resume)."""
+        """Contrast with pause: a cancel deletes the partial (no resume)."""
         from unittest.mock import patch
 
         downloads = make_downloads(retrodeck_folders=self._folders(tmp_path))
@@ -6441,7 +6493,7 @@ class TestPauseResume:
             )
 
         # Cancel evicts its entry (#149 downloads-round) and deletes the partial
-        # .tmp — the contrast with pause, which keeps both for resume.
+        # — the contrast with pause, which keeps both for resume.
         assert 42 not in downloads.queue.entries
         assert not os.path.exists(target_path + TMP_EXT)
 
@@ -6551,7 +6603,7 @@ class TestPauseResume:
 
         roms_dir = tmp_path / "retrodeck" / "roms" / "n64"
         roms_dir.mkdir(parents=True)
-        # A partial .tmp left by the paused download.
+        # A partial left by the paused download.
         with open(str(roms_dir / "zelda.z64") + TMP_EXT, "wb") as f:
             f.write(b"\x00" * 256)
 
@@ -6694,7 +6746,7 @@ class TestPauseResume:
         result = downloads.service.pause_download(42)
         assert result["success"] is True
         assert result["message"] == "Download paused"
-        # paused flag set (not cancelled) so the terminal handler keeps the .tmp.
+        # paused flag set (not cancelled) so the terminal handler keeps the partial.
         assert control.paused is True
         assert control.cancelled is False
         assert task.cancelled() or task.cancelling()
@@ -7808,7 +7860,7 @@ class TestTooLittleSpaceToUnpack:
         payload = _zip_bytes(_SATURN_SET)
         detail = _single_zip_detail(payload)
         target = str(roms / "saturn" / "Game.zip")
-        (roms / "saturn" / "Game.zip.tmp").write_bytes(payload)
+        (roms / "saturn" / "Game.zip.tender-partial").write_bytes(payload)
         _seed_rom(downloads.uow, 77, platform_slug="saturn")
         downloads.queue.enqueue(77, {"rom_id": 77, "status": "downloading"})
 
@@ -7831,7 +7883,7 @@ class TestTooLittleSpaceToUnpack:
         payload = _zip_bytes(_SATURN_SET)
         detail = _single_zip_detail(payload)
         target = str(roms / "saturn" / "Game.zip")
-        (roms / "saturn" / "Game.zip.tmp").write_bytes(payload[:100])
+        (roms / "saturn" / "Game.zip.tender-partial").write_bytes(payload[:100])
         _seed_rom(downloads.uow, 77, platform_slug="saturn")
 
         fetched, _failures = await self._run(downloads, detail, target, payload, emit)
@@ -7843,7 +7895,7 @@ class TestTooLittleSpaceToUnpack:
         payload = _zip_bytes(_SATURN_SET)
         detail = _single_zip_detail(payload)
         target = str(roms / "saturn" / "Game.zip")
-        (roms / "saturn" / "Game.zip.tmp").write_bytes(_zip_bytes({"Game.cue": b"FILE"}))
+        (roms / "saturn" / "Game.zip.tender-partial").write_bytes(_zip_bytes({"Game.cue": b"FILE"}))
         _seed_rom(downloads.uow, 77, platform_slug="saturn")
 
         fetched, _failures = await self._run(downloads, detail, target, payload, emit)
@@ -7867,7 +7919,7 @@ class TestTooLittleSpaceToUnpack:
             }
         ]
         detail = {**_single_zip_detail(payload), "files": listing}
-        (roms / "saturn" / "Game.zip.tmp").write_bytes(payload)
+        (roms / "saturn" / "Game.zip.tender-partial").write_bytes(payload)
         started = _stage_download_prologue(downloads, rom_id=77)
         downloads.loop.run_in_executor = _hops_answering(detail)
         downloads.download_file_store.disk_free = lambda _path: 10 * 1024**3
