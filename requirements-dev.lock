@@ -8,15 +8,15 @@ coverage==7.18.0
     # via pytest-cov
 execnet==2.1.2
     # via pytest-xdist
-grimp==3.20
+grimp==3.21
     # via import-linter
-hypothesis==6.170.27
+hypothesis==6.177.3
     # via -r requirements-dev.txt
-import-linter==2.17
+import-linter==2.18
     # via -r requirements-dev.txt
 iniconfig==2.3.1
     # via pytest
-markdown-it-py==4.3.0
+markdown-it-py==4.4.0
     # via rich
 mdurl==0.1.2
     # via markdown-it-py
@@ -28,7 +28,8 @@ pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
-pygments==2.21.0
+    #   pytest-xdist
+pygments==2.21.1
     # via
     #   pytest
     #   rich
@@ -45,7 +46,7 @@ pytest-cov==7.1.0
     # via -r requirements-dev.txt
 pytest-timeout==2.4.0
     # via -r requirements-dev.txt
-pytest-xdist==3.8.0
+pytest-xdist==3.9.0
     # via -r requirements-dev.txt
 rich==15.0.0
     # via import-linter
