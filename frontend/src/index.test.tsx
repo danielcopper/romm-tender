@@ -961,7 +961,7 @@ describe("index.tsx — persistent prune listeners", () => {
 
     expect(toaster.toast).toHaveBeenCalledWith({
       title: "Tender",
-      body: "Shortcut removal committed; local cleanup incomplete.",
+      body: "Shortcut removed; cleanup incomplete.",
       subtext: "Steam removed the shortcut, but local cleanup was retained.",
     });
   });
@@ -995,7 +995,7 @@ describe("index.tsx — persistent prune listeners", () => {
 
     expect(toaster.toast).toHaveBeenCalledWith({
       title: "Tender",
-      body: "Shortcut removal outcome is uncertain; source data was retained.",
+      body: "Shortcut removal uncertain; data kept.",
       subtext: "Steam removal was claimed but its outcome is unknown; source data was retained.",
     });
   });

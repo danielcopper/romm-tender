@@ -400,10 +400,10 @@ function buildPruneCompleteToast(completed: PruneComplete): { body: string; subt
   const committedPartial = completed.results.find((item) => item.status === "partial" && item.committed_action);
   const subtext = ambiguousPartial?.message ?? committedPartial?.message ?? completed.message;
   if (ambiguousPartial) {
-    return { body: "Shortcut removal outcome is uncertain; source data was retained.", subtext };
+    return { body: "Shortcut removal uncertain; data kept.", subtext };
   }
   if (committedPartial) {
-    return { body: "Shortcut removal committed; local cleanup incomplete.", subtext };
+    return { body: "Shortcut removed; cleanup incomplete.", subtext };
   }
   const removed = completed.removed_count ?? completed.removed_rom_ids.length;
   if (!removed) return { body: completed.message || "No removed RomM games were cleaned up.", subtext };
