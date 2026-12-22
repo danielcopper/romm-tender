@@ -322,16 +322,12 @@ export interface ToastClasses {
   readonly TwoLine?: string;
   readonly StandardTemplateContainer?: string;
   readonly StandardTemplate?: string;
-  readonly StandardTemplateDesktop?: string;
-  readonly DesktopToastTemplate?: string;
   readonly Content?: string;
   readonly Header?: string;
   readonly Title?: string;
   readonly Timestamp?: string;
-  readonly Body?: string;
   readonly StandardNotificationDescription?: string;
   readonly StandardNotificationSubText?: string;
-  readonly Multiline?: string;
   readonly NewIndicator?: string;
 }
 

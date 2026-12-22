@@ -369,8 +369,8 @@ describe("the start-up check's coverage of what the panel imports", () => {
 
   it("asks about the toast class map, at the cost an unstyled toast is worth", () => {
     // It is the one lookup behind a toast that does NOT stop the push: every
-    // read of it in `utils/steamToast.tsx` is optional, so a miss costs the
-    // layout and the toast still says what it says.
+    // read of it in `utils/steamToast.tsx` is optional, so the toast still says
+    // what it says.
     const classes = STEAM_LOOKUPS.find((lookup) => lookup.name === "toastClasses");
     expect(classes?.absenceCost).toBe("appearance");
     expect(Object.values(NOTIFICATION_LOOKUPS)).not.toContain("toastClasses");

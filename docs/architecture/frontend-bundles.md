@@ -137,9 +137,9 @@ marked with the build of Steam it was read from, and takes the newest one that i
   is a failed load and the [load-failure card](loading-the-panel.md#the-load-failure-card). Beside Decky Loader it is
   Decky's own load that fails, `DFL` never appears and the injector goes on waiting for it.
 
-The table of 5.0.4 has one list and does not name three classes Steam's desktop client draws a notification with:
-`StandardTemplateDesktop`, `DesktopToastTemplate` and `Multiline`. A Tender notification in the desktop client is
-therefore drawn without its box.
+The table of 5.0.4 has one list. Its `toastClasses` names what Steam lays out an entry of the notification list with and
+the box of the Big Picture popup, but not the classes Steam lays out the text of its popups with, nor its desktop
+popup's template. Tender's popups carry [styles of their own](#talking-to-the-backend) for those.
 
 ## Steam's React, and why it is a separate file
 
@@ -222,7 +222,7 @@ bears on through what its absence costs: the `panel`, a whole `feature` outside 
 per name, against each of its consumers. `ControllerGlyph` costs appearance — both its consumers draw something where
 the glyph would be, `bigpicture/layout/WidePage.tsx`'s Back chip `‹ Back` and `bigpicture/EmulatorSelector.tsx` a key
 box naming L2 or R2 — and so does `toastClasses`, whose every read is optional, leaving a toast that says everything it
-says in an unstyled box. `playSectionClasses` costs a diagnostic: its one read in the program is inside
+says with less of Steam's look. `playSectionClasses` costs a diagnostic: its one read in the program is inside
 `gameDetailPatch.tsx`'s one-shot `dumpTree`, which already prints `UNDEFINED` where the class name would go, so nothing
 a user can see changes at all. `ToastRenderer`, `NotificationStore` and `ErrorBoundary` cost a feature: without any one
 of them no toast appears at all, and every page, every sync and every download is untouched, and the
@@ -693,21 +693,33 @@ it has not just read. It wraps whatever `render` it finds, and looks again befor
 enough because a toast is drawn only after it is pushed, so no accessor trick and no observer is needed. A link it
 replaces is retired as it goes, because whatever overwrote it may still delegate through it.
 
-There are three layouts, chosen from the `location` Steam passes the renderer, and all of their class names come from
-one map, `@decky/ui`'s `toastClasses` ([the class table](#the-class-table), with the three names it does not have).
-Steam's own values, from the function that turns the prop into a telemetry submethod name over
-`0 invalid, 1 gamepad, 2 desktop, 3 tray, 4 all, 5 push`: **1** is the Big Picture popup, **2** the desktop-client popup
-and **3** the Quick Access notifications tab. Location 3 has a second consumer, the desktop client's own notifications
-menu — but that menu skips client-sourced entries, which is what a Tender toast is, so a kept toast is listed in the
-Quick Access tab and nowhere else. The Big Picture popup is a native window of a fixed size that clips
-(innerWidth/innerHeight 321x81, `body { overflow: hidden }`, read over the debugger), so it gets Steam's two-line short
-template and carries no subtext; the desktop popup and the tab entry carry one. An unrecognised location falls back to
-the tab layout, which is the only one that imposes no size of its own. A toast is **kept** in the tab only where it
-carries subtext — the popup had no room to show that, so there is something new to read there; without one the entry
-would be a row the reader has to clear for nothing. In that entry the subtext wraps in full: Steam's own rule for the
-line ends it after one line, or two with `Multiline`, and a reason cut to two lines was the thing the tab was chosen to
-avoid. The entry grows with it — Steam's template is a fixed 50 px, which a wrapped subtext would run out of over the
-next row.
+There are three layouts, chosen from the `location` Steam passes the renderer. Steam's own values, from the function
+that turns the prop into a telemetry submethod name over `0 invalid, 1 gamepad, 2 desktop, 3 tray, 4 all, 5 push`: **1**
+is the Big Picture popup, **2** the desktop-client popup and **3** the Quick Access notifications tab. Location 3 has a
+second consumer, the desktop client's own notifications menu — but that menu skips client-sourced entries, which is what
+a Tender toast is, so a kept toast is listed in the Quick Access tab and nowhere else. The Big Picture popup is a native
+window of a fixed size that clips (innerWidth/innerHeight 321x81, `body { overflow: hidden }`, read over the debugger),
+so it gets Steam's two-line short template and carries no subtext; the desktop popup and the tab entry carry one. An
+unrecognised location falls back to the tab layout, which is the only one that imposes no size of its own. A toast is
+**kept** in the tab only where it carries subtext — a popup shows one line of that at most, so there is something new to
+read there; without one the entry would be a row the reader has to clear for nothing. In that entry the subtext wraps in
+full: Steam's own rule for the line ends it after one line, or two in its multi-line variant, and a reason cut to two
+lines was the thing the tab was chosen to avoid. The entry grows with it — Steam's template is a fixed 50 px, which a
+wrapped subtext would run out of over the next row.
+
+The entry in the tab is drawn with Steam's classes, from `@decky/ui`'s `toastClasses`
+([the class table](#the-class-table)). The popups' text is not: Steam's rules for those names apply only inside its own
+templates, and the table does not name the classes of the popups' text. Inline styles in `utils/steamToast.tsx` lay it
+out with the values of Steam's stylesheet, read from the Stable client (manifest 1797451042,
+`steamui/css/chunk~5ad53110ba.css`): the rules inside `kg8VJS07NZk-` for Big Picture and inside `PqHuV1F7Sv8-` for the
+desktop client. The line height of the desktop title is Tender's, since Steam sets none. A change of Steam's look does
+not reach these styles. The Big Picture popup takes its box, 300 px wide and at most 60 px tall, from `ShortTemplate`
+and `TwoLine`; the desktop popup's box is drawn by Steam's wrapper around the notification.
+
+Every line that does not fit ends in an ellipsis. The Big Picture popup shows one line of title and two of body. The
+desktop popup is a window of 283x70 px, 50 px of it inside the padding: one line of title and two of body, or one of
+title, one of body and one of subtext where the toast has a subtext. The full text of such a toast is in the Quick
+Access tab.
 
 The toaster does not reach Decky's loader API when one happens to be present, and what decides that is not purity: it
 was the loader's own, and one that borrowed wherever it found one would behave differently on a machine running Decky

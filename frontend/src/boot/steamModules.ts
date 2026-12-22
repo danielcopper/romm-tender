@@ -356,10 +356,9 @@ export const STEAM_LOOKUPS: readonly SteamLookup[] = [
   truthyUnexported(NOTIFICATION_LOOKUPS.renderer, "feature", () => ToastRenderer, "notifications"),
   truthyUnexported(NOTIFICATION_LOOKUPS.store, "feature", () => NotificationStore, "notifications"),
   truthy(NOTIFICATION_LOOKUPS.errorBoundary, "feature", () => ErrorBoundary, "notifications"),
-  // The class names Steam draws its own notifications with. Without them the
-  // toast still appears and still says what it says, in an unstyled box —
-  // `utils/steamToast.tsx` reads every one of them optionally, so a miss costs
-  // the layout and nothing else.
+  // `utils/steamToast.tsx` reads every one of these optionally, so a miss costs
+  // the Big Picture popup's box and the look of the entry in the notification
+  // list, and no toast.
   truthy("toastClasses", "appearance", () => toastClasses, "notificationLook"),
   classMapMember("toastClasses", () => toastClasses, "ShortTemplate", "appearance", "notificationLook"),
 

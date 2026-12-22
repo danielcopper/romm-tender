@@ -170,7 +170,7 @@ what the start-up check asks, logs and shows. How an entry reads and binds, and 
   `appDetailsClasses`, without either of which Steam's game page carries no Tender section); only its `appearance`
   (`ControllerGlyph`, whose two consumers draw something in its place — `layout/WidePage.tsx`'s Back chip `‹ Back` and
   `EmulatorSelector.tsx` a key box naming L2 or R2 — and `toastClasses`, whose every read is optional so the toast says
-  what it says in an unstyled box); or only a `diagnostic` (`playSectionClasses`, read nowhere but
+  what it says with less of Steam's look); or only a `diagnostic` (`playSectionClasses`, read nowhere but
   `gameDetailPatch.tsx`'s one-shot `dumpTree`, which already prints `UNDEFINED` in its place) — and there is no default
   to arrive in. `frontend/src/index.test.tsx` pins both factory branches — the panel mounts with everything registered,
   and the miss reaches the log. **Blocking is the status quo and staying there costs no evidence: nothing here is a

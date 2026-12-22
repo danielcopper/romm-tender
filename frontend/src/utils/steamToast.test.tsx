@@ -1,12 +1,10 @@
-// What a test here CANNOT see: happy-dom loads none of Steam's stylesheets, so
-// every class below is an attribute value and nothing more. That a toast fits
-// the popup window, that the tab entry is reachable with a controller, and that
-// `Multiline` buys a second line are all device questions — what is pinned here
-// is which layout is chosen and which of Steam's classes each element carries,
-// because those are what decide it.
+// happy-dom lays nothing out and loads none of Steam's stylesheets, so how a toast
+// looks in its window, and whether a controller reaches the tab entry, are
+// questions for the device.
 
 import "@testing-library/jest-dom/vitest";
-import { describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import type { ToastData } from "../api/host";
@@ -25,16 +23,12 @@ const CLASSES: ToastClasses = {
   TwoLine: "c-twoline",
   StandardTemplateContainer: "c-container",
   StandardTemplate: "c-standard",
-  StandardTemplateDesktop: "c-standard-desktop",
-  DesktopToastTemplate: "c-desktop-toast",
   Content: "c-content",
   Header: "c-header",
   Title: "c-title",
   Timestamp: "c-timestamp",
-  Body: "c-body",
   StandardNotificationDescription: "c-description",
   StandardNotificationSubText: "c-subtext",
-  Multiline: "c-multiline",
   NewIndicator: "c-new",
 };
 
@@ -54,12 +48,68 @@ const draw = (toast: ToastData, location: number | undefined, newIndicator = fal
 
 const classesOf = (text: string): string => screen.getByText(text).className;
 
+const { renderToStaticMarkup } = await vi.importActual<{ renderToStaticMarkup: (node: ReactNode) => string }>(
+  "react-dom/server",
+);
+
+type Styles = Readonly<Record<string, string>>;
+
+// happy-dom drops every `-webkit-` declaration from an element's style, so a
+// popup's styles are read from the markup React writes.
+const popupStyles = (toast: ToastData, location: number) => {
+  const popup = document.createElement("div");
+  popup.innerHTML = renderToStaticMarkup(
+    <SteamToast toast={toast} location={location} createdMs={CREATED_MS} newIndicator={false} classes={{}} />,
+  );
+  const elements = [...popup.querySelectorAll("div")];
+  const stylesOf = (element: Element | null | undefined): Styles =>
+    Object.fromEntries(
+      (element?.getAttribute("style") ?? "").split(";").map((declaration) => declaration.split(":", 2)),
+    );
+  const holding = (text: string) =>
+    elements.find((element) => element.textContent === text && !element.children.length);
+  return {
+    of: (text: string) => stylesOf(holding(text)),
+    header: () => stylesOf(holding("Tender")?.parentElement),
+    content: () => stylesOf(holding("Sync finished")?.parentElement),
+    template: () => stylesOf(popup.firstElementChild),
+  };
+};
+
+const TWO_LINES = {
+  display: "-webkit-box",
+  "-webkit-box-orient": "vertical",
+  "-webkit-line-clamp": "2",
+  "white-space": "normal",
+  overflow: "hidden",
+};
+const ONE_LINE = { "white-space": "nowrap", "text-overflow": "ellipsis", overflow: "hidden" };
+
 describe("the Big Picture popup layout", () => {
-  it("draws the short two-line template, with the title and the body", () => {
+  it("draws its box with Steam's short two-line template", () => {
     const { container } = draw(TOAST, TOAST_LOCATION_BIG_PICTURE_POPUP);
     expect(container.querySelector(".c-short.c-twoline")).not.toBeNull();
-    expect(classesOf("Tender")).toBe("c-title");
-    expect(classesOf("Sync finished")).toBe("c-body");
+  });
+
+  it("lays its text out without any of Steam's classes", () => {
+    const styles = popupStyles(TOAST, TOAST_LOCATION_BIG_PICTURE_POPUP);
+    expect(styles.of("Tender")).toMatchObject({
+      ...ONE_LINE,
+      color: "#fff",
+      "font-size": "11px",
+      "font-weight": "500",
+    });
+    expect(styles.of("Sync finished")).toMatchObject({
+      color: "#b8bcbf",
+      "font-size": "12px",
+      "line-height": "16px",
+    });
+    expect(styles.header()).toMatchObject({ height: "14px", "line-height": "14px" });
+    expect(styles.content()).toMatchObject({ margin: "5px 12px", "min-width": "0" });
+  });
+
+  it("ends a long body after two lines", () => {
+    expect(popupStyles(TOAST, TOAST_LOCATION_BIG_PICTURE_POPUP).of("Sync finished")).toMatchObject(TWO_LINES);
   });
 
   it("leaves the subtext out, because the popup window is fixed and clips it", () => {
@@ -67,7 +117,7 @@ describe("the Big Picture popup layout", () => {
     expect(screen.queryByText("14 games")).toBeNull();
   });
 
-  it("carries neither the standard container nor a timestamp, which belong to the other two", () => {
+  it("carries neither the standard container nor a timestamp, which belong to the tab entry", () => {
     const { container } = draw(TOAST, TOAST_LOCATION_BIG_PICTURE_POPUP);
     expect(container.querySelector(".c-container")).toBeNull();
     expect(container.querySelector(".c-timestamp")).toBeNull();
@@ -75,28 +125,57 @@ describe("the Big Picture popup layout", () => {
 });
 
 describe("the desktop-client popup layout", () => {
-  it("draws Steam's desktop toast template inside the standard container", () => {
-    const { container } = draw(TOAST, TOAST_LOCATION_DESKTOP_POPUP);
-    expect(container.querySelector(".c-container > .c-desktop-toast.c-standard-desktop")).not.toBeNull();
+  const WITH_SUBTEXT: ToastData = { ...TOAST, subtext: "14 games" };
+
+  it("lays its text out without any of Steam's classes", () => {
+    const styles = popupStyles(WITH_SUBTEXT, TOAST_LOCATION_DESKTOP_POPUP);
+    expect(styles.template()).toMatchObject({ display: "flex", "align-items": "center", padding: "10px" });
+    expect(styles.of("Tender")).toMatchObject({
+      ...ONE_LINE,
+      color: "#8b929a",
+      "font-size": "11px",
+      "font-weight": "500",
+    });
+    expect(styles.of("Sync finished")).toMatchObject({ color: "#fff", "font-size": "12px" });
+    expect(styles.of("14 games")).toMatchObject({ color: "#8b929a", "font-size": "11px" });
   });
 
-  it("lets a long body run to the lines Multiline buys, rather than clipping it to one", () => {
-    // The difference from the tab entry, and the reason this layout exists at
-    // all: without the class Steam ellipsises a description after one line.
-    draw(TOAST, TOAST_LOCATION_DESKTOP_POPUP);
-    expect(classesOf("Sync finished")).toBe("c-description c-multiline");
+  it("takes no class of Steam's", () => {
+    const { container } = draw(WITH_SUBTEXT, TOAST_LOCATION_DESKTOP_POPUP);
+    expect(container.querySelector("[class]")).toBeNull();
   });
 
-  it("draws the subtext when there is one, and nothing when there is not", () => {
-    draw({ ...TOAST, subtext: "14 games" }, TOAST_LOCATION_DESKTOP_POPUP);
-    expect(classesOf("14 games")).toBe("c-subtext c-multiline");
-    const { container } = draw(TOAST, TOAST_LOCATION_DESKTOP_POPUP);
-    expect(container.querySelector(".c-subtext")).toBeNull();
+  it("ends a long body after two lines where there is no subtext", () => {
+    expect(popupStyles(TOAST, TOAST_LOCATION_DESKTOP_POPUP).of("Sync finished")).toMatchObject(TWO_LINES);
+  });
+
+  it("gives body and subtext one line each where there is a subtext", () => {
+    const styles = popupStyles(WITH_SUBTEXT, TOAST_LOCATION_DESKTOP_POPUP);
+    expect(styles.of("Sync finished")).toMatchObject(ONE_LINE);
+    expect(styles.of("14 games")).toMatchObject(ONE_LINE);
+  });
+
+  it.each([
+    ["with a subtext", WITH_SUBTEXT, ["Tender", "Sync finished", "14 games"]],
+    ["without one", TOAST, ["Tender", "Sync finished"]],
+  ])("fits its lines into Steam's 70 px window %s", (_name, toast, texts) => {
+    const styles = popupStyles(toast, TOAST_LOCATION_DESKTOP_POPUP);
+    const heights = texts.map((text) => {
+      const style = styles.of(text);
+      return Number(style["-webkit-line-clamp"] ?? 1) * Number.parseInt(style["line-height"]!, 10);
+    });
+    const { height, padding } = styles.template();
+    expect(heights.reduce((sum, each) => sum + each)).toBeLessThanOrEqual(Number.parseInt(height!, 10));
+    expect(Number.parseInt(height!, 10) + 2 * Number.parseInt(padding!, 10)).toBe(70);
+  });
+
+  it("is drawn above Steam's watermark, which the wrapper positions over it", () => {
+    expect(popupStyles(TOAST, TOAST_LOCATION_DESKTOP_POPUP).template()).toMatchObject({ position: "relative" });
   });
 
   it("shows no new indicator — that mark belongs to the tab, where an entry stays", () => {
     const { container } = draw(TOAST, TOAST_LOCATION_DESKTOP_POPUP, true);
-    expect(container.querySelector(".c-new")).toBeNull();
+    expect(container.querySelector("svg")).toBeNull();
   });
 });
 

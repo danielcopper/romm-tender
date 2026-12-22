@@ -84,7 +84,7 @@ const fakeErrorBoundary = ({ children }: PropsWithChildren): ReactNode =>
 const seams = (over: Partial<SteamToasterSeams> = {}): SteamToasterSeams => ({
   renderer: fakeRenderer(),
   store: fakeStore(),
-  classes: { ShortTemplate: "c-short", StandardTemplate: "c-standard", Body: "c-body" },
+  classes: { ShortTemplate: "c-short", StandardTemplate: "c-standard" },
   errorBoundary: fakeErrorBoundary,
   installTrampoline,
   log: vi.fn(),

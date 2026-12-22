@@ -4,11 +4,8 @@
  * Steam's own renderer for the groups that are ours; everything here is
  * presentation.
  *
- * The class names are Steam's own (`utils/deckyUiInternals.ts`'s
- * `toastClasses`), so a toast of ours is laid out and animated by the same
- * stylesheet as the notifications beside it. A missing class leaves the element
- * unstyled rather than absent, which is why every read is allowed to be
- * `undefined` and nothing here guards on one.
+ * Which class names are Steam's and why the popups carry styles of their own:
+ * `docs/architecture/frontend-bundles.md`, "Talking to the backend".
  */
 
 import { Focusable } from "@decky/ui";
@@ -37,17 +34,10 @@ export interface SteamToastProps {
 
 const classNames = (...names: (string | undefined | false)[]): string => names.filter(Boolean).join(" ");
 
-/**
- * Steam's subtext rule allows one line, or two with `Multiline`, and ends the
- * rest in an ellipsis (`StandardNotificationSubText` and `Multiline`, in
- * `steamui/css/sp.css` under the hashed names `steamui/sp.js` maps them to).
- * The tab entry is where a reason has to be readable in full, so its subtext
- * takes neither and wraps as far as it runs.
- */
 const SUBTEXT_UNCLIPPED: CSSProperties = { whiteSpace: "normal", overflow: "visible", textOverflow: "clip" };
 
 /**
- * `StandardTemplate` is 50 px tall in the same stylesheet, so an entry whose
+ * `StandardTemplate` is 50 px tall in Steam's stylesheet, so an entry whose
  * subtext wraps would run out of its box over the next row: the height follows
  * the content, from Steam's own as the floor.
  */
@@ -56,45 +46,91 @@ const ENTRY_GROWS: CSSProperties = { height: "auto", minHeight: "50px" };
 const shortTime = (createdMs: number): string =>
   new Date(createdMs).toLocaleTimeString(undefined, { timeStyle: "short" });
 
+const FONT_FAMILY = "Motiva Sans, Arial, Helvetica, sans-serif";
+
+const ONE_LINE: CSSProperties = { whiteSpace: "nowrap", textOverflow: "ellipsis", overflow: "hidden" };
+
+const TWO_LINES: CSSProperties = {
+  display: "-webkit-box",
+  WebkitBoxOrient: "vertical",
+  WebkitLineClamp: 2,
+  whiteSpace: "normal",
+  overflow: "hidden",
+};
+
+const BIG_PICTURE_CONTENT: CSSProperties = { minWidth: 0, margin: "5px 12px", fontFamily: FONT_FAMILY };
+const BIG_PICTURE_HEADER: CSSProperties = {
+  display: "flex",
+  flexDirection: "row",
+  height: "14px",
+  lineHeight: "14px",
+};
+const BIG_PICTURE_TITLE: CSSProperties = { ...ONE_LINE, color: "#fff", fontSize: "11px", fontWeight: 500 };
+const BIG_PICTURE_BODY: CSSProperties = {
+  ...TWO_LINES,
+  color: "#b8bcbf",
+  fontSize: "12px",
+  fontWeight: 400,
+  lineHeight: "16px",
+  textAlign: "start",
+};
+
 /**
  * The Big Picture popup, which is a native window of a fixed size that clips —
  * so a taller layout is not one that scrolls, it is one whose lower half nobody
  * can ever see, and the subtext has no home here. `TwoLine` is Steam's own
  * two-line variant of the same template.
  */
-type PopupProps = Pick<SteamToastProps, "toast" | "classes">;
-
-const BigPicturePopup: FC<PopupProps> = ({ toast, classes }) => (
+const BigPicturePopup: FC<Pick<SteamToastProps, "toast" | "classes">> = ({ toast, classes }) => (
   <div className={classNames(classes.ShortTemplate, classes.TwoLine)}>
-    <div className={classes.Content}>
-      <div className={classes.Header}>
-        <div className={classes.Title}>{toast.title}</div>
+    <div style={BIG_PICTURE_CONTENT}>
+      <div style={BIG_PICTURE_HEADER}>
+        <div style={BIG_PICTURE_TITLE}>{toast.title}</div>
       </div>
-      <div className={classes.Body}>{toast.body}</div>
+      <div style={BIG_PICTURE_BODY}>{toast.body}</div>
     </div>
   </div>
 );
 
-/**
- * The desktop client's popup. `Multiline` on the body is what keeps a long one
- * off a single clipped line — without the class Steam ellipsises a description
- * after one.
- */
-const DesktopPopup: FC<PopupProps> = ({ toast, classes }) => (
-  <div className={classes.StandardTemplateContainer}>
-    <div className={classNames(classes.DesktopToastTemplate, classes.StandardTemplateDesktop)}>
-      <div className={classes.Content}>
-        <div className={classes.Header}>
-          <div className={classes.Title}>{toast.title}</div>
-        </div>
-        <div className={classNames(classes.StandardNotificationDescription, classes.Multiline)}>{toast.body}</div>
-        {toast.subtext !== undefined && (
-          <div className={classNames(classes.StandardNotificationSubText, classes.Multiline)}>{toast.subtext}</div>
-        )}
+const DESKTOP_TEMPLATE: CSSProperties = {
+  // Steam's wrapper positions its watermark and hover tint, which would otherwise be painted over the text.
+  position: "relative",
+  display: "flex",
+  flexDirection: "row",
+  alignItems: "center",
+  height: "50px",
+  padding: "10px",
+  fontFamily: FONT_FAMILY,
+};
+const DESKTOP_CONTENT: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  justifyContent: "center",
+  flex: 1,
+  minWidth: 0,
+};
+const DESKTOP_TITLE: CSSProperties = {
+  ...ONE_LINE,
+  color: "#8b929a",
+  fontSize: "11px",
+  fontWeight: 500,
+  lineHeight: "14px",
+};
+const DESKTOP_BODY: CSSProperties = { color: "#fff", fontSize: "12px", fontWeight: 400, lineHeight: "15px" };
+const DESKTOP_SUBTEXT: CSSProperties = { ...ONE_LINE, color: "#8b929a", fontSize: "11px", lineHeight: "15px" };
+
+const DesktopPopup: FC<Pick<SteamToastProps, "toast">> = ({ toast }) => {
+  const bodyLines = toast.subtext === undefined ? TWO_LINES : ONE_LINE;
+  return (
+    <div style={DESKTOP_TEMPLATE}>
+      <div style={DESKTOP_CONTENT}>
+        <div style={DESKTOP_TITLE}>{toast.title}</div>
+        <div style={{ ...DESKTOP_BODY, ...bodyLines }}>{toast.body}</div>
+        {toast.subtext !== undefined && <div style={DESKTOP_SUBTEXT}>{toast.subtext}</div>}
       </div>
     </div>
-  </div>
-);
+  );
+};
 
 /**
  * The Quick Access notifications tab, where the entry stays until it is
@@ -141,7 +177,7 @@ export const SteamToast: FC<SteamToastProps> = ({ location, ...entry }): ReactNo
     case TOAST_LOCATION_BIG_PICTURE_POPUP:
       return <BigPicturePopup toast={entry.toast} classes={entry.classes} />;
     case TOAST_LOCATION_DESKTOP_POPUP:
-      return <DesktopPopup toast={entry.toast} classes={entry.classes} />;
+      return <DesktopPopup toast={entry.toast} />;
     default:
       return <NotificationTabEntry {...entry} />;
   }
