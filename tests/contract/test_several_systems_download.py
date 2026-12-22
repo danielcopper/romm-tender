@@ -8,11 +8,11 @@ component manifests on its 0.11.0 branch.
 
 from __future__ import annotations
 
-import asyncio
 from pathlib import Path
 
 import pytest
 
+from ._harness import drain_background_tasks
 from ._seed import seed_es_systems, seed_rom
 
 _ROM_ID = 41
@@ -55,14 +55,6 @@ def _seed(harness, slug: str, folder: str, systems: dict[str, str]) -> None:
     seed_rom(harness, _ROM_ID, platform_slug=slug, platform_folder=folder)
 
 
-async def _drain_background_tasks() -> None:
-    for _ in range(6):
-        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
-        if not pending:
-            return
-        await asyncio.gather(*pending, return_exceptions=True)
-
-
 def _install(harness):
     with harness.uow_factory() as uow:
         return uow.rom_installs.get(_ROM_ID)
@@ -103,7 +95,7 @@ async def test_a_download_lands_in_the_system_0_33_1_used(harness, slug, folder,
 
     page = await harness.endpoints.get_system_core_info(slug, folder)
     started = await harness.endpoints.start_download(_ROM_ID)
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     assert page["platform_system"]["state"] == "several"
     assert sorted(page["platform_system"]["systems"]) == sorted(systems)
@@ -126,7 +118,7 @@ async def test_a_platform_without_a_0_33_1_system_among_them_stays_refused_with_
 
     page = await harness.endpoints.get_system_core_info(slug, slug)
     started = await harness.endpoints.start_download(_ROM_ID)
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     assert page["platform_system"]["state"] == "several"
     assert page["platform_system"]["download_system"] is None

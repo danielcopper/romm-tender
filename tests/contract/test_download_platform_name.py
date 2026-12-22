@@ -26,6 +26,7 @@ import pytest
 
 from domain.platform_system import FOUND, PLATFORM_IDS_KEY, KeptPlatform, encode_platform_ids
 
+from ._harness import drain_background_tasks
 from ._seed import seed_rom
 
 if TYPE_CHECKING:
@@ -78,14 +79,6 @@ def _keep(harness, *, cached: str | None, kept: str | None) -> None:
             uow.kv_config.set(
                 PLATFORM_IDS_KEY, encode_platform_ids({_SLUG: KeptPlatform(slug=_SLUG, fs_slug=_SLUG, name=kept)})
             )
-
-
-async def _drain_background_tasks() -> None:
-    for _ in range(6):
-        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
-        if not pending:
-            return
-        await asyncio.gather(*pending, return_exceptions=True)
 
 
 def _sent(harness, event: str) -> list[dict[str, Any]]:
@@ -150,7 +143,7 @@ async def test_the_queue_its_frames_and_its_completion_name_the_platform(harness
 
     started = await harness.endpoints.start_download(_ROM_ID)
     queued = harness.endpoints.get_download_queue()["downloads"]
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     assert started["success"] is True
     assert [entry["platform_name"] for entry in queued] == [shown]
@@ -175,7 +168,7 @@ async def test_a_paused_or_cancelled_download_s_frame_names_the_platform(harness
     assert (await harness.endpoints.start_download(_ROM_ID))["success"] is True
     await _until(lambda: held.held == 1)
     assert getattr(harness.endpoints, press)(_ROM_ID)["success"] is True
-    await _drain_background_tasks()
+    await drain_background_tasks()
     held.release()
     await _until(lambda: held.ended == 1)
 
@@ -195,7 +188,7 @@ async def test_a_download_waiting_for_a_transfer_slot_names_the_platform(harness
     await _until(lambda: bool(_named_with_status(harness, "queued")))
     held.release()
     await _until(lambda: held.ended == 3)
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     assert _named_with_status(harness, "queued") == ["Game Boy Advance"]
     assert [event["platform_name"] for event in _sent(harness, "download_complete")] == ["Game Boy Advance"] * 3
