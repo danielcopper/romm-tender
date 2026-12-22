@@ -14,13 +14,13 @@ install recorder's ``do_record_install``.
 
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import logging
 from pathlib import Path
 
 import pytest
 
+from ._harness import drain_background_tasks
 from ._seed import seed_group_member
 
 # Every download, adoption and removal here lands in RetroDECK's folders.
@@ -50,15 +50,6 @@ def _stage_server_rom(harness, rom_id: int, *, fs_name: str) -> None:
             }
         ],
     }
-
-
-async def _drain_background_tasks() -> None:
-    """Await the fire-and-forget download task(s) `start_download` spawned."""
-    for _ in range(6):
-        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
-        if not pending:
-            return
-        await asyncio.gather(*pending, return_exceptions=True)
 
 
 def _seed_rebound_group(harness, *, new_fs_name: str) -> Path:
@@ -133,7 +124,7 @@ async def test_a_download_that_replaces_the_file_another_version_is_recorded_at_
 
     with caplog.at_level(logging.INFO):
         result = await harness.endpoints.start_download(_NEW_ID, True)
-        await _drain_background_tasks()
+        await drain_background_tasks()
 
     assert result["success"] is True
     assert harness.endpoints.get_installed_rom(_OLD_ID) is None
