@@ -104,7 +104,7 @@ CONTRADICTED: PlatformState = "contradicted"
 UNASKED: PlatformState = "unasked"
 
 
-# The systems 0.33.1 named otherwise than RomM's slug, of the platforms several can remain for (ADR-0010).
+# The systems 0.33.1 named otherwise than the slug RomM gives today, of the platforms several can remain for (ADR-0010).
 _SYSTEM_0_33_1_NAMED_OTHERWISE: Mapping[str, str] = {
     "amiga-cd32": "amigacd32",
     "atari8bit": "atari800",

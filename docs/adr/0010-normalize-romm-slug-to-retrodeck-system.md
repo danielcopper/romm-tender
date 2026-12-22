@@ -145,9 +145,11 @@ system has a folder of its own, so every such download was refused — on RetroD
 Master System among them, platforms Tender 0.33.1 downloaded. So 0.33.1's rule for RomM's slug is back for this one
 question: the system `platform_map` gave the slug, else the slug itself, by §5's fallback — `mastersystem` for `sms`,
 `daphne` for `daphne`. `domain/platform_system.py::_SYSTEM_0_33_1_NAMED_OTHERWISE` holds only what the slug does not
-say: the slugs `platform_map` gave another name, of the platforms several systems can remain for. The rule chooses among
-the systems the answer names and adds none: the chosen system is forwarded as the answer named it, and where 0.33.1's
-system is not among them the download is refused as before.
+say: the slugs RomM gives today that `platform_map` gave another name, of the platforms several systems can remain for.
+Left out are slugs RomM has since renamed (`sega-cd`) and 0.33.1's look at the folder where the slug had no entry; both
+need a slug the resolver does not know, and such a download stays refused. The rule chooses among the systems the answer
+names and adds none: the chosen system is forwarded as the answer named it, and where 0.33.1's system is not among them
+the download is refused as before.
 
 It answers one question, which folder a download lands in, and with it where the game page and the search for a copy
 already on disk look, since a copy beside the download would otherwise go unseen. The emulator list, the BIOS answer and
