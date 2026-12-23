@@ -84,8 +84,9 @@ backend for the migration state again for each game page it is drawn for (`useMi
 `frontend/src/utils/migrationRefresh.ts`).
 
 `PlayButton` (`frontend/src/desktop/gameview/PlayButton.tsx`) is Tender's Play button in the desktop client. Its launch
-presses and Uninstall (`frontend/src/desktop/gameview/usePlayLaunch.ts`) are those of Big Picture's `CustomPlayButton`
-(`frontend/src/bigpicture/CustomPlayButton.tsx`): PLAY starts the game through the launch gate
+presses, Refresh Artwork, Refresh Metadata and Uninstall (`frontend/src/desktop/gameview/usePlayLaunch.ts`) are those of
+Big Picture's `CustomPlayButton` (`frontend/src/bigpicture/CustomPlayButton.tsx`) and `RomMPlaySection`
+(`frontend/src/bigpicture/RomMPlaySection.tsx`): PLAY starts the game through the launch gate
 ([Pre-launch sync](save-file-sync-architecture.md#pre-launch-sync)), STOP does what Big Picture's Stop Game menu entry
 does, and RESOLVE CONFLICT what its Resolve Conflict button does. It has no RESUME: while the game runs, whatever
 started it, the button is STOP, as Steam's own Play button in the desktop client is (seen on CachyOS running Steam
@@ -105,24 +106,34 @@ title. DOWNLOAD's press and the bar's own are the button's. When the page shows 
 the button reads that game's download from the backend's queue into the download store, as Big Picture's reads it when
 its page opens (`seedDownloadFromQueue`, `frontend/src/utils/downloadRehydrate.ts`): a paused download sends no frames,
 nor a queued one until it starts, so after Steam's interface reloads the bar would otherwise be missing and DOWNLOAD
-would start a paused one from nothing. A press of cancel or pause moves nothing on either button before the backend
+would start a paused one from nothing. When the page shows a game on an unstranded panel, and again on a version switch,
+the button also settles a superseded SteamGridDB game and keeps automatic artwork current (`settleArtworkGame`,
+`frontend/src/utils/artworkGameChange.ts`), subscribing to `frontend/src/utils/artworkSlotsStore.ts` so the menu knows
+whether the ROM has a SteamGridDB game. A press of cancel or pause moves nothing on either button before the backend
 answers: the bar, and what the cached detail found on disk, go with the backend's cancelled or failed frame, since a
 press with no answer may still have reached the backend. Such a press is logged, as is a refused one. A cancel refused
 with `no_active_download` gets no frame, so both buttons end the press's own bar and drop the game from the download
 store, keeping what was found on disk; `executeDownloadCancel` (`frontend/src/utils/downloadPauseCancel.ts`) states when
-that answer is left alone instead. The chevron beside PLAY opens the game's menu, whose one entry is Uninstall
-(`executeRomUninstall`, `frontend/src/utils/romUninstall.ts`), which, like Big Picture's, asks nothing first. The
-chevron is disabled while a press or a version switch is under way, an open menu closing when one starts, and, with a
-title that says why, while a removal the page started for another version still runs, since the button takes no second
-one. What a download, an adoption or an uninstall puts on the button — STARTING..., the bar before the download store
-carries the transfer, READY!, UNINSTALLING..., the verdict it holds after — stays with the version it was pressed for,
-so a version switch while it runs leaves it behind and the button draws the new version's own state. Where the game
-cannot start — its emulator cannot, or its file does not start with it — PLAY is disabled with the sentence
-`startRefusal` (`frontend/src/utils/emulatorStart.ts`) answers, pointing at choosing another emulator (without naming
-the emulator menu) when another entry is choosable, and `recheckStart` (`frontend/src/utils/gameDetailStore.ts`) words a
-recheck on the page the same way. While the page checks whether the game can start, and where that check went wrong,
-PLAY does what Big Picture's does ([Launch-target validation](backend-architecture.md#launch-target-validation)), and
-reads CHECKING... where Big Picture's shows its throbber. On a stranded panel it gates as the
+that answer is left alone instead. The chevron beside PLAY opens the game's menu (`GameOptionsGroup` in
+`frontend/src/desktop/gameview/PlayStateButton.tsx`), listing **Refresh Artwork** (`executeRefreshArtwork`,
+`frontend/src/utils/artworkRefresh.ts`), **Refresh Metadata** (`executeRefreshMetadata`,
+`frontend/src/utils/metadataRefresh.ts`), and **Uninstall** (`executeRomUninstall`,
+`frontend/src/utils/romUninstall.ts`), which, like Big Picture's, asks nothing first; Refresh Artwork and Refresh
+Metadata each ignore a second press while their own request is already in flight. DOWNLOAD carries the same chevron and
+menu without Uninstall. While the ROM is known to have no SteamGridDB game (`isKnownWithoutSgdbGame`), Refresh Artwork
+is disabled with `CHOOSE_GAME_FIRST` (`frontend/src/utils/artworkTabWording.ts`). The chevron is disabled — an open menu
+closing when one starts — while a press or a version switch is under way on PLAY, and while a version switch or a
+download press or adoption flow is under way on DOWNLOAD. While a removal the page started for another version still
+runs, PLAY's chevron stays openable and only **Uninstall** is disabled, with a title that says why, since the button
+takes no second removal. What a download, an adoption or an uninstall puts on the button — STARTING..., the bar before
+the download store carries the transfer, READY!, UNINSTALLING..., the verdict it holds after — stays with the version it
+was pressed for, so a version switch while it runs leaves it behind and the button draws the new version's own state.
+Where the game cannot start — its emulator cannot, or its file does not start with it — PLAY is disabled with the
+sentence `startRefusal` (`frontend/src/utils/emulatorStart.ts`) answers, pointing at choosing another emulator (without
+naming the emulator menu) when another entry is choosable, and `recheckStart` (`frontend/src/utils/gameDetailStore.ts`)
+words a recheck on the page the same way. While the page checks whether the game can start, and where that check went
+wrong, PLAY does what Big Picture's does ([Launch-target validation](backend-architecture.md#launch-target-validation)),
+and reads CHECKING... where Big Picture's shows its throbber. On a stranded panel it gates as the
 [invariant register](invariants/panel.md)'s stranded-panel entry says. Steam's Play button and the badges beside it are
 hidden as soon as the button's root has rendered, also while it draws nothing — before the page's detail names the ROM,
 and on a stranded panel.

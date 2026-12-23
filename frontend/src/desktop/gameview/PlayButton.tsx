@@ -40,6 +40,8 @@ import { hasAnySaveConflict } from "../../utils/saveStatus";
 import { usePruneLeaseOwner } from "../../utils/pruneLease";
 import { useStrandedAnswer } from "../../utils/strandedPanelStore";
 import { pickPointerFor, startRefusal } from "../../utils/emulatorStart";
+import { settleArtworkGame } from "../../utils/artworkGameChange";
+import { isKnownWithoutSgdbGame, useArtworkSlotsChanges } from "../../utils/artworkSlotsStore";
 import { detach } from "../../utils/detach";
 import type {
   DownloadCompleteEvent,
@@ -56,7 +58,7 @@ import { CONTAINER_STYLE, BUTTON_GROUP_STYLE, BUTTON_BASE_STYLE } from "./styles
 import { DiscSelector } from "./DiscSelector";
 import { DownloadingButton } from "./DownloadingButton";
 import { PlayButtonBadges } from "./PlayButtonBadges";
-import { PlayStateButton } from "./PlayStateButton";
+import { GameOptionsGroup, PlayStateButton } from "./PlayStateButton";
 import { SvgThrobber } from "./SvgThrobber";
 import { usePlayLaunch, type HeldState, type PressState } from "./usePlayLaunch";
 
@@ -157,7 +159,7 @@ const UNINSTALLING_BUTTON_STYLE: CSSProperties = {
 const DOWNLOAD_BUTTON_STYLE: CSSProperties = {
   ...BUTTON_BASE_STYLE,
   width: "100%",
-  borderRadius: "2px",
+  borderRadius: "2px 0 0 2px",
   background: "linear-gradient(90deg, #1a9fff 0%, #0078d4 100%)",
 };
 
@@ -219,6 +221,92 @@ const StopButton: FC<{ pending: boolean; onStop: () => void }> = ({ pending, onS
   </div>
 );
 
+interface DownloadStateButtonProps {
+  isOffline: boolean;
+  actionPending: boolean;
+  boundVanished: boolean;
+  noFileOnRomm: boolean;
+  targetOccupied: boolean;
+  candidatePresent: boolean;
+  switching: boolean;
+  downloadFlowUnderWay: boolean;
+  refreshArtworkDisabled: boolean;
+  onDownload: () => void;
+  onRefreshArtwork: () => void;
+  onRefreshMetadata: () => void;
+}
+
+const DownloadStateButton: FC<DownloadStateButtonProps> = ({
+  isOffline,
+  actionPending,
+  boundVanished,
+  noFileOnRomm,
+  targetOccupied,
+  candidatePresent,
+  switching,
+  downloadFlowUnderWay,
+  refreshArtworkDisabled,
+  onDownload,
+  onRefreshArtwork,
+  onRefreshMetadata,
+}) => {
+  const refused = downloadTakesNoPress({
+    offline: isOffline,
+    pending: actionPending,
+    boundVanished,
+    noFileOnRomm,
+  });
+  const usesExisting = !isOffline && !actionPending && !noFileOnRomm && (targetOccupied || candidatePresent);
+  const starting = !isOffline && actionPending;
+  const menuRefused = switching || downloadFlowUnderWay;
+
+  let label = "DOWNLOAD";
+  if (isOffline) label = "OFFLINE";
+  else if (starting) label = "STARTING...";
+  else if (noFileOnRomm) label = NO_FILE_ON_ROMM_LABEL.toUpperCase();
+  else if (usesExisting) label = "USE EXISTING FILES";
+
+  let style = DOWNLOAD_BUTTON_STYLE;
+  if (isOffline) style = DOWNLOAD_BUTTON_OFFLINE_STYLE;
+  else if (refused) style = DOWNLOAD_BUTTON_BLOCKED_STYLE;
+  else if (switching) style = { ...DOWNLOAD_BUTTON_STYLE, cursor: "default" };
+
+  return (
+    <GameOptionsGroup
+      menuDisabled={menuRefused}
+      refreshArtworkDisabled={refreshArtworkDisabled}
+      onRefreshArtwork={onRefreshArtwork}
+      onRefreshMetadata={onRefreshMetadata}
+      renderAction={(closeMenu) => (
+        <button
+          type="button"
+          className="tender-desktop-btn-download"
+          disabled={refused || switching}
+          style={usesExisting ? { ...style, fontSize: "13px" } : style}
+          onClick={() => {
+            closeMenu();
+            onDownload();
+          }}
+        >
+          {switching || starting ? (
+            <SvgThrobber />
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
+              <path
+                d="M7 1V9M7 9L3.5 5.5M7 9L10.5 5.5M1 11H13M1 13H13"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+              />
+            </svg>
+          )}
+          {label}
+        </button>
+      )}
+    />
+  );
+};
+
 // The dialog host sits above the button so that the button's branches, which
 // render different trees, cannot unmount an open dialog when the state moves.
 export const PlayButton: FC<PlayButtonProps> = ({ appId }) => {
@@ -236,6 +324,11 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
   const romId = detail.romId;
   const downloads = useDownloads();
   const stranded = useStrandedAnswer() !== null;
+  useArtworkSlotsChanges(appId);
+  useEffect(() => {
+    if (romId && !stranded) detach(settleArtworkGame(appId, romId));
+  }, [appId, romId, stranded]);
+  const withoutSgdbGame = isKnownWithoutSgdbGame(appId, romId);
   const isOffline = useRommConnectionState() === "offline";
 
   const [pressState, setPressState] = useState<PressState | null>(null);
@@ -393,27 +486,36 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
     startCheckFailed || detail.emulatorStart === null
       ? null
       : startRefusal(detail.emulatorStart, detail.gameLaunch ?? null, canPick, detail.emulatorSource);
-  const { handlePlayClick, handleResolveConflictClick, handleStopClick, handleUninstallClick, uninstallingRomId } =
-    usePlayLaunch({
-      appId,
-      romId,
-      romName: detail.romName,
-      pressState,
-      startCheckFailed,
-      ask,
-      leaseOwner,
-      setPressState,
-      clearSessionRunning: () => {
-        if (romId !== null) setSessionSeen({ romId, running: false });
-      },
-      holdVerdict,
-      setStopPending,
-    });
+  const {
+    handlePlayClick,
+    handleResolveConflictClick,
+    handleStopClick,
+    handleUninstallClick,
+    handleRefreshArtworkClick,
+    handleRefreshMetadataClick,
+    uninstallingRomId,
+  } = usePlayLaunch({
+    appId,
+    romId,
+    romName: detail.romName,
+    pressState,
+    startCheckFailed,
+    ask,
+    leaseOwner,
+    setPressState,
+    clearSessionRunning: () => {
+      if (romId !== null) setSessionSeen({ romId, running: false });
+    },
+    holdVerdict,
+    setStopPending,
+  });
 
   const uninstall = () => {
     setUninstallProgress(null);
     detach(handleUninstallClick());
   };
+  const refreshArtwork = () => detach(handleRefreshArtworkClick());
+  const refreshMetadata = () => detach(handleRefreshMetadataClick());
 
   const activeDownload = romId === null ? undefined : downloads.find((d) => d.rom_id === romId);
   const downloading = actionState === "downloading" || isDownloadUnderWay(activeDownload);
@@ -485,51 +587,12 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
     </div>
   );
 
-  const renderDownloadButton = () => {
-    const refused = downloadTakesNoPress({
-      offline: isOffline,
-      pending: actionPending,
-      boundVanished,
-      noFileOnRomm,
-    });
-    const usesExisting = !isOffline && !actionPending && !noFileOnRomm && (targetOccupied || candidatePresent);
-    const starting = !isOffline && actionPending;
-    let label = "DOWNLOAD";
-    if (isOffline) label = "OFFLINE";
-    else if (starting) label = "STARTING...";
-    else if (noFileOnRomm) label = NO_FILE_ON_ROMM_LABEL.toUpperCase();
-    else if (usesExisting) label = "USE EXISTING FILES";
-
-    let style = DOWNLOAD_BUTTON_STYLE;
-    if (isOffline) style = DOWNLOAD_BUTTON_OFFLINE_STYLE;
-    else if (refused) style = DOWNLOAD_BUTTON_BLOCKED_STYLE;
-    else if (switching) style = { ...DOWNLOAD_BUTTON_STYLE, cursor: "default" };
-
-    return (
-      <div className="tender-desktop-play-btn-group" style={BUTTON_GROUP_STYLE}>
-        <button
-          type="button"
-          className="tender-desktop-btn-download"
-          disabled={refused || switching}
-          style={usesExisting ? { ...style, fontSize: "13px" } : style}
-          onClick={() => detach(handleDownloadClick())}
-        >
-          {switching || starting ? (
-            <SvgThrobber />
-          ) : (
-            <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true">
-              <path
-                d="M7 1V9M7 9L3.5 5.5M7 9L10.5 5.5M1 11H13M1 13H13"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-              />
-            </svg>
-          )}
-          {label}
-        </button>
-      </div>
-    );
+  const playActions = {
+    refreshArtworkDisabled: withoutSgdbGame,
+    onPlay: () => detach(handlePlayClick()),
+    onRefreshArtwork: refreshArtwork,
+    onRefreshMetadata: refreshMetadata,
+    onUninstall: uninstall,
   };
 
   const renderButtonGroup = () => {
@@ -543,15 +606,7 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
     }
 
     if (pressState !== null) {
-      return (
-        <PlayStateButton
-          pressState={pressState}
-          refusal={null}
-          checkFailed={false}
-          onPlay={() => detach(handlePlayClick())}
-          onUninstall={uninstall}
-        />
-      );
+      return <PlayStateButton pressState={pressState} refusal={null} checkFailed={false} {...playActions} />;
     }
     if (actionState === "dl_complete") return placeholder("READY!", undefined, READY_BUTTON_STYLE);
     if (downloading) {
@@ -568,7 +623,24 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
     }
 
     const held = heldVerdictApplies ? heldVerdict.state : null;
-    if (held === "download" || (!detail.installed && held !== "play")) return renderDownloadButton();
+    if (held === "download" || (!detail.installed && held !== "play")) {
+      return (
+        <DownloadStateButton
+          isOffline={isOffline}
+          actionPending={actionPending}
+          boundVanished={boundVanished}
+          noFileOnRomm={noFileOnRomm}
+          targetOccupied={targetOccupied}
+          candidatePresent={candidatePresent}
+          switching={switching}
+          downloadFlowUnderWay={downloadFlowUnderWay}
+          refreshArtworkDisabled={withoutSgdbGame}
+          onDownload={() => detach(handleDownloadClick())}
+          onRefreshArtwork={refreshArtwork}
+          onRefreshMetadata={refreshMetadata}
+        />
+      );
+    }
     if (detail.fileMissingAt !== null) return placeholder("FILE MISSING", detail.fileMissingAt);
 
     const conflict = held === null ? saveStatus !== null && hasAnySaveConflict(saveStatus) : held === "conflict";
@@ -598,8 +670,7 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
         checkFailed={startCheckFailed}
         switching={switching}
         uninstallElsewhere={uninstallingRomId !== null && uninstallingRomId !== romId}
-        onPlay={() => detach(handlePlayClick())}
-        onUninstall={uninstall}
+        {...playActions}
       />
     );
   };

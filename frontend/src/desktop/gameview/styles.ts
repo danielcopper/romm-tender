@@ -87,6 +87,7 @@ export const DANGER_TEXT_RED = "#ff6b6b";
 export const STRANDED_ORANGE = "#ff8800";
 export const SUBTLE_LABEL_COLOR = "#6e7f91";
 export const BODY_TEXT_COLOR = "#dfe3e6";
+export const MENU_TEXT_COLOR = "#c7d5e0";
 
 export const BUTTON_STYLE: CSSProperties = {
   padding: "5px 12px",
