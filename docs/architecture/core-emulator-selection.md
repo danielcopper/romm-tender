@@ -285,8 +285,9 @@ few platforms (`sms` → `mastersystem`, `pc` → `dos`), the slug itself for ev
 download's path and the search for a copy already on disk ask by the same system. No other question does: the emulator
 list and the BIOS answer are still asked with the pairs, and an uninstalled game's save answer is not established. The
 platform's payload names, as `landing_system`, the system of the answering source a download could land in, `null` where
-it leaves none. Where it names one and the systems answer the emulator list differently, that list says **"_Source_ has
-several systems for _platform_ (_systems_), so its emulators are not established."**
+it leaves none. Where it names one and the systems answer the emulator list differently, that list and the page of a
+game not downloaded yet, under **Download**, say **"_Source_ has several systems for _platform_ (_systems_), so its
+emulators are not established."**, never that no emulator starts the game.
 
 Where 0.33.1's system is not among them, the download and the adoption are refused, and the refusal and that emulator
 list say **"_Source_ has several systems for _platform_ (_systems_), so Tender cannot download its games yet."**

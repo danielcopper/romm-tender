@@ -397,6 +397,19 @@ describe("a game no emulator starts (#2221 D20)", () => {
   it("is refused, saying so", () => {
     expect(startRefusal(start({ state: "no_entry", entry: null }), null, true)).toBe("No emulator starts this game.");
   });
+
+  it("is not said of a game whose platform's systems list different emulators (#2938 D2)", () => {
+    const info = coreInfo({
+      start: start({ state: "no_entry", entry: null }),
+      emulator_data_available: false,
+      emulator_data_reason: "platform_systems_several",
+    });
+
+    expect(gameStartRefusal(info)).toBeNull();
+    expect(gameStartRefusal({ ...info, emulator_data_reason: "platform_unmatched" })).toBe(
+      "No emulator starts this game.",
+    );
+  });
 });
 
 describe("what is said beside a start that goes ahead (#2708 D1)", () => {

@@ -524,15 +524,18 @@ describe("each case of a platform with no system to use says which it is (#2751 
     expect(emulatorDataReasonSentence("platform_systems_several", RETRODECK, platformSystem)).toBe(
       "RetroDECK has several systems for Sega Master System (mark3, mastersystem), so its emulators are not established.",
     );
-    expect(platformSystemNotes(platformSystem)).toEqual([]);
+    expect(platformSystemNotes(platformSystem, "platform_systems_several")).toEqual([
+      "RetroDECK has several systems for Sega Master System (mark3, mastersystem), so its emulators are not established.",
+    ]);
+    expect(platformSystemNotes(platformSystem, null)).toEqual([]);
   });
 
   it("says on a game's page why a platform of several systems gets no frontend link, and nothing otherwise", () => {
-    expect(platformSystemNotes(answer("several", ["mark3", "mastersystem"]))).toEqual([
+    expect(platformSystemNotes(answer("several", ["mark3", "mastersystem"]), null)).toEqual([
       "RetroDECK has several systems for Sega Master System (mark3, mastersystem), and Tender links its games into none of them.",
     ]);
-    expect(platformSystemNotes(answer("found", ["mastersystem"]))).toEqual([]);
-    expect(platformSystemNotes(null)).toEqual([]);
+    expect(platformSystemNotes(answer("found", ["mastersystem"]), null)).toEqual([]);
+    expect(platformSystemNotes(null, null)).toEqual([]);
   });
 });
 

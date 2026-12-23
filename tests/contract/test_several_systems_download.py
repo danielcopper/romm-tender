@@ -146,6 +146,7 @@ async def test_the_emulator_list_is_asked_with_the_pairs_and_not_with_the_downlo
     for answer in (page, game):
         assert answer["emulator_data_available"] is False
         assert answer["emulator_data_reason"] == "platform_systems_several"
+        assert answer["start"] == {"state": "no_entry", "reason": None, "entry": None}
         assert answer["emulators"] == []
 
 

@@ -472,14 +472,22 @@ function platformSystemSentence(reason: EmulatorDataReason | null, answer: Platf
 }
 
 /**
- * What a game's page says of its platform's system under Play where nothing
- * refuses the start: that several of the source's systems answer it, so the
- * game is linked into no frontend folder (#2225 D8). Empty where a download
- * has a system to land in, and for every other state.
+ * What a game's page says of its platform's several systems under Play where
+ * nothing refuses the start: that the game is linked into no frontend folder,
+ * where a download has none of them to land in (#2225 D8), else that its
+ * emulators are not established, where the systems list different ones
+ * (`dataReason`, #2938 D2).
  */
-export function platformSystemNotes(platformSystem: PlatformSystemAnswer | null): string[] {
-  if (platformSystem?.state !== "several" || platformSystem.landing_system !== null) return [];
-  return [severalPlatformSystemsSentence(platformSystem.source, platformSystem.platform, platformSystem.systems)];
+export function platformSystemNotes(
+  platformSystem: PlatformSystemAnswer | null,
+  dataReason: EmulatorDataReason | null,
+): string[] {
+  if (platformSystem?.state !== "several") return [];
+  const { source, platform, systems } = platformSystem;
+  if (platformSystem.landing_system === null) return [severalPlatformSystemsSentence(source, platform, systems)];
+  return dataReason === "platform_systems_several"
+    ? [severalPlatformSystemsEmulatorsSentence(source, platform, systems)]
+    : [];
 }
 
 /**

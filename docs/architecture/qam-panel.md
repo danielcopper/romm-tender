@@ -1000,7 +1000,9 @@ because RomM, which lists it, cannot be reached (`server_unreachable`) or refuse
 reasons, worded as one), or any other refusal — and never "no emulator". Where several systems answer a game's platform,
 a download has none of them to land in (`landing_system` is `null`) and nothing refuses its start, its page says under
 Play that it is linked into none of them, a sentence of its own beside the one a refused download of it says
-([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). **_Source_ is switched on in Settings › Emulator
+([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where a download has one of them and they list
+different emulators, that line says that the game's emulators are not established
+([#2938](https://github.com/danielcopper/romm-tender/issues/2938) D2). **_Source_ is switched on in Settings › Emulator
 sources, but Tender cannot start games through it yet.** stands on Main once for every switched-on source Tender cannot
 start games through, whether or not it is the one that answers, and is the one source notice drawn smaller and without
 the warning sign: it states a fact about Tender rather than something wrong. The source's card under Settings › Emulator

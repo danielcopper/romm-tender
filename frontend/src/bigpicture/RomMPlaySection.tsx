@@ -779,14 +779,14 @@ export const RomMPlaySection: FC<RomMPlaySectionProps> = ({ appId }) => { // NOS
   const emulatorRefusal =
     stranded || fileMissing || startCheckFailed || detail.emulatorStart === null
       ? null
-      : startRefusal(detail.emulatorStart, gameLaunch, canPick, detail.emulatorSource);
+      : startRefusal(detail.emulatorStart, gameLaunch, canPick, detail.emulatorSource, detail.emulatorDataReason);
   const startNotes =
     stranded || fileMissing || startCheckFailed || emulatorRefusal !== null
       ? []
       : [
           ...launchNotes(gameLaunch, detail.emulatorSource),
           ...startRemarkSentences(detail.emulatorStart?.remarks),
-          ...platformSystemNotes(detail.emulatorPlatformSystem),
+          ...platformSystemNotes(detail.emulatorPlatformSystem, detail.emulatorDataReason),
         ];
 
   const warningLine = (testId: string, text: string) => (
