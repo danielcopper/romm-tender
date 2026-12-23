@@ -472,8 +472,8 @@ function platformSystemSentence(reason: EmulatorDataReason | null, answer: Platf
 }
 
 /**
- * What a game's page says of its platform's several systems under Play where
- * nothing refuses the start: that the game is linked into no frontend folder,
+ * What a game's page says of its platform's several systems under its main
+ * button where nothing refuses the start: that the game is linked into no frontend folder,
  * where a download has none of them to land in (#2225 D8), else that its
  * emulators are not established, where the systems list different ones
  * (`dataReason`, #2938 D2).

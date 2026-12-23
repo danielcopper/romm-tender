@@ -1001,7 +1001,7 @@ reasons, worded as one), or any other refusal — and never "no emulator". Where
 a download has none of them to land in (`landing_system` is `null`) and nothing refuses its start, its page says under
 Play that it is linked into none of them, a sentence of its own beside the one a refused download of it says
 ([#2225](https://github.com/danielcopper/romm-tender/issues/2225) D8). Where a download has one of them and they list
-different emulators, that line says that the game's emulators are not established
+different emulators, the page of a game not downloaded yet says under Download that its emulators are not established
 ([#2938](https://github.com/danielcopper/romm-tender/issues/2938) D2). **_Source_ is switched on in Settings › Emulator
 sources, but Tender cannot start games through it yet.** stands on Main once for every switched-on source Tender cannot
 start games through, whether or not it is the one that answers, and is the one source notice drawn smaller and without
