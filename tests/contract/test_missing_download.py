@@ -22,7 +22,7 @@ from _conflict_rules import endpoints_with_rule
 
 from domain.rom_install import InstallOrigin, RomInstall
 
-from ._harness import hold_migration_pending, hold_prune_active, hold_update_in_progress
+from ._harness import drain_background_tasks, hold_migration_pending, hold_prune_active, hold_update_in_progress
 from ._seed import seed_install, seed_rom
 
 # Every download, adoption and removal here lands in RetroDECK's folders.
@@ -136,15 +136,6 @@ async def test_forget_is_refused_where_remove_rom_is(harness, hold, reason):
 # ── Download again ───────────────────────────────────────────────────────────
 
 
-async def _drain_background_tasks() -> None:
-    """Await the fire-and-forget download task(s) ``start_download`` spawned."""
-    for _ in range(6):
-        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
-        if not pending:
-            return
-        await asyncio.gather(*pending, return_exceptions=True)
-
-
 def _seed_moved_download(harness) -> RomInstall:
     """A download recorded outside today's ROM folder, as after a moved folder, served by RomM."""
     seed_rom(harness, _ROM_ID)
@@ -184,7 +175,7 @@ async def test_download_again_keeps_the_old_record_until_it_completes(harness):
 
     assert result["success"] is True
     assert _recorded(harness) == old
-    await _drain_background_tasks()
+    await drain_background_tasks()
     new = _recorded(harness)
     assert new is not None
     assert new.file_path == os.path.join(harness.roms_root, "gba", "game.gba")
@@ -210,7 +201,7 @@ async def test_a_cancelled_download_again_leaves_the_file_missing(harness):
         await asyncio.sleep(0.01)
     harness.endpoints.cancel_download(_ROM_ID)
     release.set()
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     frames = [call.args[1] for call in harness.emit.await_args_list if call.args[0] == "download_progress"]
     assert frames[-1]["status"] == "cancelled"
@@ -224,7 +215,7 @@ async def test_a_failed_download_again_leaves_the_file_missing(harness):
     harness.romm.download_rom_content_side_effect = RuntimeError("connection reset")
 
     await harness.endpoints.start_download(_ROM_ID, False, None, None, False)
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     assert [call.args[0] for call in harness.emit.await_args_list].count("download_failed") == 1
     assert _recorded(harness) == old

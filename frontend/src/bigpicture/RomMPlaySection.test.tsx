@@ -5316,10 +5316,12 @@ describe("RomMPlaySection", () => {
         state: "several",
         source: "retrodeck",
         systems: ["mark3", "mastersystem"],
+        landing_system: null,
         platform: "Master System",
         slug: "sms",
         folder: "sms",
       } as const;
+      const NO_ENTRY = { state: "no_entry", reason: null, entry: null } as const;
       const NOTE =
         "RetroDECK has several systems for Master System (mark3, mastersystem), and Tender links its games into none of them.";
 
@@ -5332,19 +5334,45 @@ describe("RomMPlaySection", () => {
         expect(notes.map((note) => note.textContent)).toContain(NOTE);
       });
 
-      it("where the emulator list could not be given, says so too, with no start to refuse", async () => {
+      it("where the systems list different emulators, says so too and never that no emulator starts the game", async () => {
         const { container } = await mountWith({
           emulatorPlatformSystem: { ...SEVERAL, systems: [...SEVERAL.systems] },
           emulatorDataAvailable: false,
           emulatorDataReason: "platform_systems_several",
           emulatorDataSystem: null,
           emulators: [],
-          emulatorStart: null,
+          emulatorStart: NO_ENTRY,
         });
 
         const notes = [...container.querySelectorAll<HTMLElement>('.romm-play-section-row [data-testid="start-note"]')];
-        expect(notes.map((note) => note.textContent)).toContain(NOTE);
+        expect(notes.map((note) => note.textContent)).toEqual([NOTE]);
         expect(container.querySelector('[data-testid="emulator-refusal"]')).toBeNull();
+      });
+
+      it("where a download has a system but they list different emulators, says that those are not established", async () => {
+        const { container } = await mountWith({
+          emulatorPlatformSystem: { ...SEVERAL, systems: [...SEVERAL.systems], landing_system: "mastersystem" },
+          emulatorDataAvailable: false,
+          emulatorDataReason: "platform_systems_several",
+          emulatorDataSystem: null,
+          emulators: [],
+          emulatorStart: NO_ENTRY,
+        });
+
+        const notes = [...container.querySelectorAll<HTMLElement>('.romm-play-section-row [data-testid="start-note"]')];
+        expect(notes.map((note) => note.textContent)).toEqual([
+          "RetroDECK has several systems for Master System (mark3, mastersystem), so its emulators are not established.",
+        ]);
+        expect(container.querySelector('[data-testid="emulator-refusal"]')).toBeNull();
+      });
+
+      it("says nothing of it where a download has a system to land in", async () => {
+        const { container } = await mountWith({
+          emulatorPlatformSystem: { ...SEVERAL, systems: [...SEVERAL.systems], landing_system: "mastersystem" },
+        });
+
+        const notes = [...container.querySelectorAll<HTMLElement>('.romm-play-section-row [data-testid="start-note"]')];
+        expect(notes.map((note) => note.textContent)).not.toContain(NOTE);
       });
     });
 

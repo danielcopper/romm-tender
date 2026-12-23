@@ -85,17 +85,20 @@ export interface UnlistedSystem {
   installed: boolean;
 }
 
-/** The system a RomM platform is in the source asked: the one taken, several
- *  none of which is taken, switched-off ones, ones this machine has not set up,
+/** The system a RomM platform is in the source asked: the one found,
+ *  several switched-on ones, switched-off ones, ones this machine has not set up,
  *  none the source's frontend has, a slug and a folder that name different
  *  systems, or a platform the resolver cannot match (#2751 D2). `systems` is
- *  every one the state names, each by its key;
+ *  every one the state names, each by its key; `landing_system` the key of the
+ *  system of the answering source a download could land in, `null` where it
+ *  leaves none;
  *  `platform` is RomM's display name, `slug` RomM's slug for it and `folder`
  *  the folder in RomM it was asked with, `null` where it was asked without one. */
 export interface PlatformSystemAnswer {
   state: "found" | "several" | "switched_off" | "not_here" | "no_system" | "unmatched" | "contradicted";
   source: string;
   systems: string[];
+  landing_system: string | null;
   platform: string;
   slug: string;
   folder: string | null;

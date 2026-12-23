@@ -13,11 +13,9 @@ fake.
 
 from __future__ import annotations
 
-import asyncio
-
 import pytest
 
-from ._harness import hold_migration_pending, hold_prune_active
+from ._harness import drain_background_tasks, hold_migration_pending, hold_prune_active
 from ._seed import seed_group_member
 
 # Every download, adoption and removal here lands in RetroDECK's folders.
@@ -25,15 +23,6 @@ pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
 
 _GROUP = "igdb:100:99"
 _APP_ID = 42
-
-
-async def _drain_background_tasks() -> None:
-    """Await the fire-and-forget download task(s) `start_download` spawned."""
-    for _ in range(6):
-        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
-        if not pending:
-            return
-        await asyncio.gather(*pending, return_exceptions=True)
 
 
 def _seed_server_rom(harness, rom_id: int, *, fs_name: str) -> None:
@@ -64,7 +53,7 @@ async def test_start_download_supersedes_installed_sibling(harness):
     with harness.uow_factory() as uow:
         assert uow.rom_installs.get(1) is None
 
-    await _drain_background_tasks()
+    await drain_background_tasks()
     with harness.uow_factory() as uow:
         assert uow.rom_installs.get(2) is not None  # the new version downloaded
 
@@ -79,7 +68,7 @@ async def test_start_download_keeps_a_sibling_bound_to_another_shortcut(harness)
     result = await harness.endpoints.start_download(2)
     assert result["success"] is True
 
-    await _drain_background_tasks()
+    await drain_background_tasks()
     with harness.uow_factory() as uow:
         assert uow.rom_installs.get(1) is not None  # the other shortcut's version kept
         assert uow.rom_installs.get(2) is not None
@@ -112,7 +101,7 @@ async def test_start_download_refuses_a_rom_romm_holds_no_file_for(harness):
     harness.romm.roms[2]["has_file_on_disk"] = False
 
     result = await harness.endpoints.start_download(2)
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     assert result == {
         "success": False,

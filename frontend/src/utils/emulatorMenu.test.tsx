@@ -93,6 +93,28 @@ describe("buildEmulatorMenu", () => {
     expect(its[0]!.text).toBe("RetroDECK has not been set up yet, so its emulators are not established.");
   });
 
+  it("says why there is no list for several systems a download has one of, and refuses no download", () => {
+    const menu = buildEmulatorMenu(
+      baseConfig({
+        emulators: [],
+        emulatorDataAvailable: false,
+        emulatorDataReason: "platform_systems_several",
+        emulatorPlatformSystem: {
+          state: "several",
+          source: "retrodeck",
+          systems: ["mark3", "mastersystem"],
+          landing_system: "mastersystem",
+          platform: "Master System",
+          slug: "sms",
+          folder: "sms",
+        },
+      }),
+    );
+    expect(items(menu)[0]!.text).toBe(
+      "RetroDECK has several systems for Master System (mark3, mastersystem), so its emulators are not established.",
+    );
+  });
+
   it("names the system a game was installed under that the source no longer lists", () => {
     const menu = buildEmulatorMenu(
       baseConfig({

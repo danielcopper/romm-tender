@@ -392,7 +392,13 @@ const PlayButtonControls: FC<PlayButtonProps & { ask: AskDialog }> = ({ appId, a
   const playRefusal =
     startCheckFailed || detail.emulatorStart === null
       ? null
-      : startRefusal(detail.emulatorStart, detail.gameLaunch ?? null, canPick, detail.emulatorSource);
+      : startRefusal(
+          detail.emulatorStart,
+          detail.gameLaunch ?? null,
+          canPick,
+          detail.emulatorSource,
+          detail.emulatorDataReason,
+        );
   const { handlePlayClick, handleResolveConflictClick, handleStopClick, handleUninstallClick, uninstallingRomId } =
     usePlayLaunch({
       appId,

@@ -263,6 +263,13 @@ def _saturn(machine: _Machine) -> None:
         )
 
 
+def _master_system_of_several(machine: _Machine) -> None:
+    """The Master System in two systems, one of which its games download into, and its BIOS on RomM."""
+    several = (SystemPair("esde", "mark3"), SystemPair("esde", "mastersystem"))
+    machine.platform_systems.answers["sms"] = platform_answer(SEVERAL, "sms", several, name="sms")
+    machine.romm.add(1, "sms", "sega_101.bin", _SATURN)
+
+
 def _rows(entry: dict[str, Any]) -> list[dict[str, Any]]:
     return [*entry["files"], *(row for tab in entry["emulator_tabs"] for row in tab.get("rows") or ())]
 
@@ -1429,21 +1436,59 @@ class TestOnlyTheStore:
         assert machine.store_path("switch", "prod.keys").exists()
         assert entry["store_only"] == reason
 
-    async def test_a_platform_of_several_systems_is_linked_nowhere_and_says_so(self, machine):
+    @pytest.mark.parametrize(
+        ("slug", "systems"),
+        [("saturn", ("saturn", "saturnjp")), ("sms", ("mark3", "mastersystem"))],
+    )
+    async def test_a_platform_of_several_systems_is_linked_nowhere_and_says_so(self, machine, slug, systems):
         """#2225 D8: a link lands in one system's place, so several systems take the store only."""
         _saturn(machine)
-        several = (SystemPair("esde", "saturn"), SystemPair("esde", "saturnjp"))
-        machine.platform_systems.answers["saturn"] = platform_answer(SEVERAL, "saturn", several, name="saturn")
-        machine.romm.add(1, "saturn", "sega_101.bin", _SATURN)
+        several = tuple(SystemPair("esde", system) for system in systems)
+        machine.platform_systems.answers[slug] = platform_answer(SEVERAL, slug, several, name=slug)
+        machine.romm.add(1, slug, "sega_101.bin", _SATURN)
 
-        result = await machine.service.download_all_firmware("saturn", "saturn")
-        links = await machine.service.update_bios_links("saturn", "saturn")
-        entry = (await machine.service.get_platform_firmware_status("saturn", "saturn"))["platform"]
+        result = await machine.service.download_all_firmware(slug, slug)
+        links = await machine.service.update_bios_links(slug, slug)
+        entry = (await machine.service.get_platform_firmware_status(slug, slug))["platform"]
 
-        assert machine.store_path("saturn", "sega_101.bin").exists()
+        assert machine.store_path(slug, "sega_101.bin").exists()
         assert [path for path in machine.bios.rglob("*") if path.is_symlink()] == []
         assert (result["placed"], links["placed"]) == (0, 0)
         assert entry["store_only"] == "platform_systems_several"
+
+    @pytest.mark.parametrize(
+        ("press", "more"),
+        [("download_platform_firmware_file", ("sega_101.bin",)), ("download_required_firmware", (_YABA,))],
+    )
+    async def test_a_download_of_several_systems_links_nothing_into_the_one_games_land_in(self, machine, press, more):
+        _saturn(machine)
+        _master_system_of_several(machine)
+
+        result = await getattr(machine.service, press)("sms", "sms", *more)
+
+        assert machine.store_path("sms", "sega_101.bin").exists()
+        assert [path for path in machine.bios.rglob("*") if path.is_symlink()] == []
+        assert (result["downloaded"], result["placed"]) == (1, 0)
+
+    async def test_no_file_is_replaced_for_the_system_games_of_several_land_in(self, machine):
+        _saturn(machine)
+        _master_system_of_several(machine)
+        place = machine.bios / "smsbios.bin"
+        place.write_bytes(b"a wrong image")
+        machine.resolver.declare(
+            "smsbios.bin",
+            required_by=[_YABA],
+            place=str(place),
+            identity_md5=_md5(_SATURN),
+            identity_kind=IDENTITY_FILE,
+            checked="mismatch",
+        )
+
+        with pytest.raises(Refused) as refused:
+            await machine.service.replace_bios_file("sms", "sms", str(place))
+
+        assert refused.value.reason == "not_replaceable"
+        assert place.read_bytes() == b"a wrong image"
 
     async def test_a_game_s_answer_carries_what_its_store_only_line_is_worded_from(self, machine):
         several = (SystemPair("esde", "saturn"), SystemPair("esde", "saturnjp"))
