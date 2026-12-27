@@ -28,7 +28,7 @@ from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any
 
 from domain.firmware_places import plan_link_update, root_over, wanted_refusal
-from domain.firmware_rows import OwnedLinks, StoreCopy, wanted_links, wants_place
+from domain.firmware_rows import OwnedLinks, StoreCopy, leaves_its_folder, wanted_links, wants_place
 from domain.firmware_store import (
     BACKUP_FOLDER,
     STORE_FOLDER,
@@ -268,6 +268,8 @@ class FirmwareStore:
         folder = self._prepare_folder()
         stored = self._stored(platform_slug, platform_folder, name, folder, md5, firmware)
         try:
+            if leaves_its_folder(name):
+                raise PathTraversalError(f"not a name below its folder: {name!r}")
             path = _in_platform_folder(folder, platform_folder, name)
         except PathTraversalError as exc:
             self._logger.error(f"Rejected firmware {name!r} for platform folder {platform_folder!r}: {exc}")

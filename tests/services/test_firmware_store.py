@@ -349,6 +349,37 @@ class TestADownloadLandsInTheStore:
         assert machine.romm.downloads == []
         assert not (machine.tender / "bios" / "dc").exists()
 
+    async def test_a_name_that_is_a_whole_path_is_refused(self, machine):
+        name = str(machine.store_path("saturn", "sega_101.bin"))
+        machine.romm.add(1, "saturn", name, _SATURN)
+
+        with pytest.raises(Refused) as refused:
+            await machine.service.download_platform_firmware_file("saturn", "saturn", name)
+
+        assert refused.value.reason == "path_traversal"
+        assert machine.romm.downloads == []
+        assert list(machine.uow.firmware_store.iter_all()) == []
+
+    async def test_a_link_goes_into_a_folder_that_is_a_link_back_onto_the_bios_folder(self, machine):
+        (machine.bios / "pcsx2").mkdir()
+        folder = machine.bios / "pcsx2" / "bios"
+        folder.symlink_to(machine.bios)
+        machine.core_info.options = [libretro_option("pcsx2_libretro", "LRPS2")]
+        machine.resolver.declare(
+            "bios",
+            required_by=["pcsx2_libretro.so"],
+            place=str(folder),
+            relative_path="pcsx2/bios",
+            declares_directory=True,
+            folder_md5s=frozenset({_md5(b"usa")}),
+        )
+        machine.romm.add(1, "ps2", "SCPH-39001.bin", b"usa")
+
+        await machine.service.download_all_firmware("ps2", "ps2")
+
+        assert list(machine.links()) == [str(folder / "SCPH-39001.bin")]
+        assert os.readlink(machine.bios / "SCPH-39001.bin") == str(machine.store_path("ps2", "SCPH-39001.bin"))
+
     async def test_a_platform_that_leaves_the_store_is_refused(self, machine):
         machine.romm.add(1, "../roms", "sega_101.bin", _SATURN)
 

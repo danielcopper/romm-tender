@@ -2531,9 +2531,10 @@ follows no link, because a game the user keeps on another drive may be linked in
 is the resolver's answer, so no platform slug is joined onto a root. A ZIP member that decodes to a traversal **aborts
 the whole extraction** rather than skipping the offending entry: already-extracted members are cleaned up (no
 half-installed ROM) and the `download_failed` event fires with the error's message, so the UI doesn't hang on
-"downloading". A firmware download refuses with `path_traversal`, raised by the single download
-(`FirmwareDownloader._download_one`) and answered by `Endpoints`; a batch download names that file among its failures
-and carries on.
+"downloading". A firmware `file_name` also has to name a file below the folder it is joined onto
+(`domain/firmware_rows.py::leaves_its_folder`). A firmware download refuses with `path_traversal`, raised by the single
+download (`FirmwareDownloader._download_one`) and answered by `Endpoints`; a batch download names that file among its
+failures and carries on.
 
 #### StartupHealingService notes
 

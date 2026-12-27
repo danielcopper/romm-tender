@@ -96,8 +96,8 @@ def library_file(firmware: Mapping[str, Any]) -> LibraryFirmware:
 def leaves_its_folder(file_name: str) -> bool:
     """Would the server-supplied *file_name* leave the folder it is joined onto, or name the folder itself?
 
-    Such a name can never lie in the store, so no row is made of it; a
-    download of it is refused where the store path is joined.
+    No row is made of such a name, no place in an emulator's folder comes of
+    it, and a download of it is refused before anything is fetched.
     """
     normal = os.path.normpath(file_name) if file_name else ""
     return normal in ("", ".", "..") or normal.startswith(f"..{os.sep}") or os.path.isabs(file_name)
@@ -217,8 +217,14 @@ def unused(copies: Iterable[StoreCopy], placements: Sequence[FirmwarePlacement])
 
 
 def folder_place(placement: FirmwarePlacement, file_name: str) -> str | None:
-    """Where a file named *file_name* lies in the folder *placement* declares, or ``None`` where it names no place."""
-    return os.path.join(placement.place, file_name) if placement.place is not None else None
+    """Where a file named *file_name* lies in the folder *placement* declares, or ``None`` where it names no place.
+
+    Links are not followed: the emulator's folder may itself be one, as
+    RetroDECK's ``<bios>/pcsx2/bios`` is one back to ``<bios>``.
+    """
+    if placement.place is None or leaves_its_folder(file_name):
+        return None
+    return os.path.join(placement.place, os.path.normpath(file_name))
 
 
 def library_payload(file: LibraryFirmware, matched: str | None) -> dict[str, Any]:
