@@ -1,7 +1,4 @@
-"""StartRequestsService — answers a launcher that asks for a start, because no panel handed one over (#2936).
-
-Nothing polls: the loop wakes this service when a launcher rings.
-"""
+"""StartRequestsService — answers a launcher that asks for a start, because no panel handed one over (#2936)."""
 
 from __future__ import annotations
 
@@ -79,15 +76,15 @@ class StartRequestsService:
         # The requests being answered, by name: a second launcher's ring finds the first still waiting.
         self._in_hand: set[str] = set()
         self._answered_since_the_look_began: set[str] = set()
-        self._started_at_ms: dict[int, int] = {}
+        self._asked_without_panel_at_ms: dict[int, int] = {}
         self._answers = BackgroundTasks(logger=config.logger)
 
     def panel_holds_starts(self) -> dict[str, bool]:
         self._panel_starts.note_held()
         return {"success": True}
 
-    def get_starts_without_panel(self) -> dict[str, int]:
-        return {str(app_id): at for app_id, at in self._started_at_ms.items()}
+    def get_start_requests_without_panel(self) -> dict[str, int]:
+        return {str(app_id): at for app_id, at in self._asked_without_panel_at_ms.items()}
 
     async def run(self) -> None:
         """Answer launchers until cancelled, first the ones that asked before this backend was up."""
@@ -165,7 +162,6 @@ class StartRequestsService:
                 raise _NotStarted(PRESS_PLAY_AGAIN)
             self._refuse_while_updating_or_migrating()
             if await self._loop.run_in_executor(None, requests.answer_start, request, start):
-                self._started_at_ms[request.app_id] = request.asked_at * 1000
                 self._logger.info(
                     f"start without the panel: app_id={start.app_id} handed to the launcher, "
                     "with no save sync and no playtime"
@@ -178,6 +174,7 @@ class StartRequestsService:
             if self._panel_starts.held():
                 knows_it = await self._starts.knows_shortcut(request.app_id)
                 raise _NotStarted(PRESS_PLAY_AGAIN if knows_it else UNKNOWN_GAME)
+            self._asked_without_panel_at_ms[request.app_id] = request.asked_at * 1000
             await self._refuse_to_protect_the_users_data()
             await self._starts.prepare_shortcut_start(request.app_id, hand_over)
             return None

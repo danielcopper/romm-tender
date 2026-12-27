@@ -543,8 +543,8 @@ class Endpoints:
         return self._services.start_requests_service.panel_holds_starts()
 
     @route
-    def get_starts_without_panel(self):
-        return self._services.start_requests_service.get_starts_without_panel()
+    def get_start_requests_without_panel(self):
+        return self._services.start_requests_service.get_start_requests_without_panel()
 
     @route
     async def probe_reachability(self):

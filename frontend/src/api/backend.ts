@@ -430,8 +430,8 @@ export type GameStartResult =
   | { success: false; reason: WireReason; message: string; start?: EmulatorStart };
 export const prepareGameStart = endpoint<[number], GameStartResult>("prepare_game_start");
 export const panelHoldsStarts = endpoint<[], { success: true }>("panel_holds_starts");
-export type StartedAtMsByAppId = Record<string, number>;
-export const getStartsWithoutPanel = endpoint<[], StartedAtMsByAppId>("get_starts_without_panel");
+export type AskedAtMsByAppId = Record<string, number>;
+export const getStartRequestsWithoutPanel = endpoint<[], AskedAtMsByAppId>("get_start_requests_without_panel");
 /**
  * `stop_running_game` result. On success the counts describe what the backend's
  * stop ladder did to the processes of the ROM it was called for: `stopped`

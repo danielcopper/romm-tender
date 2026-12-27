@@ -92,15 +92,23 @@ async def test_it_runs_no_save_sync_and_records_no_playtime(press_play, played, 
         assert uow.playtime.get(_ROM) is None
 
 
-async def test_the_panel_is_told_when_it_started(press_play, installed):
+async def test_the_panel_is_told_when_its_launcher_asked(press_play, installed):
     before = int(time.time())
-    assert installed.endpoints.get_starts_without_panel() == {}
+    assert installed.endpoints.get_start_requests_without_panel() == {}
 
     await press_play()
 
-    ((app_id, started_at_ms),) = installed.endpoints.get_starts_without_panel().items()
+    ((app_id, asked_at_ms),) = installed.endpoints.get_start_requests_without_panel().items()
     assert app_id == str(_APP_ID)
-    assert before * 1000 <= started_at_ms <= time.time() * 1000
+    assert before * 1000 <= asked_at_ms <= time.time() * 1000
+
+
+async def test_the_panel_is_told_of_a_refused_one_too(press_play, installed):
+    hold_migration_pending(installed)
+
+    await press_play()
+
+    assert list(installed.endpoints.get_start_requests_without_panel()) == [str(_APP_ID)]
 
 
 async def test_while_a_panel_holds_starts_it_never_starts_a_game(press_play, played, installed):

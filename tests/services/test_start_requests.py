@@ -367,41 +367,64 @@ class TestAStartWithoutAPanel:
         assert "runtime directory" in warning
 
 
-class TestTheStartsWithoutAPanel:
+class TestWhatALauncherAskedForWithoutAPanel:
     """What the panel asks for before it takes a running game over (#2936 D5)."""
 
-    async def test_each_is_told_by_its_shortcut_with_the_moment_the_launcher_asked(self, fixture, caplog):
-        caplog.set_level(logging.INFO)
-        assert fixture.service.get_starts_without_panel() == {}
+    async def test_each_is_told_by_its_shortcut_with_the_moment_the_launcher_asked(self, fixture):
+        assert fixture.service.get_start_requests_without_panel() == {}
         fixture.run()
         fixture.requests.ring(_REQUEST, _OTHER)
-        await fixture.logged(caplog, "app_id=42 handed to the launcher")
-        await fixture.logged(caplog, "app_id=7 handed to the launcher")
+        await fixture.settle(answers=2)
 
-        assert fixture.service.get_starts_without_panel() == {"42": 1_700_000_000_000, "7": 1_700_000_001_000}
+        assert fixture.service.get_start_requests_without_panel() == {"42": 1_700_000_000_000, "7": 1_700_000_001_000}
 
-    async def test_a_later_one_of_the_same_shortcut_replaces_it(self, fixture, caplog):
-        caplog.set_level(logging.INFO)
+    async def test_a_later_one_of_the_same_shortcut_replaces_it(self, fixture):
         fixture.run()
         fixture.requests.ring(_REQUEST)
-        await fixture.logged(caplog, "handed to the launcher")
-        caplog.clear()
+        await fixture.settle()
         fixture.requests.ring(StartRequest(name="42.102.1700000009", app_id=42, asked_at=1700000009))
-        await fixture.logged(caplog, "handed to the launcher")
+        await fixture.settle(answers=2)
 
-        assert fixture.service.get_starts_without_panel() == {"42": 1_700_000_009_000}
+        assert fixture.service.get_start_requests_without_panel() == {"42": 1_700_000_009_000}
 
-    async def test_one_refused_or_no_longer_waited_for_is_none(self, fixture, caplog):
+    async def test_it_is_told_while_the_command_is_still_being_read(self, fixture):
+        fixture.starts.while_preparing = asyncio.Event().wait
+        fixture.run()
+        fixture.requests.ring(_REQUEST)
+        await _until(lambda: fixture.starts.asked)
+
+        assert fixture.requests.started == []
+        assert fixture.service.get_start_requests_without_panel() == {"42": 1_700_000_000_000}
+
+    async def test_a_refused_one_is_told_too(self, fixture):
+        fixture.migration.pending = True
+
+        assert await fixture.refusal() == MIGRATION_PENDING
+        assert fixture.service.get_start_requests_without_panel() == {"42": 1_700_000_000_000}
+
+    async def test_one_refused_because_a_panel_took_the_starts_over_meanwhile_is_told_too(self, fixture):
+        async def panel_finishes_loading() -> None:
+            fixture.panel.is_held = True
+
+        fixture.starts.while_preparing = panel_finishes_loading
+
+        assert await fixture.refusal() == PRESS_PLAY_AGAIN
+        assert fixture.service.get_start_requests_without_panel() == {"42": 1_700_000_000_000}
+
+    async def test_one_whose_launcher_gave_up_meanwhile_is_told_too(self, fixture, caplog):
         caplog.set_level(logging.INFO)
         fixture.requests.gone.add(_REQUEST)
         fixture.run()
         fixture.requests.ring(_REQUEST)
         await fixture.logged(caplog, "the launcher no longer waits")
-        fixture.panel.is_held = True
-        fixture.requests.ring(_OTHER)
-        await fixture.settle()
 
-        assert fixture.service.get_starts_without_panel() == {}
+        assert fixture.service.get_start_requests_without_panel() == {"42": 1_700_000_000_000}
+
+    async def test_one_that_finds_a_panel_holding_starts_is_not_told(self, fixture):
+        fixture.panel.is_held = True
+
+        assert await fixture.refusal() == PRESS_PLAY_AGAIN
+        assert fixture.service.get_start_requests_without_panel() == {}
 
 
 class TestWhatIsRefused:

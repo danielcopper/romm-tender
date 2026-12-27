@@ -11,7 +11,7 @@ const backendMock = vi.hoisted(() => ({
   recordSessionStart: vi.fn().mockResolvedValue({ success: true }),
   getAppIdRomIdMap: vi.fn(),
   finalizeGameSession: vi.fn(),
-  getStartsWithoutPanel: vi.fn().mockResolvedValue({}),
+  getStartRequestsWithoutPanel: vi.fn().mockResolvedValue({}),
   logInfo: vi.fn(),
   logWarn: vi.fn(),
   logError: vi.fn(),
@@ -200,8 +200,8 @@ describe("planAdoption — the reload reconcile matrix", () => {
     crumbs: { appId: number; romId: number; startMs: number }[],
     running: number[],
     tracked?: number[],
-    startsWithoutPanel: Record<string, number> = {},
-  ) => planAdoption(crumbs, running, new Set(tracked ?? []), resolveRomId, NOW, startsWithoutPanel);
+    askedWithoutPanel: Record<string, number> = {},
+  ) => planAdoption(crumbs, running, new Set(tracked ?? []), resolveRomId, NOW, askedWithoutPanel);
 
   it("decides nothing from nothing", () => {
     expect(plan([], [])).toEqual({ adopted: [], restamped: [], orphans: [] });
@@ -229,7 +229,7 @@ describe("planAdoption — the reload reconcile matrix", () => {
     });
   });
 
-  it("re-stamps a running app whose attestation is older than its last start without a panel (#2936)", () => {
+  it("re-stamps a running app whose attestation is older than what a launcher last asked for without a panel (#2936)", () => {
     const crumb = { appId: APP_ID, romId: OTHER_ROM_ID, startMs: 5_000 };
 
     expect(plan([crumb], [APP_ID], [], { [APP_ID]: 6_000 })).toEqual({
@@ -245,7 +245,7 @@ describe("planAdoption — the reload reconcile matrix", () => {
     expect(plan([crumb], [555], [], { "555": 6_000 }).restamped).toEqual([{ appId: 555, romId: 99, startMs: NOW }]);
   });
 
-  it("adopts an attestation newer than the last start without a panel, or of another app", () => {
+  it("adopts an attestation newer than what a launcher last asked for without a panel, or of another app", () => {
     const crumb = { appId: APP_ID, romId: ROM_ID, startMs: 5_000 };
 
     expect(plan([crumb], [APP_ID], [], { [APP_ID]: 4_000, [OTHER_APP_ID]: 6_000 }).adopted).toEqual([crumb]);
@@ -818,7 +818,7 @@ describe("sessionManager reload adoption", () => {
     });
 
     it("counts from the panel's load, though an older session left its breadcrumb", async () => {
-      vi.mocked(backend.getStartsWithoutPanel).mockResolvedValueOnce({ [String(APP_ID)]: 50_000 });
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockResolvedValueOnce({ [String(APP_ID)]: 50_000 });
 
       await initSessionManager();
 
@@ -827,7 +827,7 @@ describe("sessionManager reload adoption", () => {
     });
 
     it("is adopted as attested where the panel saw a later start of it", async () => {
-      vi.mocked(backend.getStartsWithoutPanel).mockResolvedValueOnce({ [String(APP_ID)]: 4_000 });
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockResolvedValueOnce({ [String(APP_ID)]: 4_000 });
 
       await initSessionManager();
 
@@ -836,7 +836,7 @@ describe("sessionManager reload adoption", () => {
     });
 
     it("is adopted as attested where the backend cannot say, and that is logged", async () => {
-      vi.mocked(backend.getStartsWithoutPanel).mockRejectedValueOnce(new Error("broke"));
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockRejectedValueOnce(new Error("broke"));
 
       await initSessionManager();
 
@@ -846,7 +846,7 @@ describe("sessionManager reload adoption", () => {
     });
 
     it("is adopted as attested where the backend does not answer in time, and that is logged", async () => {
-      vi.mocked(backend.getStartsWithoutPanel).mockReturnValueOnce(new Promise(() => undefined));
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockReturnValueOnce(new Promise(() => undefined));
 
       const init = initSessionManager();
       await vi.advanceTimersByTimeAsync(4_999);
@@ -863,7 +863,7 @@ describe("sessionManager reload adoption", () => {
 
       await initSessionManager();
 
-      expect(backend.getStartsWithoutPanel).not.toHaveBeenCalled();
+      expect(backend.getStartRequestsWithoutPanel).not.toHaveBeenCalled();
     });
   });
 

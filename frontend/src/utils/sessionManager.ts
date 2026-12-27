@@ -15,13 +15,13 @@ import {
   recordSessionStart,
   getAppIdRomIdMap,
   finalizeGameSession,
-  getStartsWithoutPanel,
+  getStartRequestsWithoutPanel,
   isEndpointFailure,
   logInfo,
   logWarn,
   logError,
   debugLog,
-  type StartedAtMsByAppId,
+  type AskedAtMsByAppId,
 } from "../api/backend";
 import { saveSyncToastBody } from "./saveSyncToast";
 import { setMigrationStatus } from "./migrationStore";
@@ -466,7 +466,7 @@ export interface AdoptionPlan {
  *   would open a marker on a different row and leave the original dangling (the
  *   rule #1621 established for the stop path — an `appId → romId` binding is 1:1
  *   at any instant but not stable over time).
- * - attested AND running, but started without a panel since (`startsWithoutPanel`)
+ * - attested AND running, but a launcher asked without a panel since (`askedWithoutPanel`)
  *   → re-stamped like the next one: the crumb attests an older session.
  * - running, ours, but unattested → re-stamped: adopted with the marker moved to
  *   `nowMs`, a truthful lower bound, and attested afterwards so a later reload
@@ -497,7 +497,7 @@ export function planAdoption(
   tracked: ReadonlySet<number>,
   resolveRomId: (appId: number) => number | null,
   nowMs: number,
-  startsWithoutPanel: StartedAtMsByAppId,
+  askedWithoutPanel: AskedAtMsByAppId,
 ): AdoptionPlan {
   const running = new Set(runningAppIds);
   const adopted: ActiveSession[] = [];
@@ -507,7 +507,7 @@ export function planAdoption(
     const { appId, romId, startMs } = crumb;
     if (tracked.has(appId)) continue;
     if (!running.has(appId)) orphans.push(crumb);
-    else if (startMs < (startsWithoutPanel[String(appId)] ?? 0)) {
+    else if (startMs < (askedWithoutPanel[String(appId)] ?? 0)) {
       restamped.push({ appId, romId: resolveRomId(appId) ?? romId, startMs: nowMs });
     } else adopted.push(crumb);
   }
@@ -522,11 +522,11 @@ export function planAdoption(
   return { adopted, restamped, orphans };
 }
 
-async function readStartsWithoutPanel(): Promise<StartedAtMsByAppId> {
+async function readStartRequestsWithoutPanel(): Promise<AskedAtMsByAppId> {
   try {
-    return await withTimeout(getStartsWithoutPanel(), LOCAL_CALL_LIMIT_MS);
+    return await withTimeout(getStartRequestsWithoutPanel(), LOCAL_CALL_LIMIT_MS);
   } catch (e) {
-    logError(`Failed to read which games started without a panel: ${e}`);
+    logError(`Failed to read which starts launchers asked for without a panel: ${e}`);
     return {};
   }
 }
@@ -561,8 +561,8 @@ async function adoptOrphanedSessions(): Promise<void> {
   );
 
   const runningAppIds = reading.apps.map((app) => app.appid);
-  const startsWithoutPanel = crumbs.some((crumb) => runningAppIds.includes(crumb.appId))
-    ? await readStartsWithoutPanel()
+  const askedWithoutPanel = crumbs.some((crumb) => runningAppIds.includes(crumb.appId))
+    ? await readStartRequestsWithoutPanel()
     : {};
   const { adopted, restamped, orphans } = planAdoption(
     crumbs,
@@ -570,7 +570,7 @@ async function adoptOrphanedSessions(): Promise<void> {
     new Set(activeSessions.keys()),
     getRomIdForApp,
     Date.now(),
-    startsWithoutPanel,
+    askedWithoutPanel,
   );
 
   const recovered = [...adopted, ...restamped];
