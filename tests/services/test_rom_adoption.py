@@ -965,11 +965,12 @@ class TestAdopt:
     @pytest.mark.parametrize("names", [["a/b", "Game"], ["Game", "a/b"]], ids=["folder", "file"])
     async def test_a_name_that_is_not_one_component_is_no_target(self, h, names):
         coerced = [(name, True) for name in names]
+        detail = _single_file_detail()
         with (
             patch("services.rom_adoption.service.coerce_safe_component", side_effect=coerced),
             pytest.raises(PathTraversalError),
         ):
-            h.service._resolve_target(_single_file_detail())
+            h.service._resolve_target(detail)
 
 
 # ── verify ───────────────────────────────────────────────────────────────
