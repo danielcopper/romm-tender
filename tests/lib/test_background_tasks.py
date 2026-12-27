@@ -3,16 +3,37 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import gc
 import logging
+import signal
 import weakref
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from lib.background_tasks import BackgroundTasks
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
 
 
 def _tasks(logger: logging.Logger) -> BackgroundTasks:
     return BackgroundTasks(logger=logger)
+
+
+@contextlib.contextmanager
+def _bounded(seconds: float) -> Iterator[None]:
+    """Raise ``TimeoutError`` past *seconds* even where the block never yields, so no timer of the loop can run."""
+
+    def out_of_time(*_: object) -> None:
+        raise TimeoutError(f"still running after {seconds} s")
+
+    before = signal.signal(signal.SIGALRM, out_of_time)
+    signal.setitimer(signal.ITIMER_REAL, seconds)
+    try:
+        yield
+    finally:
+        signal.setitimer(signal.ITIMER_REAL, 0)
+        signal.signal(signal.SIGALRM, before)
 
 
 class TestHolding:
@@ -179,6 +200,21 @@ class TestShutdown:
         await asyncio.wait_for(tasks.shutdown(), 5)
 
         assert late[0].cancelled()
+        assert len(tasks) == 0
+
+    async def test_a_task_that_has_just_ended_and_is_still_held_does_not_keep_it_waiting(self, logger):
+        tasks = _tasks(logger)
+
+        async def ends_at_once() -> None:
+            return
+
+        task = tasks.spawn(ends_at_once(), "noop")
+        await asyncio.sleep(0)
+        assert (task.done(), len(tasks)) == (True, 1)
+
+        with _bounded(2):
+            await tasks.shutdown()
+
         assert len(tasks) == 0
 
     async def test_nothing_held_returns_at_once(self, logger):
