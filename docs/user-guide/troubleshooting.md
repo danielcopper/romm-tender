@@ -467,14 +467,31 @@ To find the files, open the game's detail page — the **ROM File** section show
 ### Play says "Couldn't start the game"
 
 **Symptom**: Pressing Play — Tender's or Steam's own — starts nothing, and a notification says _"Tender isn't responding
-— couldn't start the game."_ or _"Couldn't start the game: …"_ with what went wrong.
+— couldn't start the game."_ or _"Couldn't start the game: …"_ with what went wrong. Where Tender's panel is not loaded
+in Steam, a small window says it instead and closes by itself after 15 seconds.
 
 **What happened**: Tender starts every game itself, at the moment you press Play: it asks the emulator source how the
 game starts and hands that to the game's shortcut for that one start. When Tender does not answer, or something stops it
 from handing the start over, nothing starts — a shortcut started without Tender runs nothing.
 
-**Fix**: Make sure Tender is running (its panel opens in the QAM) and press Play again. If the message names something
-else, it says what stood in the way.
+**Fix**: Make sure Tender is running (`systemctl --user status romm-tender`) and press Play again. If the message names
+something else, it says what stood in the way. If the window says **Press Play again**, Tender's panel took over while
+the game was starting: press Play once more, and the save sync runs before the game as usual.
+
+On a system with neither `zenity` nor `kdialog` there is no window: nothing starts, and only Tender's log
+(`journalctl --user -u romm-tender`) names the reason, where Tender was running to refuse the start.
+
+### A game started, but its saves were not synced
+
+**Symptom**: A game started from Steam's library without a check of its saves before it, and its playtime is missing
+from Tender.
+
+**What happened**: Tender's panel was not there: it was still loading, right after Steam started, or could not be loaded
+into Steam. The game starts all the same, but only the panel syncs saves around a game and records playtime.
+
+**Fix**: Nothing is lost. If the panel loads while you play, it counts from then on and syncs the saves when you stop.
+Otherwise the next sync of the game uploads what you played; if the save on RomM changed in the meantime too, Tender
+reports a conflict and you choose which to keep. If Tender's panel stays away from the QAM, restart Steam.
 
 ### Play asks whether to launch with local saves
 

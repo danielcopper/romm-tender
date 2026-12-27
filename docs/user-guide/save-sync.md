@@ -17,7 +17,10 @@ checks if the server has a newer save and downloads it. When you stop playing, i
 > and **Cancel** starts nothing. When the sync before the start is not done after about fifteen seconds, the start does
 > not go ahead by itself: a **Waiting for Save Sync** dialog says why it is held up and lets you **Wait**, **Play
 > Anyway** — which stops the sync — or **Cancel**
-> ([Play is waiting for a save sync](troubleshooting.md#play-is-waiting-for-a-save-sync)).
+> ([Play is waiting for a save sync](troubleshooting.md#play-is-waiting-for-a-save-sync)). While Tender's panel is not
+> loaded in Steam, a game starts without the sync before it, and without the one after it unless the panel loads while
+> you play
+> ([A game started, but its saves were not synced](troubleshooting.md#a-game-started-but-its-saves-were-not-synced)).
 
 Sync uses a **newest-wins** model with a hash-divergence guard:
 

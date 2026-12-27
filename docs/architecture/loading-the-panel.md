@@ -182,8 +182,9 @@ When the backend restarts while Steam keeps running — a reinstall, `systemctl 
 `Restart=always` after a crash — the panel the previous process loaded stays in Steam. It carries the previous process's
 token, so the new server refuses its socket, and the new injector finds the marker and loads nothing over it. The game
 page's Tender section stays at "Loading..." in a panel built before panels read the close codes below, and says that
-Tender was restarted in one that reads them — and a game launched from Steam starts without Tender: no save sync around
-it and no playtime.
+Tender was restarted in one that reads them — and a game launched from Steam does not start: such a panel still watches
+Steam's starts, and refuses the ones of the shortcuts it knows because it reaches no backend. Its word that it holds
+starts went with the connection it had ([A start no panel holds](core-emulator-selection.md#a-start-no-panel-holds)).
 
 **How the backend knows.** Whenever the injector finds a marker, it asks whose it is. Its own instance means a panel it
 loaded — the ordinary case after the debugger connection was lost and re-attached — and is left alone. Any other

@@ -216,8 +216,9 @@ sentence `startingSourceOffSentence` (`frontend/src/utils/emulatorSourceWording.
 source is always RetroDECK, the one with `starts_games`, and RetroDECK's is the only sentence there; a kind with no
 sentence of its own says only that it is switched off. A switched-on source that starts games takes the start over, and
 one that does not starts nothing, so it lifts no refusal. Where the starting source is not detected at all, the start
-goes ahead: a source that is not listed has no switch to turn back on. While the backend is not running nothing hands a
-start its command, so a start from Steam's library starts nothing at all
+goes ahead: a source that is not listed has no switch to turn back on. A start with no panel is refused for the switch
+by the backend itself ([A start no panel holds](#a-start-no-panel-holds)). While the backend is not running nothing
+gives a start its command, so a start from Steam's library starts nothing at all
 ([The start](#the-start-one-command-handed-over-for-one-start)).
 
 Where the check cannot tell — no answer within `LOCAL_CALL_LIMIT_MS`, a call that fails, or a detection of the sources
@@ -573,10 +574,46 @@ created at the start (D6).
 
 The shortcut's launch options are its appId, and the answer names them; the panel sets them back before the start (D16).
 Steam starts `tender-rom-launcher <appId>`, which ignores every word after the appId, claims the file by renaming it,
-removes it and runs the command in its folder; with no file, or one older than 30 seconds, it starts nothing and says so
-on its error output (D11 — what it says to the player is #2230's). A refusal of `prepare_game_start` stops the start:
-`not_found` for a game with no shortcut, `not_installed`, `cannot_start` with the game's `start` where its entry cannot
-start it or the resolver gives no complete command, and `start_unavailable` where the command cannot be handed over.
+removes it and runs the command in its folder; with no file, or one older than 30 seconds, it asks the backend
+([below](#a-start-no-panel-holds)). A refusal of `prepare_game_start` stops the start: `not_found` for a game with no
+shortcut, `not_installed`, `cannot_start` with the game's `start` where its entry cannot start it or the resolver gives
+no complete command, and `start_unavailable` where the command cannot be handed over.
+
+### A start no panel holds
+
+A panel **holds starts** once it watches Steam's starts and knows the appIds of Tender's shortcuts. Without one — none
+is loaded, its start-up check did not let it mount, or it is still loading — Steam's Play goes straight to the launcher,
+which finds no hand-over and asks the backend itself ([#2936](https://github.com/danielcopper/romm-tender/issues/2936)).
+The game then starts with the command `prepare_game_start` would have handed over
+(`GameStartService.prepare_shortcut_start`), with **no save sync and no playtime**. What that means for the saves is
+[Save-file sync](save-file-sync-architecture.md#a-start-no-panel-holds)'s.
+
+**The panel says it holds starts (D1).** It calls `panel_holds_starts` once its launch interceptor is registered and the
+appId map is in the registry, which start-up fills before it loads the metadata; a panel whose map read keeps failing
+never says it. The word is kept on the connection the call came on (`HostConnection.holds_starts`) and counts only while
+that is the live one, so it goes with a panel that disconnects, is displaced, or was a previous backend's;
+`frontend/src/utils/startsHeld.ts` gives it again on every new connection. While it counts, a launcher that asks is
+refused with "Press Play again", also where the word comes while its command is being read.
+
+**The launcher asks through a folder (D3)**, `<runtime dir>/start-requests`, the user's alone, and no key to the backend
+is on disk. `bin/tender-rom-launcher` makes a FIFO there named `<appId>.<pid>.<second>`, holds it open, and writes one
+byte into the FIFO `bell` beside it, which the backend's event loop watches (`services/start_requests.py`,
+`StartRequestsAdapter` in `adapters/start_handover.py`): nothing polls. The answer goes into the request's own FIFO, as
+words each ended by a NUL: `start`, with the command in `<request>.command` in the hand-over's format, or `refused` and
+the sentence for the player. The backend looks through the folder when it starts, so a start pressed before that is
+answered as soon as it is up. A FIFO nobody reads cannot be opened for writing, so a launcher that gave up or is gone is
+known as such: nothing starts from its request, and what it left is removed.
+
+**What refuses it.** In this order: a panel that holds starts, a running update, a pending RetroDECK migration — its
+detection runs afresh, as at every start — a switched-off starting source (D4), a running cleanup, and whatever refuses
+`prepare_game_start` for the game. Sources that cannot be detected refuse too: there is nobody to ask. The sentences
+that the panel words elsewhere are `domain/start_request.py`'s here; the others are the refusal's own message.
+
+**What the player sees (D2).** The launcher waits 15 seconds, which also covers a backend that crashed and is started
+again. Then, or on a refusal, it starts nothing and shows the sentence in a small window that closes after 15 seconds:
+`zenity`, else `kdialog`, else only its error output. The sentence is passed as plain text, never as markup or an
+option. Steam starts the launcher with its own `LD_LIBRARY_PATH` and `LD_PRELOAD`; the window program runs without them,
+the game with them.
 
 ## Application: a start asks, a shortcut carries nothing
 

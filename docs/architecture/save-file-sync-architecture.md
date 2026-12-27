@@ -2579,6 +2579,24 @@ session (#1589).
 original `recordSessionStart` or an adoption re-stamp) — the client never invents an end time for a session whose stop
 it did not see.
 
+### A start no panel holds
+
+While no panel holds starts, the backend starts the game for the launcher itself
+([Core and emulator selection](core-emulator-selection.md#a-start-no-panel-holds),
+[#2936](https://github.com/danielcopper/romm-tender/issues/2936)). Such a start runs **no pre-launch sync**, opens no
+session and records no playtime.
+
+- **Where a panel loads while the game runs**, it takes the session over as after a reload: the game is running, ours
+  and unattested, so it counts playtime from then on and syncs the saves after the game (D5).
+- **Where none does**, the saves the game wrote stay on the device until the next sync. If the server's save changed
+  too, that sync finds both sides changed and reports a conflict, and overwrites nothing
+  ([Conflict resolution](#conflict-resolution));
+  `tests/contract/test_start_without_panel.py::test_the_next_sync_after_it_reports_a_conflict_and_overwrites_nothing`
+  runs it through.
+
+A start is never let past the pre-launch sync this way while a panel holds starts: the launcher is refused and the
+player asked to press Play again (D1).
+
 ### Steam display
 
 Steam natively tracks playtime for non-Steam shortcuts. No additional work is needed — Steam's built-in tracking handles

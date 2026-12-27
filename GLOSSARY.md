@@ -515,9 +515,13 @@ The **start command** is how a game starts with the entry in effect: the resolve
 path, as Tender runs it ([#2221](https://github.com/danielcopper/romm-tender/issues/2221) D1, D2). It is asked at every
 start and stored nowhere (D7). An entry the resolver gives no **complete** command for is **not startable through Tender
 yet**, with the resolver's reason. The **start hand-over** is that command, given to `tender-rom-launcher` for one start
-only: a file in Tender's runtime directory the launcher claims, removes and runs; no hand-over, no start (D11, D15).
-_Avoid_: "bake" and "safely-bakeable" — they named writing a command into a shortcut and Tender's own rule for which
-commands could be written; Tender does neither (D7, D20).
+only: a file in Tender's runtime directory the launcher claims, removes and runs (D15). A panel **holds starts** once it
+watches Steam's starts and knows the appIds of Tender's shortcuts, and says so to the backend; while it does, no
+hand-over means no start. While none does, the launcher makes a **start request**: it asks the backend for the command
+itself, and the game starts with no save sync and no playtime
+([#2936](https://github.com/danielcopper/romm-tender/issues/2936) D1, D3). _Avoid_: "bake" and "safely-bakeable" — they
+named writing a command into a shortcut and Tender's own rule for which commands could be written; Tender does neither
+(D7, D20).
 
 ### Missing download / forget a download
 
