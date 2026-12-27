@@ -21,10 +21,10 @@ readonly ANSWER_WAIT=15
 readonly WINDOW_STAYS=15
 
 readonly NOT_RESPONDING="Tender isn't responding — couldn't start the game."
-readonly NOT_SET_UP="This shortcut is not set up for this version of Tender yet. Start Steam once while Tender is running, then press Play again."
+readonly NOT_SET_UP="This shortcut is not set up for this version of Tender yet. Restart Steam while Tender is running, then press Play again."
 
 window_was_shown_by() {
-    local status=0 began=${EPOCHREALTIME//[!0-9]/}
+    local status=0 not_shown=1 began=${EPOCHREALTIME//[!0-9]/}
     # Steam's own libraries and its overlay are for the game; a program of
     # the system's may not start with them.
     (
@@ -32,10 +32,13 @@ window_was_shown_by() {
         timeout -k 2 "$WINDOW_STAYS" "$@" >/dev/null
     ) || status=$?
     if ((${EPOCHREALTIME//[!0-9]/} - began > 500000)); then
-        case $status in 0 | 1 | 124 | 137) return 0 ;; esac
+        case $status in
+        0 | 124 | 137) return 0 ;;
+        1) not_shown=0 ;;
+        esac
     fi
     echo "tender-rom-launcher: $1 ended with status $status" >&2
-    return 1
+    return "$not_shown"
 }
 
 # Refuse the start where the player sees it, as far as the machine has a
@@ -65,7 +68,7 @@ run_command_in() {
     local -a record=()
     mapfile -d '' -t record <"$1" || true
     rm -f -- "$1" || true
-    ((${#record[@]} >= 2)) || refuse_in_window "Couldn't start the game: the start Tender handed over names no program."
+    ((${#record[@]} >= 2)) || refuse_in_window "Couldn't start the game: Tender's command for it is missing or incomplete. Press Play again."
     cd -- "${record[0]}" || refuse_in_window "Couldn't start the game: the folder it starts in, ${record[0]}, can't be opened."
     shopt -s execfail
     set +e

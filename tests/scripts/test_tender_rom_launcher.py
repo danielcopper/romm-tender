@@ -38,8 +38,10 @@ _NOT_RESPONDING = "Tender isn't responding — couldn't start the game."
 
 _NOT_SET_UP = (
     "This shortcut is not set up for this version of Tender yet. "
-    "Start Steam once while Tender is running, then press Play again."
+    "Restart Steam while Tender is running, then press Play again."
 )
+
+_NO_COMMAND = "Couldn't start the game: Tender's command for it is missing or incomplete. Press Play again."
 
 _PANEL_SENTENCES = Path(__file__).resolve().parents[2] / "frontend" / "src" / "utils" / "launchOptionsReconcile.ts"
 
@@ -268,7 +270,7 @@ class TestACommandThatCannotRun:
         _hand_over(tmp_path, tmp_path)
 
         assert launcher.run(_APP_ID).returncode == 1
-        assert "names no program" in _shown(launcher)
+        assert _shown(launcher) == f"--text={_NO_COMMAND}"
 
     def test_an_answered_start_whose_command_is_gone_is_said_in_the_window(
         self, tmp_path: Path, backend: _Backend
@@ -282,7 +284,7 @@ class TestACommandThatCannotRun:
         process.communicate(timeout=30)
 
         assert process.returncode == 1
-        assert "names no program" in _shown(launcher)
+        assert _shown(launcher) == f"--text={_NO_COMMAND}"
 
 
 def _left_behind(runtime: Path) -> list[str]:
@@ -486,8 +488,18 @@ class TestTheWindow:
         assert "<qt>No.</qt>" in (launcher.shown("kdialog") or [])
         assert f"zenity ended with status {then.split()[-1]}" in result.stderr
 
-    @pytest.mark.parametrize("then", ["/bin/sleep 0.8; exit 1", "exec /bin/sleep 60"], ids=["closed", "timed out"])
-    def test_a_window_that_was_shown_is_not_shown_again(self, tmp_path: Path, backend: _Backend, then: str) -> None:
+    @pytest.mark.parametrize(
+        ("then", "logged"),
+        [
+            ("/bin/sleep 0.8; exit 0", False),
+            ("/bin/sleep 0.8; exit 1", True),
+            ("exec /bin/sleep 60", False),
+        ],
+        ids=["confirmed", "closed, or failed slowly", "timed out"],
+    )
+    def test_a_window_that_was_shown_is_not_shown_again(
+        self, tmp_path: Path, backend: _Backend, then: str, logged: bool
+    ) -> None:
         launcher = Launcher(tmp_path, runtime=tmp_path, window_stays=1)
         launcher.add_window_program("zenity", then=then)
         launcher.add_window_program("kdialog")
@@ -495,7 +507,8 @@ class TestTheWindow:
         result = self._refused(launcher, backend, "No.")
 
         assert launcher.shown("kdialog") is None
-        assert "status" not in result.stderr
+        assert ("zenity ended with status 1" in result.stderr) == logged
+        assert ("status" in result.stderr) == logged
 
     @pytest.mark.parametrize("program", ["zenity", "kdialog"])
     def test_the_window_program_starts_without_steams_loader_variables(
