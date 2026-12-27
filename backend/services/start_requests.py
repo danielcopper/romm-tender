@@ -1,13 +1,5 @@
 """StartRequestsService — answers a launcher that asks for a start, because no panel handed one over (#2936).
 
-A panel that holds starts hands every command over before Steam starts the
-shortcut, so a launcher that asks was started past it: no panel is loaded, or
-the one loading does not know Tender's shortcuts yet. The game then starts with
-the command it would have got from the panel, after the checks that protect the
-user's data and settings (D4), but with no save sync and no playtime. Where a
-panel does hold starts the launcher is told to press Play again, so this is no
-way past the save sync (D1).
-
 Nothing polls: the loop wakes this service when a launcher rings.
 """
 
@@ -19,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from domain.start_request import (
     COULD_NOT_START,
+    MIGRATION_PENDING,
     NOT_DOWNLOADED,
     PRESS_PLAY_AGAIN,
     UNKNOWN_GAME,
@@ -26,7 +19,7 @@ from domain.start_request import (
     start_refusal_sentence,
 )
 from lib.background_tasks import BackgroundTasks
-from lib.conflict_rules import MIGRATION_MESSAGE, UPDATE_MESSAGE
+from lib.conflict_rules import UPDATE_MESSAGE
 from lib.errors import Refused
 
 if TYPE_CHECKING:
@@ -38,10 +31,14 @@ if TYPE_CHECKING:
         PanelStarts,
         SessionMigrationReader,
         ShortcutStarts,
+        Sleeper,
         StartRequests,
         StartSourceReader,
         UpdateInProgressFn,
     )
+
+
+_LISTEN_AGAIN_SECONDS = 30
 
 
 class _NotStarted(Exception):
@@ -62,13 +59,12 @@ class StartRequestsServiceConfig:
     start_source: StartSourceReader
     migration: SessionMigrationReader
     update_in_progress: UpdateInProgressFn
+    sleeper: Sleeper
     loop: asyncio.AbstractEventLoop
     logger: logging.Logger
 
 
 class StartRequestsService:
-    """Answers launchers, and takes the panel's word that it holds starts."""
-
     def __init__(self, *, config: StartRequestsServiceConfig) -> None:
         self._requests = config.requests
         self._panel_starts = config.panel_starts
@@ -76,24 +72,33 @@ class StartRequestsService:
         self._start_source = config.start_source
         self._migration_reader = config.migration
         self._update_in_progress = config.update_in_progress
+        self._sleeper = config.sleeper
         self._loop = config.loop
         self._logger = config.logger
         self._rung = asyncio.Event()
         # The requests being answered, by name: a second launcher's ring finds the first still waiting.
         self._in_hand: set[str] = set()
+        self._answered_since_the_look_began: set[str] = set()
+        self._started_at_ms: dict[int, int] = {}
         self._answers = BackgroundTasks(logger=config.logger)
 
     def panel_holds_starts(self) -> dict[str, bool]:
-        """Take the panel's word that it holds starts, for as long as the connection of this call stands (D1)."""
         self._panel_starts.note_held()
         return {"success": True}
+
+    def get_starts_without_panel(self) -> dict[str, int]:
+        return {str(app_id): at for app_id, at in self._started_at_ms.items()}
 
     async def run(self) -> None:
         """Answer launchers until cancelled, first the ones that asked before this backend was up."""
         requests = self._requests
         if requests is None:
+            self._logger.warning(
+                "This session has no runtime directory (XDG_RUNTIME_DIR), so no launcher can ask Tender for a start: "
+                "without the panel no game starts"
+            )
             return
-        bell = await self._loop.run_in_executor(None, requests.listen)
+        bell = await self._listen(requests)
         self._loop.add_reader(bell, self._ring, requests)
         try:
             while True:
@@ -108,18 +113,37 @@ class StartRequestsService:
         """Stop answering; a launcher left without an answer is the next backend's, for as long as it waits."""
         await self._answers.shutdown()
 
+    async def _listen(self, requests: StartRequests) -> int:
+        failed = False
+        while True:
+            try:
+                bell = await self._loop.run_in_executor(None, requests.listen)
+            except OSError as exc:
+                if not failed:
+                    self._logger.error(
+                        f"Launchers cannot ask Tender for a start in {requests.folder}: {exc}. Without the panel no "
+                        f"game starts; trying again every {_LISTEN_AGAIN_SECONDS} seconds"
+                    )
+                failed = True
+                await self._sleeper.sleep(_LISTEN_AGAIN_SECONDS)
+                continue
+            if failed:
+                self._logger.info(f"Launchers can ask Tender for a start in {requests.folder} now")
+            return bell
+
     def _ring(self, requests: StartRequests) -> None:
         requests.silence()
         self._rung.set()
 
     async def _take_waiting(self, requests: StartRequests) -> None:
+        self._answered_since_the_look_began.clear()
         try:
             waiting = await self._loop.run_in_executor(None, requests.waiting)
         except OSError as exc:
             self._logger.warning(f"Could not read which starts launchers ask for: {exc}")
             return
         for request in waiting:
-            if request.name not in self._in_hand:
+            if request.name not in self._in_hand | self._answered_since_the_look_began:
                 self._in_hand.add(request.name)
                 self._answers.spawn(self._answer(requests, request), f"start request {request.name}")
 
@@ -127,50 +151,58 @@ class StartRequestsService:
         try:
             sentence = await self._start(requests, request)
             if sentence is not None:
-                self._logger.info(f"start without the panel: app_id={request.app_id} refused: {sentence}")
                 await self._loop.run_in_executor(None, requests.answer_refusal, request, sentence)
         finally:
             self._in_hand.discard(request.name)
+            self._answered_since_the_look_began.add(request.name)
 
     async def _start(self, requests: StartRequests, request: StartRequest) -> str | None:
         """Start the game, or answer what the player reads instead."""
 
         async def hand_over(start: PreparedStart) -> None:
-            # Asked again: the panel may have finished loading while the command was read.
-            self._refuse_while_the_panel_holds_starts()
+            # Asked again: the panel may have finished loading, and an update or a migration begun, meanwhile.
+            if self._panel_starts.held():
+                raise _NotStarted(PRESS_PLAY_AGAIN)
+            self._refuse_while_updating_or_migrating()
             if await self._loop.run_in_executor(None, requests.answer_start, request, start):
+                self._started_at_ms[request.app_id] = request.asked_at * 1000
                 self._logger.info(
-                    f"start without the panel: app_id={start.app_id} started, with no save sync and no playtime"
+                    f"start without the panel: app_id={start.app_id} handed to the launcher, "
+                    "with no save sync and no playtime"
                 )
             else:
                 self._logger.info(f"start without the panel: app_id={start.app_id}: the launcher no longer waits")
 
+        why = ""
         try:
-            self._refuse_while_the_panel_holds_starts()
+            if self._panel_starts.held():
+                knows_it = await self._starts.knows_shortcut(request.app_id)
+                raise _NotStarted(PRESS_PLAY_AGAIN if knows_it else UNKNOWN_GAME)
             await self._refuse_to_protect_the_users_data()
             await self._starts.prepare_shortcut_start(request.app_id, hand_over)
+            return None
         except _NotStarted as refusal:
-            return str(refusal)
+            sentence = str(refusal)
         except Refused as refusal:
-            return _sentence(refusal)
+            sentence = _sentence(refusal)
+            why = f" ({refusal.reason}: {refusal.message})"
         except Exception:
             self._logger.exception(f"start without the panel: app_id={request.app_id} failed")
-            return COULD_NOT_START
-        return None
+            sentence = COULD_NOT_START
+        self._logger.info(f"start without the panel: app_id={request.app_id} refused: {sentence}{why}")
+        return sentence
 
-    def _refuse_while_the_panel_holds_starts(self) -> None:
-        if self._panel_starts.held():
-            raise _NotStarted(PRESS_PLAY_AGAIN)
-
-    async def _refuse_to_protect_the_users_data(self) -> None:
-        """The launch check's own refusals (D4). RetroDECK's home is looked at afresh, as the panel does per start."""
+    def _refuse_while_updating_or_migrating(self) -> None:
         if self._update_in_progress():
             raise _NotStarted(UPDATE_MESSAGE)
-        # A pending one is known without the refresh, which would count its files first.
-        if not self._migration_reader.is_retrodeck_migration_pending():
-            await self._migration_reader.refresh_state()
         if self._migration_reader.is_retrodeck_migration_pending():
-            raise _NotStarted(MIGRATION_MESSAGE)
+            raise _NotStarted(MIGRATION_PENDING)
+
+    async def _refuse_to_protect_the_users_data(self) -> None:
+        # A pending migration is known without the refresh, which would count its files first.
+        self._refuse_while_updating_or_migrating()
+        await self._migration_reader.refresh_state()
+        self._refuse_while_updating_or_migrating()
         switched_off = (await self._start_source.check_start_source())["switched_off"]
         if switched_off is not None:
             raise _NotStarted(source_off_sentence(switched_off))

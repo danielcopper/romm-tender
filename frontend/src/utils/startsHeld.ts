@@ -1,9 +1,3 @@
-/**
- * The panel's word to the backend that it holds Steam's starts of Tender's
- * shortcuts (#2936 D1). Until the backend has it, a start goes through without
- * the panel, with no save sync and no playtime.
- */
-
 import { logError, panelHoldsStarts } from "../api/backend";
 import { isConnectionLost, onHostConnected } from "../api/host";
 import { detach } from "./detach";

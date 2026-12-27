@@ -79,11 +79,7 @@ _calling: contextvars.ContextVar[HostConnection] = contextvars.ContextVar("calli
 
 
 def note_the_calling_panel_holds_starts() -> None:
-    """Take, inside a call, the word of the panel that made it that it holds Steam's starts.
-
-    The word is the connection's and goes with it: a panel that reconnects
-    gives it again. Raises ``LookupError`` outside a call.
-    """
+    """Raises ``LookupError`` outside a call."""
     _calling.get().holds_starts = True
 
 

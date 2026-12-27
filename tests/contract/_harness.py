@@ -278,7 +278,9 @@ def build_contract_harness(tmp_path: Any, *, installed_program: bool = False) ->
         download_release_asset=fake_downloads,
         transient_units=fake_units,
         journal=fake_journal,
-        start_requests=StartRequestsAdapter(folder=str(session_runtime_dir / PACKAGE_NAME / START_REQUESTS_FOLDER)),
+        start_requests=StartRequestsAdapter(
+            folder=str(session_runtime_dir / PACKAGE_NAME / START_REQUESTS_FOLDER), logger=logger
+        ),
         tender_folder=TenderFolderAdapter(
             settings=result.stores.settings,
             user_home=str(tmp_path / "home"),

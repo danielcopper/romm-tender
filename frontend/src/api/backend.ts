@@ -429,8 +429,9 @@ export type GameStartResult =
   | { success: true; app_id: number; launch_options: string; prune_lease_token: string }
   | { success: false; reason: WireReason; message: string; start?: EmulatorStart };
 export const prepareGameStart = endpoint<[number], GameStartResult>("prepare_game_start");
-/** The panel's word that it holds Steam's starts, kept by the backend for the connection it comes on (#2936). */
 export const panelHoldsStarts = endpoint<[], { success: true }>("panel_holds_starts");
+export type StartedAtMsByAppId = Record<string, number>;
+export const getStartsWithoutPanel = endpoint<[], StartedAtMsByAppId>("get_starts_without_panel");
 /**
  * `stop_running_game` result. On success the counts describe what the backend's
  * stop ladder did to the processes of the ROM it was called for: `stopped`

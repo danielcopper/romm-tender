@@ -9,33 +9,41 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 from typing import TYPE_CHECKING, Any
 
 import pytest
 from fakes.fake_panel_starts import FakePanelStarts
 from fakes.running_loop import running_loop
+from fakes.system_time import FakeSleeper
 
 from domain.start_command import PreparedStart
 from domain.start_request import (
     COULD_NOT_START,
+    MIGRATION_PENDING,
     NOT_DOWNLOADED,
     PRESS_PLAY_AGAIN,
     UNKNOWN_GAME,
     StartRequest,
 )
-from lib.conflict_rules import MIGRATION_MESSAGE, UPDATE_MESSAGE
+from lib.conflict_rules import UPDATE_MESSAGE
 from lib.errors import NotInstalled, Refused
 from services.start_requests import StartRequestsService, StartRequestsServiceConfig
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
 
-_REQUEST = StartRequest(name="42.100.1700000000", app_id=42)
-_OTHER = StartRequest(name="7.101.1700000001", app_id=7)
+_REQUEST = StartRequest(name="42.100.1700000000", app_id=42, asked_at=1700000000)
+_OTHER = StartRequest(name="7.101.1700000001", app_id=7, asked_at=1700000001)
 
 
 class _Requests:
+    folder = "/run/user/1000/romm-tender/start-requests"
+
     def __init__(self) -> None:
+        self.deaf = 0
+        self.hold_the_look: threading.Event | None = None
+        self.held_looks = 0
         self.asked: list[StartRequest] = []
         self.gone: set[StartRequest] = set()
         self.started: list[tuple[StartRequest, PreparedStart]] = []
@@ -51,6 +59,9 @@ class _Requests:
         os.write(self._write, b".")
 
     def listen(self) -> int:
+        if self.deaf:
+            self.deaf -= 1
+            raise PermissionError("no")
         return self._read
 
     def silence(self) -> None:
@@ -66,17 +77,25 @@ class _Requests:
         if self.unreadable:
             self.unreadable -= 1
             raise PermissionError("no")
-        return tuple(self.asked)
+        found = tuple(self.asked)
+        if self.hold_the_look is not None:
+            self.held_looks += 1
+            assert self.hold_the_look.wait(5)
+        return found
+
+    def _answer(self, request: StartRequest) -> None:
+        if request in self.asked:
+            self.asked.remove(request)
 
     def answer_start(self, request: StartRequest, start: PreparedStart) -> bool:
-        self.asked.remove(request)
+        self._answer(request)
         if request in self.gone:
             return False
         self.started.append((request, start))
         return True
 
     def answer_refusal(self, request: StartRequest, sentence: str) -> bool:
-        self.asked.remove(request)
+        self._answer(request)
         self.refused.append((request, sentence))
         return True
 
@@ -85,7 +104,11 @@ class _Starts:
     def __init__(self) -> None:
         self.error: Exception | None = None
         self.asked: list[int] = []
+        self.unknown: set[int] = set()
         self.while_preparing: Callable[[], Awaitable[None]] | None = None
+
+    async def knows_shortcut(self, app_id: int) -> bool:
+        return app_id not in self.unknown
 
     async def prepare_shortcut_start(self, app_id: int, hand_over: Callable[[PreparedStart], Awaitable[None]]) -> None:
         self.asked.append(app_id)
@@ -130,6 +153,7 @@ class _Fixture:
         self.source = _Source()
         self.migration = _Migration()
         self.updating = False
+        self.sleeper = FakeSleeper()
         self.service = StartRequestsService(
             config=StartRequestsServiceConfig(
                 requests=self.requests,
@@ -138,6 +162,7 @@ class _Fixture:
                 start_source=self.source,
                 migration=self.migration,
                 update_in_progress=lambda: self.updating,
+                sleeper=self.sleeper,
                 loop=running_loop(),
                 logger=logging.getLogger("test_start_requests"),
             )
@@ -150,6 +175,15 @@ class _Fixture:
     async def settle(self, *, answers: int = 1) -> None:
         async with asyncio.timeout(5):
             while len(self.requests.started) + len(self.requests.refused) < answers:
+                await asyncio.sleep(0.005)
+
+    async def logged(self, caplog: pytest.LogCaptureFixture, text: str) -> str:
+        """The first record that holds *text*, once it is there."""
+        async with asyncio.timeout(5):
+            while True:
+                for record in caplog.records:
+                    if text in record.getMessage():
+                        return record.getMessage()
                 await asyncio.sleep(0.005)
 
     async def end(self) -> None:
@@ -176,16 +210,23 @@ async def fixture():
     await built.end()
 
 
+async def _until(true: Callable[[], object]) -> None:
+    async with asyncio.timeout(5):
+        while not true():
+            await asyncio.sleep(0.005)
+
+
 class TestAStartWithoutAPanel:
     async def test_it_is_handed_the_command_of_its_shortcut(self, fixture, caplog):
         fixture.run()
         with caplog.at_level(logging.INFO):
             fixture.requests.ring(_REQUEST)
-            await fixture.settle()
+            line = await fixture.logged(caplog, "with no save sync and no playtime")
 
         ((request, start),) = fixture.requests.started
         assert (request, start.app_id, start.argv) == (_REQUEST, 42, ("/bin/true",))
-        assert "with no save sync and no playtime" in caplog.text
+        assert "handed to the launcher" in line
+        assert "started" not in line
 
     async def test_one_asked_for_before_the_backend_was_up_is_answered_at_once(self, fixture):
         fixture.requests.asked.append(_REQUEST)
@@ -228,16 +269,46 @@ class TestAStartWithoutAPanel:
             fixture.requests.ring(_REQUEST)
             fixture.requests.ring(_OTHER)
             await fixture.settle()
+            await fixture.logged(caplog, "the launcher no longer waits")
 
         assert [request for request, _start in fixture.requests.started] == [_OTHER]
         assert fixture.requests.refused == []
-        assert "the launcher no longer waits" in caplog.text
 
-    async def test_nothing_looks_at_the_folder_while_nobody_asks(self, fixture):
+    async def test_a_look_begun_before_the_answer_went_out_answers_nothing_twice(self, fixture, caplog):
+        caplog.set_level(logging.INFO)
+        prepared = asyncio.Event()
+        fixture.starts.while_preparing = prepared.wait
         fixture.run()
-        await asyncio.sleep(0.2)
+        fixture.requests.ring(_REQUEST)
+        await _until(lambda: fixture.starts.asked)
+        overtaken = threading.Event()
+        fixture.requests.hold_the_look = overtaken
+        fixture.requests.ring()
+        await _until(lambda: fixture.requests.held_looks)
+
+        prepared.set()
+        await fixture.logged(caplog, "handed to the launcher")
+        fixture.requests.hold_the_look = None
+        overtaken.set()
+        fixture.requests.ring(_OTHER)
+        await fixture.settle(answers=2)
+
+        assert fixture.starts.asked == [42, 7]
+        assert [request for request, _start in fixture.requests.started] == [_REQUEST, _OTHER]
+
+    async def test_nothing_looks_at_the_folder_while_nobody_asks(self, fixture, monkeypatch):
+        fixture.run()
+        await _until(lambda: fixture.requests.looks)
+        loop = asyncio.get_running_loop()
+        now = loop.time
+
+        monkeypatch.setattr(loop, "time", lambda: now() + 3600)
+        await asyncio.sleep(0.05)
 
         assert fixture.requests.looks == 1
+        assert fixture.sleeper.calls == []
+        fixture.requests.ring(_REQUEST)
+        await fixture.settle()
 
     async def test_a_folder_that_cannot_be_read_once_does_not_end_the_answering(self, fixture):
         fixture.requests.unreadable = 1
@@ -251,6 +322,20 @@ class TestAStartWithoutAPanel:
 
         assert len(fixture.requests.started) == 1
 
+    async def test_a_folder_that_cannot_be_set_up_is_named_in_the_log_and_tried_again(self, fixture, caplog):
+        fixture.requests.deaf = 2
+        fixture.requests.asked.append(_REQUEST)
+        with caplog.at_level(logging.INFO):
+            fixture.run()
+            await fixture.settle()
+
+        (error,) = [record.getMessage() for record in caplog.records if record.levelno == logging.ERROR]
+        assert _Requests.folder in error
+        assert "no game starts" in error
+        assert len(fixture.sleeper.calls) == 2
+        assert min(fixture.sleeper.calls) >= 1
+        assert len(fixture.requests.started) == 1
+
     async def test_ending_the_backend_closes_the_folder(self, fixture):
         fixture.run()
         fixture.requests.ring(_REQUEST)
@@ -260,7 +345,7 @@ class TestAStartWithoutAPanel:
 
         assert fixture.requests.closed
 
-    async def test_without_a_runtime_directory_nothing_runs(self):
+    async def test_without_a_runtime_directory_nothing_runs_and_the_log_says_so_once(self, caplog):
         service = StartRequestsService(
             config=StartRequestsServiceConfig(
                 requests=None,
@@ -269,12 +354,54 @@ class TestAStartWithoutAPanel:
                 start_source=_Source(),
                 migration=_Migration(),
                 update_in_progress=lambda: False,
+                sleeper=FakeSleeper(),
                 loop=running_loop(),
                 logger=logging.getLogger("test_start_requests"),
             )
         )
 
-        await asyncio.wait_for(service.run(), 1)
+        with caplog.at_level(logging.WARNING):
+            await asyncio.wait_for(service.run(), 1)
+
+        (warning,) = [record.getMessage() for record in caplog.records]
+        assert "runtime directory" in warning
+
+
+class TestTheStartsWithoutAPanel:
+    """What the panel asks for before it takes a running game over (#2936 D5)."""
+
+    async def test_each_is_told_by_its_shortcut_with_the_moment_the_launcher_asked(self, fixture, caplog):
+        caplog.set_level(logging.INFO)
+        assert fixture.service.get_starts_without_panel() == {}
+        fixture.run()
+        fixture.requests.ring(_REQUEST, _OTHER)
+        await fixture.logged(caplog, "app_id=42 handed to the launcher")
+        await fixture.logged(caplog, "app_id=7 handed to the launcher")
+
+        assert fixture.service.get_starts_without_panel() == {"42": 1_700_000_000_000, "7": 1_700_000_001_000}
+
+    async def test_a_later_one_of_the_same_shortcut_replaces_it(self, fixture, caplog):
+        caplog.set_level(logging.INFO)
+        fixture.run()
+        fixture.requests.ring(_REQUEST)
+        await fixture.logged(caplog, "handed to the launcher")
+        caplog.clear()
+        fixture.requests.ring(StartRequest(name="42.102.1700000009", app_id=42, asked_at=1700000009))
+        await fixture.logged(caplog, "handed to the launcher")
+
+        assert fixture.service.get_starts_without_panel() == {"42": 1_700_000_009_000}
+
+    async def test_one_refused_or_no_longer_waited_for_is_none(self, fixture, caplog):
+        caplog.set_level(logging.INFO)
+        fixture.requests.gone.add(_REQUEST)
+        fixture.run()
+        fixture.requests.ring(_REQUEST)
+        await fixture.logged(caplog, "the launcher no longer waits")
+        fixture.panel.is_held = True
+        fixture.requests.ring(_OTHER)
+        await fixture.settle()
+
+        assert fixture.service.get_starts_without_panel() == {}
 
 
 class TestWhatIsRefused:
@@ -283,6 +410,12 @@ class TestWhatIsRefused:
 
         assert await fixture.refusal() == PRESS_PLAY_AGAIN
         assert fixture.starts.asked == []
+
+    async def test_a_shortcut_without_a_game_is_told_so_rather_than_to_press_play_again(self, fixture):
+        fixture.panel.is_held = True
+        fixture.starts.unknown.add(42)
+
+        assert await fixture.refusal() == UNKNOWN_GAME
 
     async def test_a_panel_that_takes_the_starts_over_meanwhile_refuses_it_too(self, fixture):
         async def panel_finishes_loading() -> None:
@@ -297,21 +430,37 @@ class TestWhatIsRefused:
 
         assert await fixture.refusal() == UPDATE_MESSAGE
 
+    async def test_an_update_that_begins_while_the_command_is_read_refuses_it_too(self, fixture):
+        async def update_begins() -> None:
+            fixture.updating = True
+
+        fixture.starts.while_preparing = update_begins
+
+        assert await fixture.refusal() == UPDATE_MESSAGE
+
+    async def test_a_migration_found_while_the_command_is_read_refuses_it_too(self, fixture):
+        async def migration_is_found() -> None:
+            fixture.migration.pending = True
+
+        fixture.starts.while_preparing = migration_is_found
+
+        assert await fixture.refusal() == MIGRATION_PENDING
+
     async def test_with_a_migration_pending_nothing_starts(self, fixture):
         fixture.migration.pending = True
 
-        assert await fixture.refusal() == MIGRATION_MESSAGE
+        assert await fixture.refusal() == MIGRATION_PENDING
         assert fixture.starts.asked == []
 
     async def test_retrodecks_home_is_looked_at_afresh(self, fixture):
         fixture.migration.found_by_the_look = True
 
-        assert await fixture.refusal() == MIGRATION_MESSAGE
+        assert await fixture.refusal() == MIGRATION_PENDING
 
     async def test_with_the_source_switched_off_nothing_starts(self, fixture):
         fixture.source.switched_off = "retrodeck"
 
-        assert await fixture.refusal() == "RetroDECK is switched off in Settings › Emulator sources."
+        assert (await fixture.refusal()).startswith("RetroDECK is switched off in Settings › Emulator sources")
         assert fixture.starts.asked == []
 
     async def test_a_source_that_cannot_be_read_starts_nothing(self, fixture):
@@ -336,3 +485,15 @@ class TestWhatIsRefused:
         fixture.starts.error = error
 
         assert await fixture.refusal() == sentence
+
+    async def test_the_log_names_the_refusals_reason_beside_the_sentence(self, fixture, caplog):
+        start = {"state": "cannot_start", "reason": "frontend_build_unread", "entry": "mGBA"}
+        fixture.starts.error = Refused("cannot_start", "ROM 1 cannot start with mGBA", start=start)
+
+        with caplog.at_level(logging.INFO):
+            sentence = await fixture.refusal()
+
+        line = await fixture.logged(caplog, "refused")
+        assert sentence in line
+        assert "cannot_start" in line
+        assert "ROM 1 cannot start with mGBA" in line

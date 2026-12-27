@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import os
+import time
 from typing import TYPE_CHECKING, Any
 
 import pytest
@@ -33,8 +34,6 @@ _APP_ID = _ROM
 
 
 class _Commands:
-    """The resolver's command for every game: *argv*."""
-
     def __init__(self, *argv: str) -> None:
         self._argv = argv
 
@@ -44,7 +43,6 @@ class _Commands:
 
 @pytest.fixture
 def played(tmp_path) -> Path:
-    """The file the started game writes."""
     return tmp_path / "played"
 
 
@@ -94,6 +92,17 @@ async def test_it_runs_no_save_sync_and_records_no_playtime(press_play, played, 
         assert uow.playtime.get(_ROM) is None
 
 
+async def test_the_panel_is_told_when_it_started(press_play, installed):
+    before = int(time.time())
+    assert installed.endpoints.get_starts_without_panel() == {}
+
+    await press_play()
+
+    ((app_id, started_at_ms),) = installed.endpoints.get_starts_without_panel().items()
+    assert app_id == str(_APP_ID)
+    assert before * 1000 <= started_at_ms <= time.time() * 1000
+
+
 async def test_while_a_panel_holds_starts_it_never_starts_a_game(press_play, played, installed):
     assert installed.endpoints.panel_holds_starts() == {"success": True}
 
@@ -105,7 +114,7 @@ async def test_while_a_panel_holds_starts_it_never_starts_a_game(press_play, pla
 
 
 @pytest.mark.parametrize("hold", [hold_migration_pending, hold_update_in_progress])
-async def test_a_condition_that_refuses_the_panels_start_refuses_it_too(press_play, played, installed, hold):
+async def test_a_pending_migration_and_a_running_update_refuse_it(press_play, played, installed, hold):
     hold(installed)
 
     result = await press_play()

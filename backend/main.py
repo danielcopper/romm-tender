@@ -540,12 +540,11 @@ class Endpoints:
 
     @route
     def panel_holds_starts(self):
-        """The panel's word that it holds Steam's starts of Tender's shortcuts (#2936 D1).
-
-        Given once it watches them and knows the shortcuts' appIds, and again
-        on every new connection: the word goes with the connection of the call.
-        """
         return self._services.start_requests_service.panel_holds_starts()
+
+    @route
+    def get_starts_without_panel(self):
+        return self._services.start_requests_service.get_starts_without_panel()
 
     @route
     async def probe_reachability(self):

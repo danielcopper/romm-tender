@@ -936,6 +936,9 @@ class StartRequests(Protocol):
     ``close`` touch only the descriptor; a service calls the rest off the loop.
     """
 
+    @property
+    def folder(self) -> str: ...
+
     def listen(self) -> int: ...
 
     def silence(self) -> None: ...

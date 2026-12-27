@@ -12,6 +12,7 @@ of that is the real adapter, in ``tests/adapters/test_start_requests.py`` too.
 
 from __future__ import annotations
 
+import logging
 import os
 import signal
 import stat
@@ -171,7 +172,7 @@ class _Backend:
     """The backend's half: answers every request the launcher makes, once, through the real adapter."""
 
     def __init__(self, runtime: Path) -> None:
-        self.adapter = StartRequestsAdapter(folder=str(_requests(runtime)))
+        self.adapter = StartRequestsAdapter(folder=str(_requests(runtime)), logger=logging.getLogger("test_launcher"))
         self.answered: list[bool] = []
         self._threads: list[threading.Thread] = []
         self._stop = threading.Event()

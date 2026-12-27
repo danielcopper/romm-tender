@@ -190,7 +190,6 @@ class HostServer:
 
     @property
     def panel_holds_starts(self) -> bool:
-        """Did the panel connected right now say that it holds Steam's starts?"""
         return self._connection is not None and not self._connection.closed and self._connection.holds_starts
 
     async def wait_connected(self) -> None:

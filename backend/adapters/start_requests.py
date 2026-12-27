@@ -11,6 +11,8 @@ from adapters.start_record import END, FILE_MODE, own_folder, write_record
 from domain.start_request import start_request
 
 if TYPE_CHECKING:
+    import logging
+
     from domain.start_command import PreparedStart
     from domain.start_request import StartRequest
 
@@ -24,8 +26,9 @@ _LEFTOVER_AFTER_SECONDS = 60
 class StartRequestsAdapter:
     """Reads what launchers ask for in their folder, and answers each one under its own name."""
 
-    def __init__(self, *, folder: str) -> None:
-        self._folder = folder
+    def __init__(self, *, folder: str, logger: logging.Logger) -> None:
+        self.folder = folder
+        self._logger = logger
         self._bell = -1
 
     def listen(self) -> int:
@@ -34,8 +37,8 @@ class StartRequestsAdapter:
         The bell stays in the folder when this closes: a launcher that found it
         gone between looking and ringing would leave a plain file in its place.
         """
-        own_folder(self._folder)
-        path = os.path.join(self._folder, _BELL)
+        own_folder(self.folder)
+        path = os.path.join(self.folder, _BELL)
         if os.path.lexists(path) and not stat.S_ISFIFO(os.lstat(path).st_mode):
             os.unlink(path)
         with contextlib.suppress(FileExistsError):
@@ -58,19 +61,18 @@ class StartRequestsAdapter:
     def waiting(self) -> tuple[StartRequest, ...]:
         """Every request whose launcher still waits; what a launcher that is gone left behind is removed."""
         waiting: list[StartRequest] = []
-        for name in sorted(os.listdir(self._folder)):
+        for name in sorted(os.listdir(self.folder)):
             if name == _BELL:
                 continue
             request = start_request(name)
             if request is None:
                 self._remove_leftover(name)
                 continue
-            answer = self._open_answer(request)
-            if answer is None:
-                self._forget(request)
-                continue
-            os.close(answer)
-            waiting.append(request)
+            try:
+                if self._is_waited_for(request):
+                    waiting.append(request)
+            except OSError as exc:
+                self._logger.warning(f"Could not look at the start request {name}: {exc}")
         return tuple(waiting)
 
     def answer_start(self, request: StartRequest, start: PreparedStart) -> bool:
@@ -81,7 +83,7 @@ class StartRequestsAdapter:
         """
         answer = self._open_answer(request)
         if answer is None:
-            self._forget(request)
+            self._remove_unless_answered(request)
             return False
         try:
             command = self._path(request) + _COMMAND_SUFFIX
@@ -94,7 +96,7 @@ class StartRequestsAdapter:
         """Tell the launcher that asked why nothing starts; ``False`` where it no longer waits."""
         answer = self._open_answer(request)
         if answer is None:
-            self._forget(request)
+            self._remove_unless_answered(request)
             return False
         try:
             return self._say(request, answer, "refused", sentence.replace(END, ""))
@@ -102,7 +104,15 @@ class StartRequestsAdapter:
             os.close(answer)
 
     def _path(self, request: StartRequest) -> str:
-        return os.path.join(self._folder, request.name)
+        return os.path.join(self.folder, request.name)
+
+    def _is_waited_for(self, request: StartRequest) -> bool:
+        answer = self._open_answer(request)
+        if answer is None:
+            self._remove_unless_answered(request)
+            return False
+        os.close(answer)
+        return True
 
     def _open_answer(self, request: StartRequest) -> int | None:
         """The request's FIFO, open for writing; ``None`` where no launcher reads it."""
@@ -125,17 +135,23 @@ class StartRequestsAdapter:
         try:
             os.write(answer, "".join(word + END for word in words).encode("utf-8", errors="replace"))
         except BrokenPipeError:
-            self._forget(request)
+            self._remove_command(request)
             return False
         return True
 
-    def _forget(self, request: StartRequest) -> None:
-        for path in (self._path(request), self._path(request) + _COMMAND_SUFFIX):
-            with contextlib.suppress(FileNotFoundError):
-                os.unlink(path)
+    def _remove_unless_answered(self, request: StartRequest) -> None:
+        try:
+            os.unlink(self._path(request))
+        except FileNotFoundError:
+            return
+        self._remove_command(request)
+
+    def _remove_command(self, request: StartRequest) -> None:
+        with contextlib.suppress(FileNotFoundError):
+            os.unlink(self._path(request) + _COMMAND_SUFFIX)
 
     def _remove_leftover(self, name: str) -> None:
-        path = os.path.join(self._folder, name)
+        path = os.path.join(self.folder, name)
         with contextlib.suppress(OSError):
             if time.time() - os.lstat(path).st_mtime > _LEFTOVER_AFTER_SECONDS:
                 os.unlink(path)

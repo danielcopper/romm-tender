@@ -574,6 +574,26 @@ class TestAStartNoPanelPrepares:
 
         assert [(start.app_id, start.folder, start.argv, start.create_folder)] == handover.handed
 
+    async def test_a_cleanup_cannot_start_while_it_is_handed_over(self):
+        uow = FakeUnitOfWork()
+        _seed(uow)
+        conflicts = _make_prune_conflicts()
+        during: list[int] = []
+
+        async def hand_over(_start: PreparedStart) -> None:
+            during.append(conflicts.conflicting_operations)
+
+        await _service(uow, prune_conflicts=conflicts).prepare_shortcut_start(_APP_ID, hand_over)
+
+        assert during == [1]
+
+    async def test_it_knows_the_shortcuts_of_tenders_games(self):
+        uow = FakeUnitOfWork()
+        _seed(uow)
+        service = _service(uow)
+
+        assert (await service.knows_shortcut(_APP_ID), await service.knows_shortcut(5)) == (True, False)
+
     async def test_it_takes_no_lease(self):
         uow = FakeUnitOfWork()
         _seed(uow)

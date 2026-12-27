@@ -667,9 +667,11 @@ class SessionMigrationReader(Protocol):
 class ShortcutStarts(Protocol):
     """Prepares the start a launcher asks for, consumed by StartRequestsService.
 
-    The composition root satisfies this with ``GameStartService``, whose method
-    says what it raises.
+    The composition root satisfies this with ``GameStartService``, whose
+    ``prepare_shortcut_start`` says what it raises.
     """
+
+    async def knows_shortcut(self, app_id: int) -> bool: ...
 
     async def prepare_shortcut_start(
         self, app_id: int, hand_over: Callable[[PreparedStart], Awaitable[None]]

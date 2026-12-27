@@ -545,7 +545,7 @@ def bootstrap(
             StartHandoverAdapter(folder=directories.handover_dir) if directories.handover_dir is not None else None
         ),
         start_requests=(
-            StartRequestsAdapter(folder=directories.start_requests_dir)
+            StartRequestsAdapter(folder=directories.start_requests_dir, logger=logger)
             if directories.start_requests_dir is not None
             else None
         ),

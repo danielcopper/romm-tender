@@ -521,31 +521,38 @@ class TestThePanelsWordThatItHoldsStarts:
 
     async def test_a_word_answered_late_on_a_displaced_connection_does_not_count_for_the_new_one(self, running_host):
         """The call's own connection is told, not whichever is live once it runs."""
+        endpoints = running_host.endpoints
         first = await WsTestClient.connect(running_host.port, running_host.token, session="panel-1")
-        await first.call(1, "echo", ["settle"])
-        displaced = running_host.server._connection
+        await first.send_json({"type": "call", "id": 1, "method": "holds_starts_once_released", "args": []})
+        await asyncio.wait_for(endpoints.entered.wait(), 5)
         second = await WsTestClient.connect(running_host.port, running_host.token, session="panel-2")
         try:
             await second.call(1, "echo", ["settle"])
+            await asyncio.wait_for(endpoints.cancelled.wait(), 5)
 
-            await displaced._run_call(9, "holds_starts", [])
+            endpoints.released.set()
+            await asyncio.wait_for(endpoints.word_given.wait(), 5)
 
-            assert displaced.holds_starts is True
             assert running_host.server.panel_holds_starts is False
         finally:
+            endpoints.released.set()
             await first.close()
             await second.close()
 
     async def test_a_connection_being_closed_no_longer_has_it(self, running_host):
-        """The server lets go of a closed connection only once its reading ends."""
+        """The server lets go of a closed connection only once its calls have ended."""
+        endpoints = running_host.endpoints
         client = await WsTestClient.connect(running_host.port, running_host.token)
         try:
             await client.call(1, "holds_starts", [])
-            connection = running_host.server._connection
+            await client.send_json({"type": "call", "id": 2, "method": "holds_starts_once_released", "args": []})
+            await asyncio.wait_for(endpoints.entered.wait(), 5)
 
-            await connection.close(1000)
+            await client.send_raw(build_frame(OPCODE_CLOSE, _close_payload(CLOSE_NORMAL), mask=b"\x01\x02\x03\x04"))
+            await asyncio.wait_for(endpoints.cancelled.wait(), 5)
 
-            assert running_host.server._connection is connection
+            assert running_host.events.connected
             assert running_host.server.panel_holds_starts is False
         finally:
+            endpoints.released.set()
             await client.close()

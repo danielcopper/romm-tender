@@ -43,6 +43,8 @@ class FakeEndpoints:
         self.calls: list[tuple[str, tuple[Any, ...]]] = []
         self.entered = asyncio.Event()
         self.cancelled = asyncio.Event()
+        self.released = asyncio.Event()
+        self.word_given = asyncio.Event()
 
     @route
     async def echo(self, value: Any) -> dict[str, Any]:
@@ -85,6 +87,18 @@ class FakeEndpoints:
     @route
     def holds_starts(self) -> None:
         note_the_calling_panel_holds_starts()
+
+    @route
+    async def holds_starts_once_released(self) -> None:
+        """Gives its word only once released, though its connection went meanwhile."""
+        self.entered.set()
+        try:
+            await self.released.wait()
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            await self.released.wait()
+        note_the_calling_panel_holds_starts()
+        self.word_given.set()
 
     @route
     async def _private(self) -> None:

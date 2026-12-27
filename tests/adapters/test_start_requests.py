@@ -7,6 +7,7 @@ in ``tests/scripts/test_tender_rom_launcher.py``.
 
 from __future__ import annotations
 
+import logging
 import os
 import select
 import stat
@@ -23,7 +24,11 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
     from pathlib import Path
 
-_REQUEST = StartRequest(name="42.100.1700000000", app_id=42)
+_REQUEST = StartRequest(name="42.100.1700000000", app_id=42, asked_at=1700000000)
+
+
+def _adapter(folder: Path) -> StartRequestsAdapter:
+    return StartRequestsAdapter(folder=str(folder), logger=logging.getLogger("test_start_requests_adapter"))
 
 
 def _prepared(folder: Path, *, create_folder: bool = False) -> PreparedStart:
@@ -37,7 +42,7 @@ def folder(tmp_path) -> Path:
 
 @pytest.fixture
 def adapter(folder) -> Iterator[StartRequestsAdapter]:
-    requests = StartRequestsAdapter(folder=str(folder))
+    requests = _adapter(folder)
     requests.listen()
     yield requests
     requests.close()
@@ -73,7 +78,7 @@ class TestTheBell:
         assert stat.S_IMODE((folder / "bell").stat().st_mode) == 0o600
 
     def test_it_is_readable_after_a_ring_and_not_again_until_the_next(self, folder):
-        requests = StartRequestsAdapter(folder=str(folder))
+        requests = _adapter(folder)
         bell = requests.listen()
         assert not _readable(bell)
 
@@ -86,12 +91,12 @@ class TestTheBell:
         requests.close()
 
     def test_a_bell_left_by_an_earlier_backend_is_used_again(self, folder):
-        first = StartRequestsAdapter(folder=str(folder))
+        first = _adapter(folder)
         first.listen()
         first.close()
         assert (folder / "bell").exists()
 
-        second = StartRequestsAdapter(folder=str(folder))
+        second = _adapter(folder)
         second.listen()
         second.close()
 
@@ -99,7 +104,7 @@ class TestTheBell:
         folder.mkdir(parents=True)
         (folder / "bell").write_text(".")
 
-        requests = StartRequestsAdapter(folder=str(folder))
+        requests = _adapter(folder)
         requests.listen()
         requests.close()
 
@@ -141,6 +146,34 @@ class TestWhoWaits:
         adapter.waiting()
 
         assert _names(folder) == []
+
+    def test_a_look_that_an_answer_overtakes_leaves_the_command_to_its_launcher(
+        self, adapter, folder, ask, tmp_path, monkeypatch
+    ):
+        ask()
+        listed = os.listdir
+
+        def list_then_answer(path):
+            names = listed(path)
+            monkeypatch.setattr(os, "listdir", listed)
+            assert adapter.answer_start(_REQUEST, _prepared(tmp_path)) is True
+            return names
+
+        monkeypatch.setattr(os, "listdir", list_then_answer)
+
+        assert adapter.waiting() == ()
+        assert _names(folder) == [f"{_REQUEST.name}.command"]
+
+    def test_an_entry_that_cannot_be_read_is_named_in_the_log_and_the_others_are_answered(
+        self, adapter, folder, ask, caplog
+    ):
+        (folder / "7.1.1").mkdir()
+        ask()
+
+        with caplog.at_level(logging.WARNING):
+            assert adapter.waiting() == (_REQUEST,)
+
+        assert "7.1.1" in caplog.text
 
 
 class TestTheAnswer:

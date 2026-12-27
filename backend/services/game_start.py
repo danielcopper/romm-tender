@@ -115,6 +115,13 @@ class GameStartService:
         async with self._rules.hold("prepare_game_start", prune=True):
             await hand_over(await self._loop.run_in_executor(None, self._shortcut_start_io, app_id))
 
+    async def knows_shortcut(self, app_id: int) -> bool:
+        return await self._loop.run_in_executor(None, self._knows_shortcut_io, app_id)
+
+    def _knows_shortcut_io(self, app_id: int) -> bool:
+        with self._uow_factory() as uow:
+            return uow.roms.get_by_app_id(app_id) is not None
+
     def _prepare_io(self, rom_id: int) -> int:
         start = self._start_of(*self._read(rom_id))
         self._hand_over(start)

@@ -23,6 +23,7 @@ import {
   addEventListener,
   definePanel,
   endpoint,
+  onHostConnected,
   onStrandedAnswerChange,
   recheckStranded,
   removeEventListener,
@@ -133,6 +134,17 @@ describe("the socket's word on a stranded panel", () => {
     expect(heard).toEqual([]);
     expect(open).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("the socket's word on a new connection", () => {
+  it("reaches the listener that asked for it", () => {
+    const onConnected = vi.spyOn(HostSocket.prototype, "onConnected");
+    const listener = vi.fn();
+
+    onHostConnected(listener);
+
+    expect(onConnected).toHaveBeenCalledExactlyOnceWith(listener);
   });
 });
 

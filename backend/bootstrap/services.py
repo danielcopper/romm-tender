@@ -880,7 +880,6 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
-    # A start the launcher asks for itself, because no panel held it (#2936).
     start_requests_service = StartRequestsService(
         config=StartRequestsServiceConfig(
             requests=cfg.adapters.start_requests,
@@ -889,6 +888,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
             start_source=emulator_sources_service,
             migration=migration_service,
             update_in_progress=update_in_progress_binding.get,
+            sleeper=cfg.runtime.sleeper,
             loop=cfg.runtime.loop,
             logger=cfg.runtime.logger,
         ),

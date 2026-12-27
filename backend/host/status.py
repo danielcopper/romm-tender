@@ -82,7 +82,6 @@ class PanelStarts:
         self._held: Callable[[], bool] | None = None
 
     def attach(self, *, held: Callable[[], bool]) -> None:
-        """Answer from now on by the server's live connection."""
         self._held = held
 
     def note_held(self) -> None:
@@ -90,7 +89,6 @@ class PanelStarts:
         note_the_calling_panel_holds_starts()
 
     def held(self) -> bool:
-        """Whether the panel connected now gave its word on this connection."""
         return self._held is not None and self._held()
 
 

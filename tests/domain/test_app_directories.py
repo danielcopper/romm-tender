@@ -181,8 +181,6 @@ class TestTheHandoverFolder:
 
 
 class TestTheStartRequestsFolder:
-    """Where the launcher asks for a start nothing was handed over for (#2936 D3)."""
-
     def test_it_lies_beside_the_handover_folder(self):
         answer = resolve(**{XDG_RUNTIME_DIR: "/run/user/1000", ENV_STATE_DIR: "/opt/state"})
 

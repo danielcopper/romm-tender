@@ -574,7 +574,10 @@ def test_the_update_rule_stands_without_the_migration_rule_only_where_pinned():
 
 
 def test_every_direct_migration_check_is_answered_by_the_update_rule_too():
-    """The save engine's backstops and the post-exit sync ask the migration outside the rules; each asks both."""
+    """The save engine's backstops, the post-exit sync and a start no panel holds ask the migration outside the rules.
+
+    Each asks both.
+    """
     assert functions_checking_migration_without_update() == set()
 
 
@@ -585,6 +588,7 @@ def test_the_read_behind_the_direct_check_sees_the_checks_it_is_about():
         "post_exit_sync",
         "follow_save_directory",
         "_build_sync_result",
+        "_refuse_while_updating_or_migrating",
     }
 
 
