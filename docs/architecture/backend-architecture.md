@@ -3750,10 +3750,10 @@ namespace and re-exports only — consumers write `from bootstrap import …` an
    `settings.json` so the settings persister binds the live mutable `settings` dict at construction. Returns a typed
    `BootstrapResult` carrying four bundles (`adapters`, `stores`, `callbacks`, `runtime_adapters`), `focus_watch` — the
    focus watcher's three readers, which reach it only where the entry point switches it on — `directories` — the
-   `AppDirectories` this run was handed, seven fields — `launcher`, the `ShortcutLauncher` a new shortcut is built
-   against, and `user_agent`, `<package name>/<version>` composed once from the constants in `domain/identity.py`: the
-   outgoing User-Agent, which is also the identity the host answers under. The bundle dataclasses are defined here too —
-   they are the vocabulary the second half consumes.
+   `AppDirectories` this run was handed — `launcher`, the `ShortcutLauncher` a new shortcut is built against, and
+   `user_agent`, `<package name>/<version>` composed once from the constants in `domain/identity.py`: the outgoing
+   User-Agent, which is also the identity the host answers under. The bundle dataclasses are defined here too — they are
+   the vocabulary the second half consumes.
 
 2. **`services.py`** — owns `WiringConfig` and `wire_services()`, which takes a `WiringConfig` — the four bundles and
    the values carried beside them (its docstring names each) — and constructs every service, injecting each one's
