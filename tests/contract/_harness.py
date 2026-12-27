@@ -409,3 +409,11 @@ def hold_prune_active(harness: ContractHarness) -> None:
 def release_prune_active(harness: ContractHarness) -> None:
     """Let go of the run claim ``hold_prune_active`` registered, the way a run's end releases it."""
     harness.prune_conflicts.release_run(_HELD_PRUNE_RUN)
+
+
+async def drain_background_tasks() -> None:
+    for _ in range(6):
+        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
+        if not pending:
+            return
+        await asyncio.gather(*pending, return_exceptions=True)

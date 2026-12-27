@@ -471,6 +471,19 @@ describe("PlayButton", () => {
       );
     });
 
+    it("is not disabled by the missing list of a platform whose systems list different emulators (#2938 D2)", () => {
+      vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(
+        detailState({
+          emulatorStart: { state: "no_entry", reason: null, entry: null },
+          emulatorDataAvailable: false,
+          emulatorDataReason: "platform_systems_several",
+        }),
+      );
+      render(<PlayButton appId={APP_ID} />);
+
+      expect(screen.getByRole("button", { name: /^PLAY/ })).toBeEnabled();
+    });
+
     it("is disabled with the file's refusal as its title where the file does not start with its emulator", () => {
       const launch = refusedFile();
       vi.mocked(gameDetailStore.useGameDetail).mockReturnValue(

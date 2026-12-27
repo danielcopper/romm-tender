@@ -420,10 +420,15 @@ describe("emulatorDataReasonSentence", () => {
 });
 
 describe("each case of a platform with no system to use says which it is (#2751 D2, #2225 D8)", () => {
-  const answer = (state: PlatformSystemAnswer["state"], systems: string[]): PlatformSystemAnswer => ({
+  const answer = (
+    state: PlatformSystemAnswer["state"],
+    systems: string[],
+    landingSystem: string | null = null,
+  ): PlatformSystemAnswer => ({
     state,
     source: "retrodeck",
     systems,
+    landing_system: landingSystem,
     platform: "Sega Master System",
     slug: "sms",
     folder: "megadrive",
@@ -466,7 +471,7 @@ describe("each case of a platform with no system to use says which it is (#2751 
   });
 
   it.each(cases)("rewords a press refused for %s the way the page says it", (reason, platformSystem, sentence) => {
-    const { state: _state, ...details } = platformSystem;
+    const { state: _state, landing_system: _landing, ...details } = platformSystem;
     const refused = { success: false, reason, message: "backend's own", ...details };
 
     expect(withPlatformSystemSentence(refused).message).toBe(sentence);
@@ -513,12 +518,24 @@ describe("each case of a platform with no system to use says which it is (#2751 
     );
   });
 
+  it("says of several systems a download has one of only that the emulators are not established (#2225 D8)", () => {
+    const platformSystem = answer("several", ["mark3", "mastersystem"], "mastersystem");
+
+    expect(emulatorDataReasonSentence("platform_systems_several", RETRODECK, platformSystem)).toBe(
+      "RetroDECK has several systems for Sega Master System (mark3, mastersystem), so its emulators are not established.",
+    );
+    expect(platformSystemNotes(platformSystem, "platform_systems_several")).toEqual([
+      "RetroDECK has several systems for Sega Master System (mark3, mastersystem), so its emulators are not established.",
+    ]);
+    expect(platformSystemNotes(platformSystem, null)).toEqual([]);
+  });
+
   it("says on a game's page why a platform of several systems gets no frontend link, and nothing otherwise", () => {
-    expect(platformSystemNotes(answer("several", ["mark3", "mastersystem"]))).toEqual([
+    expect(platformSystemNotes(answer("several", ["mark3", "mastersystem"]), null)).toEqual([
       "RetroDECK has several systems for Sega Master System (mark3, mastersystem), and Tender links its games into none of them.",
     ]);
-    expect(platformSystemNotes(answer("found", ["mastersystem"]))).toEqual([]);
-    expect(platformSystemNotes(null)).toEqual([]);
+    expect(platformSystemNotes(answer("found", ["mastersystem"]), null)).toEqual([]);
+    expect(platformSystemNotes(null, null)).toEqual([]);
   });
 });
 
@@ -527,6 +544,7 @@ describe("a platform with no system to use", () => {
     state: "no_system",
     source: "retrodeck",
     systems: [],
+    landing_system: null,
     platform: "Commodore VIC-20",
     slug: "vic-20",
     folder: "vic20",
@@ -535,6 +553,7 @@ describe("a platform with no system to use", () => {
     state: "switched_off",
     source: "emudeck",
     systems: ["xbox360"],
+    landing_system: null,
     platform: "Xbox 360",
     slug: "xbox360",
     folder: "xbox360",

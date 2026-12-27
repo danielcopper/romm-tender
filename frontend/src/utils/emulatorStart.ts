@@ -10,6 +10,7 @@ import { getPlatformCoreInfo, logError } from "../api/backend";
 import type {
   AnsweringSource,
   CoreInfo,
+  EmulatorDataReason,
   EmulatorOption,
   EmulatorStart,
   GameLaunch,
@@ -258,16 +259,19 @@ export const NO_EMULATOR_STARTS = "No emulator starts this game.";
  * Why a game cannot start, or `null`: its emulator's refusal first, then its
  * file's (#2195 D2) — except where the resolver gives no complete command for
  * the entry: then both are said, the file's first (#2221 D20, #2698 D8). A game
- * no emulator starts says so. The one composition the game page and a refused
- * start both say.
+ * no emulator starts says so, but for one whose platform's systems list
+ * different emulators (`dataReason`): there is no list, which is not that no
+ * emulator starts it, and the page says why beside it (#2938 D2). The one
+ * composition the game page and a refused start both say.
  */
 export function startRefusal(
   start: EmulatorStart,
   launch: GameLaunch | null,
   canPick: PickPointer,
   source: AnsweringSource | null = null,
+  dataReason: EmulatorDataReason | null = null,
 ): string | null {
-  if (start.state === "no_entry") return NO_EMULATOR_STARTS;
+  if (start.state === "no_entry") return dataReason === "platform_systems_several" ? null : NO_EMULATOR_STARTS;
   const context = { source, platform: launch?.platform_name ?? null };
   const emulator = emulatorStartRefusal(start, "this game", canPick, context);
   const file = launchRefusal(launch, canPick);
@@ -285,7 +289,7 @@ export function gameStartRefusal(
   info: CoreInfo,
   canPick: PickPointer = pickPointerFor("menu", info.emulators, info.active_core_label),
 ): string | null {
-  return startRefusal(info.start, info.launch ?? null, canPick, info.emulator_source);
+  return startRefusal(info.start, info.launch ?? null, canPick, info.emulator_source, info.emulator_data_reason);
 }
 
 /**

@@ -8,7 +8,6 @@ harness's ``platform_systems`` fake, set per test.
 
 from __future__ import annotations
 
-import asyncio
 import os
 
 import pytest
@@ -29,6 +28,7 @@ from domain.platform_system import (
 )
 from lib.errors import RommAuthError, RommConnectionError
 
+from ._harness import drain_background_tasks
 from ._seed import enable_save_sync, seed_es_systems, seed_install, seed_rom
 
 pytestmark = pytest.mark.usefixtures("seeded_retrodeck")
@@ -70,14 +70,6 @@ def _seed_server(harness, rom_id: int = 5) -> None:
     harness.romm.download_payloads[f"rom:{rom_id}:golden-sun.gba"] = b"GBAROM!!"
 
 
-async def _drain_background_tasks() -> None:
-    for _ in range(6):
-        pending = [t for t in asyncio.all_tasks() if t is not asyncio.current_task() and not t.done()]
-        if not pending:
-            return
-        await asyncio.gather(*pending, return_exceptions=True)
-
-
 async def test_the_download_the_emulator_choice_and_the_bios_answer_ask_one_system(harness):
     _seed_server(harness)
     seed_rom(harness, 5, platform_slug=_SLUG, platform_folder=_FOLDER)
@@ -87,7 +79,7 @@ async def test_the_download_the_emulator_choice_and_the_bios_answer_ask_one_syst
     game_core = await harness.endpoints.get_platform_core_info(5)
     bios = await harness.endpoints.get_platform_firmware_status(_SLUG, _FOLDER)
     started = await harness.endpoints.start_download(5)
-    await _drain_background_tasks()
+    await drain_background_tasks()
 
     assert core["platform_system"]["systems"] == ["gba"]
     assert [entry["label"] for entry in core["emulators"]] == ["mGBA", "VBA Next"]
@@ -140,14 +132,14 @@ async def test_a_platform_with_no_switched_on_system_downloads_nothing_and_says_
             "state": state,
             "source": "retrodeck",
             "systems": [] if system is None else [system],
+            "landing_system": None,
             "slug": _SLUG,
             "folder": "gba",
             "platform": "Game Boy Advance",
         }
 
 
-async def test_a_platform_of_several_systems_downloads_nothing_and_names_them(harness):
-    """#2225 D8: a download lands in one system's folder, so several systems refuse it."""
+async def test_several_systems_with_none_to_land_in_download_nothing_and_are_named(harness):
     _seed_server(harness)
     seed_rom(harness, 5, platform_slug=_SLUG, platform_folder=_FOLDER)
     several = (SystemPair("esde", "gba"), SystemPair("esde", "gbah"))

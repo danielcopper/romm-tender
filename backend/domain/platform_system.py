@@ -6,9 +6,8 @@ both, as (source, key) pairs (``adapters/atlas_platforms.py``), and answers in
 the source's own systems; this module holds what that answer comes to — one
 system, several, a switched-off one, one this machine does not have, none, a
 platform the resolver cannot match, or a slug and a folder that name
-different systems — and why there is none to use. Tender
-picks no system among several and translates none: a later question names the
-system as the answer named it.
+different systems — and why there is none to use. Tender translates none: a
+later question names the system as the answer named it.
 
 What is kept of each platform RomM lists lives offline beside the platform
 names (``kv_config``), under the platform's folder in RomM (``fs_slug``);
@@ -90,7 +89,6 @@ PlatformState = Literal[
 ]
 
 FOUND: PlatformState = "found"
-# Several switched-on systems answer the platform; Tender picks none.
 SEVERAL: PlatformState = "several"
 SWITCHED_OFF: PlatformState = "switched_off"
 # The source's frontend has a system for the platform, and this machine has not set it up.
@@ -105,6 +103,15 @@ CONTRADICTED: PlatformState = "contradicted"
 # question raised. ``PlatformSystem.unasked`` says why.
 UNASKED: PlatformState = "unasked"
 
+
+# The systems 0.33.1 named otherwise than the slug RomM gives today, of the platforms several can remain for (ADR-0010).
+_SYSTEM_0_33_1_NAMED_OTHERWISE: Mapping[str, str] = {
+    "amiga-cd32": "amigacd32",
+    "atari8bit": "atari800",
+    "pc": "dos",
+    "sms": "mastersystem",
+    "turbografx-cd": "tg-cd",
+}
 
 # A platform no source was asked about because the catalogue of the one that
 # would answer was refused — its systems file is broken, it has not been set up,
@@ -372,7 +379,6 @@ class PlatformSystem:
 
     @property
     def one_system(self) -> str | SystemPair | None:
-        """The one system a download lands in and a frontend link goes to; ``None`` where there is not one."""
         if self.state != FOUND:
             return None
         if self.recorded is not None:
@@ -380,12 +386,26 @@ class PlatformSystem:
         return self.named[0] if self.named else None
 
     @property
+    def landing_system(self) -> str | SystemPair | None:
+        """The system of the answering source a download could land in; ``None`` where it leaves none.
+
+        The one system found, or — of several — the one 0.33.1 used for RomM's
+        slug, which without an entry of its own is the slug itself, where it is
+        among them (#2225 D8). Only a question about where a download lies is
+        asked by it.
+        """
+        if self.state != SEVERAL:
+            return self.one_system
+        used = _SYSTEM_0_33_1_NAMED_OTHERWISE.get(self.keys.slug, self.keys.slug)
+        return next((system for system in self.named if system.key == used), None)
+
+    @property
     def taken(self) -> SystemArgument | None:
         """What a question about the platform's games names its system by; ``None`` where there is none.
 
-        The one system found, or — where several answer and Tender picks none
-        (#2225 D8) — the pairs the platform was asked with, which the resolver
-        answers for those systems alike or for none.
+        The one system found, or — where several answer (#2225 D8) — the pairs
+        the platform was asked with, which the resolver answers for those
+        systems alike or for none.
         """
         if self.state == SEVERAL and self.asked:
             return self.asked
@@ -395,8 +415,8 @@ class PlatformSystem:
     def no_system_reason(self) -> PlatformRefusal | None:
         """Why the platform has no one system to use in the source asked; ``None`` where it has one, or none was asked.
 
-        Several systems are such a reason too: what lands in one system's folder
-        lands in none of them.
+        Several systems are such a reason too, whether or not a download has a
+        system to land in.
         """
         case = _CASE_OF_STATE.get(self.state)
         return None if case is None else case.platform_refusal
@@ -415,10 +435,9 @@ class PlatformSystem:
     def download_system(self, purpose: str) -> tuple[str | SystemPair, str] | FolderRefused:
         """The system a *purpose* download lands under — as its folder is asked for, and as its install records it.
 
-        A download lands in one system's folder, so anything but one system
-        found is the platform's refusal.
+        Without a :attr:`landing_system` it is the platform's refusal.
         """
-        system = self.one_system
+        system = self.landing_system
         if system is None:
             return self.refusal(purpose)
         return system, system.key if isinstance(system, SystemPair) else system
@@ -473,10 +492,12 @@ class PlatformSystem:
         """The platform's system as the pages read it; ``None`` where no source was asked."""
         if self.state == UNASKED or self.source is None:
             return None
+        landing = self.landing_system
         return {
             "state": self.state,
             "source": self.source.kind,
             "systems": list(self.shown()),
+            "landing_system": None if landing is None else system_key(landing),
             "platform": self.platform_name,
             "slug": self.keys.slug,
             "folder": self.keys.folder,
