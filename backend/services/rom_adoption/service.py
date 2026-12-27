@@ -58,7 +58,7 @@ from domain.rom_install import InstallOrigin
 from domain.served_shape import fetches_one_zip, replace_covers, served_shapes, unpacked_manifest
 from lib.background_tasks import BackgroundTasks
 from lib.errors import Refused, RommApiError, classify_error, romm_error_log_level
-from lib.path_safety import PathTraversalError, coerce_safe_component, is_inside_folder, safe_join
+from lib.path_safety import PathTraversalError, child_path, coerce_safe_component, is_inside_folder, safe_join
 from services.rom_adoption._target import Target as _Target
 from services.rom_adoption.renamer import AdoptionIncomplete, AdoptionRenamer, AdoptionRenamerConfig
 from services.rom_adoption.search import CandidateSearch, CandidateSearchConfig
@@ -994,16 +994,14 @@ class RomAdoptionService:
         fallback = synthetic_rom_name(rom_detail)
         shapes = served_shapes(rom_detail)
         dir_name, _changed = coerce_safe_component(resolve_extract_dir_name(rom_detail), fallback)
-        dir_target = _Target(
-            path=os.path.join(roms_dir, dir_name), system=system, is_multi=True, manifest_name=dir_name
-        )
+        dir_target = _Target(path=child_path(roms_dir, dir_name), system=system, is_multi=True, manifest_name=dir_name)
         if FILE not in shapes:
             return dir_target
         local_name, _missing = resolve_local_file_name(rom_detail)
         name, _changed = coerce_safe_component(local_name, fallback)
         manifest = server_manifest(rom_detail)
         file_target = _Target(
-            path=os.path.join(roms_dir, name),
+            path=child_path(roms_dir, name),
             system=system,
             is_multi=False,
             manifest_name=manifest[0].name if manifest else name,

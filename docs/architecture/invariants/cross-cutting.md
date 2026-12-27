@@ -230,8 +230,14 @@ deletes `rom_installs` rows is not one the user starts
 
 ## Server-supplied paths
 
-The rule — a path component supplied by the server passes `safe_join` (`lib/path_safety.py`) — stands in `CLAUDE.md`'s
+The rule — a path component supplied by the server is checked through `lib/path_safety.py` — stands in `CLAUDE.md`'s
 register section, which says why it stands there. Its tier is test + prompt-only: each path builder has traversal tests
-of its own, and a new call site is held by review alone. The bound of a game in the library
-([`install_bounds.py`](../backend-architecture.md#services-backendservices)) passes RomM's platform folder through it
+of its own, and a new call site is held by review alone. A path of several components passes `safe_join`; a name that
+has to stay one component is joined with `child_path`: a game's file and folder in its system's folder, for the download
+(`tests/services/test_downloads.py::TestADownloadStaysInItsSystemsFolder`) and the adoption, a generated playlist in the
+game's folder, and a cover's cache files. The RomM adapter checks a ROM's id, in an answer about one ROM and in every
+entry of a list
+([the id of a ROM RomM answers with](../backend-architecture.md#rommapiadapter-notes-the-id-of-a-rom-romm-answers-with)).
+The bound of a game in the library ([`install_bounds.py`](../backend-architecture.md#services-backendservices)) passes
+RomM's platform folder through `safe_join`
 (`tests/services/test_rom_removal.py::TestAGameInTheLibrary::test_a_platform_folder_that_leaves_the_library_is_refused`).

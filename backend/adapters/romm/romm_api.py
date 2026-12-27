@@ -7,12 +7,14 @@ directly to HTTP endpoints via RommHttpAdapter.
 from __future__ import annotations
 
 import logging
+import reprlib
 import urllib.parse
 from typing import TYPE_CHECKING, Any
 
 from domain.game_files import file_ids_query
 from domain.hidden_roms import hidden_rom_ids
 from domain.platform_listing import folder_without_an_id
+from domain.rom_id import is_rom_id
 from lib.errors import (
     PairingCodeInvalidError,
     PairingCodeOwnerDisabledError,
@@ -72,6 +74,50 @@ def platform_listing_of(answer: object) -> list[dict[str, Any]]:
     if folder is not None:
         raise RommPlatformListingUnreadable(f"platform {folder} has no usable id")
     return listing
+
+
+# An id or a name of RomM's in an error, which has no use for more of it.
+_SHORTENED = reprlib.Repr(maxstring=60)
+
+
+def rom_of(answer: Any, rom_id: int, path: str) -> dict[str, Any]:
+    """The ROM in *answer*, RomM's answer at *path* to a question about *rom_id*.
+
+    Raises :class:`RommApiError` where it is no object or its ``id`` is not
+    *rom_id*. Never :class:`RommNotFoundError`, which says the ROM is gone.
+    """
+    stated = answer.get("id") if isinstance(answer, dict) else None
+    if not is_rom_id(stated) or stated != rom_id:
+        raise RommApiError(
+            f"Unexpected response from {path}: not ROM {rom_id} (its id is {_SHORTENED.repr(stated)})",
+            url=path,
+            method="GET",
+        )
+    return answer
+
+
+def rom_page_of(answer: Any, asked: str, path: str) -> dict[str, Any]:
+    """One page of ROMs in *answer*, RomM's answer to the ``/api/roms`` list request *path* about *asked*.
+
+    Raises :class:`RommApiError` where it holds no list of ROMs, or an entry
+    without a ROM id (:func:`~domain.rom_id.is_rom_id`) — never the page less
+    that entry: why is in docs/architecture/backend-architecture.md,
+    "RommApiAdapter notes: the id of a ROM RomM answers with".
+    """
+    roms = answer.get("items") if isinstance(answer, dict) else answer
+    problem = _problem_with_ids(roms) if isinstance(roms, list) else "no list of ROMs"
+    if problem is not None:
+        raise RommApiError(f"Unexpected response from /api/roms for {asked}: {problem}", url=path, method="GET")
+    return answer
+
+
+def _problem_with_ids(roms: list[Any]) -> str | None:
+    for place, rom in enumerate(roms, start=1):
+        stated, name = (rom.get("id"), rom.get("name")) if isinstance(rom, dict) else (None, None)
+        if not is_rom_id(stated):
+            entry = _SHORTENED.repr(name) if isinstance(name, str) and name else f"entry {place}"
+            return f"{entry} has no usable id ({_SHORTENED.repr(stated)})"
+    return None
 
 
 def hidden_rom_ids_answered_by(list_hidden_roms: Callable[[], object]) -> frozenset[int] | None:
@@ -219,30 +265,40 @@ class RommApiAdapter:
     # ── ROMs ──────────────────────────────────────────────────────────
 
     def get_rom(self, rom_id: int) -> dict[str, Any]:
-        return self._client.request(f"/api/roms/{rom_id}")
+        path = f"/api/roms/{rom_id}"
+        return rom_of(self._client.request(path), rom_id, path)
 
     def get_rom_simple(self, rom_id: int) -> dict[str, Any]:
         """The ROM over RomM's simple schema, through the retry ladder."""
-        return self._client.request(f"/api/roms/{rom_id}/simple")
+        path = f"/api/roms/{rom_id}/simple"
+        return rom_of(self._client.request(path), rom_id, path)
 
     def get_rom_once(self, rom_id: int) -> dict[str, Any]:
         """Single-attempt, short-timeout exact-ROM read for liveness probes, over the simple schema."""
-        return self._client.request_once(f"/api/roms/{rom_id}/simple", timeout=self._PROBE_TIMEOUT_SECONDS)
+        path = f"/api/roms/{rom_id}/simple"
+        return rom_of(self._client.request_once(path, timeout=self._PROBE_TIMEOUT_SECONDS), rom_id, path)
+
+    def _request_rom_page(self, asked: str, path: str) -> dict[str, Any]:
+        return rom_page_of(self._client.request(path), asked, path)
 
     def list_roms(self, platform_id: int, limit: int = LIST_PAGE_SIZE, offset: int = 0) -> dict[str, Any]:
-        return self._client.request(
+        return self._request_rom_page(
+            f"platform {platform_id}",
             f"/api/roms?platform_ids={platform_id}&limit={limit}&offset={offset}"
-            f"{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}"
+            f"{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}",
         )
 
     def list_roms_newest_first(self, platform_id: int) -> dict[str, Any]:
-        return self._client.request(
-            f"/api/roms?platform_ids={platform_id}&limit=1{_NEWEST_FIRST}{_LIST_AGGREGATIONS_DISABLED}"
+        return self._request_rom_page(
+            f"platform {platform_id}",
+            f"/api/roms?platform_ids={platform_id}&limit=1{_NEWEST_FIRST}{_LIST_AGGREGATIONS_DISABLED}",
         )
 
     def list_hidden_roms(self) -> dict[str, Any]:
         """RomM's list of the ROMs this user hid, one item at most; its ``rom_id_index`` names every one."""
-        return self._client.request(f"/api/roms?statuses=hidden&limit=1{_LIST_AGGREGATIONS_DISABLED}")
+        return self._request_rom_page(
+            "the hidden ROMs", f"/api/roms?statuses=hidden&limit=1{_LIST_AGGREGATIONS_DISABLED}"
+        )
 
     def read_hidden_rom_ids(self) -> frozenset[int] | None:
         """Every ROM the user hid in RomM, by :func:`hidden_rom_ids_answered_by` over :meth:`list_hidden_roms`."""
@@ -311,9 +367,10 @@ class RommApiAdapter:
         offset: int = 0,
         platform_ids: Sequence[int] | None = None,
     ) -> dict[str, Any]:
-        return self._client.request(
+        return self._request_rom_page(
+            f"collection {collection_id}",
             f"/api/roms?collection_id={collection_id}{_platform_filter(platform_ids)}&limit={limit}&offset={offset}"
-            f"{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}"
+            f"{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}",
         )
 
     def list_collection_roms_updated_after(
@@ -330,9 +387,10 @@ class RommApiAdapter:
         param = _COLLECTION_FILTER.get(kind, "collection_id")
         quoted_id = urllib.parse.quote(str(collection_id), safe="")
         quoted_after = urllib.parse.quote(updated_after)
-        return self._client.request(
+        return self._request_rom_page(
+            f"{kind} collection {collection_id}",
             f"/api/roms?{param}={quoted_id}&limit={limit}&offset={offset}"
-            f"&updated_after={quoted_after}{_LIST_AGGREGATIONS_DISABLED}"
+            f"&updated_after={quoted_after}{_LIST_AGGREGATIONS_DISABLED}",
         )
 
     def list_roms_by_virtual_collection(
@@ -343,9 +401,10 @@ class RommApiAdapter:
         platform_ids: Sequence[int] | None = None,
     ) -> dict[str, Any]:
         encoded_id = urllib.parse.quote(str(virtual_id), safe="")
-        return self._client.request(
+        return self._request_rom_page(
+            f"virtual collection {virtual_id}",
             f"/api/roms?virtual_collection_id={encoded_id}{_platform_filter(platform_ids)}"
-            f"&limit={limit}&offset={offset}{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}"
+            f"&limit={limit}&offset={offset}{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}",
         )
 
     def list_roms_by_smart_collection(
@@ -355,9 +414,10 @@ class RommApiAdapter:
         offset: int = 0,
         platform_ids: Sequence[int] | None = None,
     ) -> dict[str, Any]:
-        return self._client.request(
+        return self._request_rom_page(
+            f"smart collection {smart_id}",
             f"/api/roms?smart_collection_id={smart_id}{_platform_filter(platform_ids)}&limit={limit}&offset={offset}"
-            f"{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}"
+            f"{_WALK_ORDER}{_LIST_AGGREGATIONS_DISABLED}",
         )
 
     # ── Firmware / BIOS ───────────────────────────────────────────────

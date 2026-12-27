@@ -24,8 +24,9 @@ from domain.served_shape import listed_unpacked_bytes, served_shapes
 from domain.sibling_supersede import supersede_siblings
 from lib.background_tasks import BackgroundTasks
 from lib.errors import NotInstalled, Refused
+from lib.path_safety import child_path
 from services.downloads._fetch import plan_fetch
-from services.downloads._names import partial_tmp_size, safe_extract_dir_name, safe_local_file_name
+from services.downloads._names import extract_dir_name_for, partial_tmp_size, safe_local_file_name
 from services.downloads._state import DownloadControl
 
 if TYPE_CHECKING:
@@ -277,7 +278,7 @@ class DownloadService:
             file_name = safe_local_file_name(rom_detail, self._logger)
             fetch = plan_fetch(rom_detail, file_name, self._romm_api)
             file_size = fetch.size_bytes
-            target_path = os.path.join(roms_dir, file_name)
+            target_path = child_path(roms_dir, file_name)
 
             # Refuse before a single byte moves when this game is already on disk
             # — at the path this download would claim, or beside it under another
@@ -286,9 +287,10 @@ class DownloadService:
             # A multi-file ROM claims its extract directory, not the archive name,
             # and a single zip that may be unpacked claims both.
             shapes = served_shapes(rom_detail)
-            folder_path = None
-            if DIR in shapes:
-                folder_path = os.path.join(roms_dir, safe_extract_dir_name(rom_detail, self._logger))
+            folder_name = extract_dir_name_for(rom_detail, target_path, self._logger)
+            # Checked for every zip, also one the gate is not asked about: it may still be unpacked.
+            game_folder = child_path(roms_dir, folder_name) if folder_name else None
+            folder_path = game_folder if DIR in shapes else None
             checked_path = target_path if FILE in shapes or folder_path is None else folder_path
             gated = await self._target_gate(
                 rom_detail,

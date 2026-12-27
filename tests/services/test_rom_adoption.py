@@ -17,6 +17,7 @@ import zipfile
 import zlib
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from _factories import (
@@ -46,6 +47,7 @@ from domain.rom_install import InstallOrigin, RomInstall
 from domain.save_answer import build_save_answer, unestablished_answer
 from domain.savestate_location import NoSavestates, SavestateLocation
 from lib.errors import Refused, RommAuthError, RommConnectionError, classify_error
+from lib.path_safety import PathTraversalError
 from services.rom_adoption import RomAdoptionService, RomAdoptionServiceConfig
 from services.rom_adoption.renamer import AdoptionIncomplete
 from services.rom_install_recorder import RomInstallRecorder, RomInstallRecorderConfig
@@ -946,6 +948,28 @@ class TestAdopt:
         assert install is not None
         assert install.file_path == "/roms/snes/Game.sfc"
         assert h.store.files["/Game.sfc"] == b"not this one"
+
+    @pytest.mark.parametrize(
+        ("detail", "own_place"),
+        [
+            pytest.param(_single_file_detail(name=".."), "/roms/snes/rom_unknown", id="file"),
+            pytest.param(_multi_file_detail(dir_name=".."), "/roms/psx/rom_unknown", id="folder"),
+        ],
+    )
+    async def test_an_id_that_is_no_number_is_in_no_name(self, h, detail, own_place):
+        h.seed_rom()
+        target = h.service._resolve_target({**detail, "id": "7/b"})
+        assert not isinstance(target, FolderRefused)
+        assert target.path == own_place
+
+    @pytest.mark.parametrize("names", [["a/b", "Game"], ["Game", "a/b"]], ids=["folder", "file"])
+    async def test_a_name_that_is_not_one_component_is_no_target(self, h, names):
+        coerced = [(name, True) for name in names]
+        with (
+            patch("services.rom_adoption.service.coerce_safe_component", side_effect=coerced),
+            pytest.raises(PathTraversalError),
+        ):
+            h.service._resolve_target(_single_file_detail())
 
 
 # ── verify ───────────────────────────────────────────────────────────────

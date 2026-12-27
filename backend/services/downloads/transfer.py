@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from domain.disk_space import NotEnoughSpaceToUnpack
 from domain.download_frames import failed_frame
 from domain.rom_files import TMP_EXT, ZIP_TMP_EXT, lands_as_folder
+from lib.path_safety import child_path
 from services.downloads._fetch import DownloadFetch, plan_fetch
 from services.downloads._names import extract_dir_name_for
 
@@ -74,7 +75,7 @@ class DownloadTransfer:
             rom_id,
             rom_detail,
             target_path,
-            os.path.join(os.path.dirname(target_path), extract_dir_name),
+            child_path(os.path.dirname(target_path), extract_dir_name),
             system,
             progress_callback=extract_progress,
             reserved_bytes=reserved_bytes,
@@ -102,7 +103,7 @@ class DownloadTransfer:
             rom_id,
             rom_detail,
             target_path,
-            os.path.join(os.path.dirname(target_path), extract_dir_name) if extract_dir_name else None,
+            child_path(os.path.dirname(target_path), extract_dir_name) if extract_dir_name else None,
             system,
             progress_callback=extract_progress,
             reserved_bytes=reserved_bytes,

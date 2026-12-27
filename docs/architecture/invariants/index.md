@@ -10,9 +10,10 @@ a check exists, and moves to the `check` tier once one does. A real drift is a f
 When a change applies a guard, sanitize, backup or grouping pattern, sweep for sibling sites of the same pattern; the
 area files are what that sweep checks against.
 
-Two rules stand in the register section of the repository's `CLAUDE.md` instead of here: backup-or-confirm, and
-server-supplied paths through `safe_join`. A breach of either loses user data for good, any area can break them, and no
-check holds them fully. Their long form is in Cross-cutting: [backup or confirm](cross-cutting.md#backup-or-confirm) and
+Two rules stand in the register section of the repository's `CLAUDE.md` instead of here: backup-or-confirm, and that
+server-supplied path components are checked through `lib/path_safety.py`. A breach of either loses user data for good,
+any area can break them, and no check holds them fully. Their long form is in Cross-cutting:
+[backup or confirm](cross-cutting.md#backup-or-confirm) and
 [server-supplied paths](cross-cutting.md#server-supplied-paths). Every other entry stands once, in the file of the area
 it belongs to; an entry that concerns two areas stands in one of them, and the other points to it.
 

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, ClassVar
 from unittest.mock import MagicMock
 
 import pytest
@@ -171,6 +171,112 @@ class TestGetRomSimple:
         client.request.assert_called_once_with("/api/roms/42/simple")
         client.request_once.assert_not_called()
         assert result == {"id": 42, "name": "Zelda"}
+
+
+_NO_ROM_IDS: list[Any] = [
+    pytest.param(None, id="null"),
+    pytest.param(True, id="boolean"),
+    pytest.param(0, id="zero"),
+    pytest.param(-42, id="negative"),
+    pytest.param("42", id="number-as-text"),
+    pytest.param("7/b", id="text-with-a-separator"),
+    pytest.param(42.0, id="fraction"),
+]
+
+
+class TestASingleRomAnswerIsTheRomAskedFor:
+    _READS: ClassVar[list[Any]] = [
+        pytest.param("get_rom", "request", "/api/roms/42", id="get_rom"),
+        pytest.param("get_rom_simple", "request", "/api/roms/42/simple", id="get_rom_simple"),
+        pytest.param("get_rom_once", "request_once", "/api/roms/42/simple", id="get_rom_once"),
+    ]
+
+    @pytest.mark.parametrize(("read", "sent_by", "path"), _READS)
+    @pytest.mark.parametrize("stated", [*_NO_ROM_IDS, pytest.param(43, id="another-rom")])
+    def test_another_id_is_refused(self, read, sent_by, path, stated):
+        api, client = _make_api()
+        getattr(client, sent_by).return_value = {"id": stated, "name": "Zelda"}
+        with pytest.raises(RommApiError) as raised:
+            getattr(api, read)(42)
+        assert not isinstance(raised.value, RommNotFoundError)
+        assert str(raised.value) == f"Unexpected response from {path}: not ROM 42 (its id is {stated!r})"
+
+    @pytest.mark.parametrize(("read", "sent_by", "path"), _READS)
+    @pytest.mark.parametrize("answer", [None, [], {}, "text", [{"id": 42}]])
+    def test_an_answer_that_is_no_rom_is_refused(self, read, sent_by, path, answer):
+        api, client = _make_api()
+        getattr(client, sent_by).return_value = answer
+        with pytest.raises(RommApiError, match=f"^Unexpected response from {path}: not ROM 42 "):
+            getattr(api, read)(42)
+
+    def test_true_is_not_rom_1(self):
+        api, client = _make_api()
+        client.request.return_value = {"id": True}
+        with pytest.raises(RommApiError):
+            api.get_rom(1)
+
+
+class TestEveryListedRomHasAnId:
+    _LISTS: ClassVar[list[Any]] = [
+        pytest.param(lambda api: api.list_roms(5), "platform 5", id="platform"),
+        pytest.param(lambda api: api.list_roms_newest_first(5), "platform 5", id="newest-first"),
+        pytest.param(lambda api: api.list_hidden_roms(), "the hidden ROMs", id="hidden"),
+        pytest.param(lambda api: api.list_roms_by_collection(7), "collection 7", id="collection"),
+        pytest.param(
+            lambda api: api.list_roms_by_virtual_collection("favs"), "virtual collection favs", id="virtual-collection"
+        ),
+        pytest.param(lambda api: api.list_roms_by_smart_collection(7), "smart collection 7", id="smart-collection"),
+        pytest.param(
+            lambda api: api.list_collection_roms_updated_after(7, "standard", "2024-01-01"),
+            "standard collection 7",
+            id="updated-after",
+        ),
+    ]
+
+    @pytest.mark.parametrize(("read", "asked"), _LISTS)
+    @pytest.mark.parametrize("stated", _NO_ROM_IDS)
+    def test_one_bad_entry_refuses_the_page(self, read, asked, stated):
+        api, client = _make_api()
+        client.request.return_value = {"items": [{"id": 1}, {"id": stated, "name": "Zelda"}, {"id": 3}], "total": 3}
+        with pytest.raises(RommApiError) as raised:
+            read(api)
+        assert not isinstance(raised.value, RommNotFoundError)
+        assert (
+            str(raised.value)
+            == f"Unexpected response from /api/roms for {asked}: 'Zelda' has no usable id ({stated!r})"
+        )
+
+    @pytest.mark.parametrize(("read", "asked"), _LISTS)
+    @pytest.mark.parametrize("entry", [None, 3, "text", {}, {"name": ""}, {"name": 5}])
+    def test_an_entry_without_a_name_is_named_by_its_place(self, read, asked, entry):
+        api, client = _make_api()
+        client.request.return_value = {"items": [{"id": 1}, entry], "total": 2}
+        with pytest.raises(RommApiError) as raised:
+            read(api)
+        assert str(raised.value) == f"Unexpected response from /api/roms for {asked}: entry 2 has no usable id (None)"
+
+    def test_a_long_name_and_a_long_id_are_shortened(self):
+        api, client = _make_api()
+        client.request.return_value = {"items": [{"id": "7" * 5000, "name": "Z" * 5000}], "total": 1}
+        with pytest.raises(RommApiError) as raised:
+            api.list_roms(5)
+        assert len(str(raised.value)) < 250
+
+    @pytest.mark.parametrize(("read", "asked"), _LISTS)
+    @pytest.mark.parametrize("answer", [None, "text", {}, {"items": None}, {"items": {"id": 1}}])
+    def test_an_answer_without_a_list_is_not_an_empty_page(self, read, asked, answer):
+        api, client = _make_api()
+        client.request.return_value = answer
+        with pytest.raises(RommApiError) as raised:
+            read(api)
+        assert str(raised.value) == f"Unexpected response from /api/roms for {asked}: no list of ROMs"
+
+    @pytest.mark.parametrize(("read", "_asked"), _LISTS)
+    @pytest.mark.parametrize("answer", [{"items": [{"id": 1}, {"id": 4778}], "total": 2}, [{"id": 1}]])
+    def test_a_readable_page_is_answered_unchanged(self, read, _asked, answer):
+        api, client = _make_api()
+        client.request.return_value = answer
+        assert read(api) is answer
 
 
 class TestListRoms:

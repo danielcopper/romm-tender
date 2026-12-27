@@ -33,7 +33,7 @@ from domain.rom_files import (
 )
 from domain.rom_install import InstallOrigin
 from domain.served_shape import holds_disc_image, is_zip_name, served_shapes, wrapper_prefix
-from lib.path_safety import is_inside_folder, safe_join
+from lib.path_safety import child_path, coerce_safe_component, is_inside_folder, safe_join
 
 if TYPE_CHECKING:
     import logging
@@ -588,14 +588,9 @@ class DownloadUnpacker:
             self._logger.info("healed PS3_DISC.SFB from .txt-suffixed dump: %s", sfb)
 
     def generate_m3u(self, extract_dir: str, rom_detail: dict[str, Any], m3u_supported: bool) -> None:
-        """Auto-generate a game-named M3U playlist when one is warranted (see ``needs_m3u``).
+        """Write a game-named playlist into *extract_dir* where ``needs_m3u`` asks for one and the folder holds none.
 
-        Writes ``<fs_name_no_ext>.m3u`` when the platform supports ``.m3u``, no
-        M3U already exists, and the disc images warrant one: multi-disc ROMs
-        (any format in ``DISC_IMAGE_EXTENSIONS``) for disc switching, or a
-        single-disc bin/cue ROM so the extract dir collapses to a game-named
-        entry in ES-DE. When the platform does not support ``.m3u`` (per ES-DE's
-        ``es_systems.xml``), no playlist is generated.
+        Its name is coerced to one safe component.
         """
         if not m3u_supported:
             return
@@ -621,7 +616,8 @@ class DownloadUnpacker:
             return
 
         rom_name = rom_detail.get("fs_name_no_ext", rom_detail.get("name", "playlist"))
-        m3u_path = os.path.join(extract_dir, f"{rom_name}.m3u")
+        m3u_name, _changed = coerce_safe_component(f"{rom_name}.m3u", "playlist.m3u")
+        m3u_path = child_path(extract_dir, m3u_name)
         self._download_file_store.write_text_atomic(m3u_path, build_m3u_content(disc_files))
         self._logger.info(f"Auto-generated M3U playlist: {m3u_path}")
 
