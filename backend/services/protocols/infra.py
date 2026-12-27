@@ -35,6 +35,20 @@ class PanelConnectedFn(Protocol):
     def __call__(self) -> bool: ...
 
 
+class PanelStarts(Protocol):
+    """Whether the panel holds Steam's starts of Tender's shortcuts, as the panel says it (#2936 D1).
+
+    ``note_held`` takes the word for the connection of the call it is made in,
+    so it is called inside an endpoint's own call and nowhere else; ``held``
+    answers whether the panel connected now gave it. The host's, handed in by
+    the entry point.
+    """
+
+    def note_held(self) -> None: ...
+
+    def held(self) -> bool: ...
+
+
 class ResolveUploadConflictFn(Protocol):
     """Decide the fallback when an upload POST is rejected by RomM's 409.
 

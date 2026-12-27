@@ -189,6 +189,7 @@ modules =
     services.shortcut_artwork
     services.shortcut_relocation
     services.shortcut_removal
+    services.start_requests
     services.startup_healing
     services.steamgrid
     services.tender_folder

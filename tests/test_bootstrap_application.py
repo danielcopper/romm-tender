@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 from _factories import _make_services_bundle
 from fakes.fake_event_sink import FakeEventSink
+from fakes.fake_panel_starts import FakePanelStarts
 from fakes.fake_steam_interface import FakeSteamInterface
 
 from bootstrap import Application, ServicesBundle, WiringConfig, build_application
@@ -24,8 +25,8 @@ LOGGER = logging.getLogger("test_bootstrap_application")
 
 # Every repair in the order it runs. ``report_missing_installs`` runs only
 # after ``detect_retrodeck_path_change`` succeeded; ``record_save_directories``,
-# ``run_due_update_checks`` and ``shortcut_artwork`` start a background task rather
-# than performing it.
+# ``run_due_update_checks`` and everything from ``shortcut_artwork`` on start a
+# background task rather than performing it.
 _REPAIRS = [
     "note_update_outcome",
     "create_tender_folder",
@@ -43,6 +44,7 @@ _REPAIRS = [
     "run_due_update_checks",
     "shortcut_artwork",
     "controller_focus",
+    "start_requests",
 ]
 
 
@@ -117,6 +119,14 @@ class _Recorded:
 
         return watch()
 
+    def _start_requests(self) -> Any:
+        self.calls.append("start_requests")
+
+        async def answer() -> None:
+            await asyncio.Event().wait()
+
+        return answer()
+
     def bundle(self) -> ServicesBundle:
         return _make_services_bundle(
             update_outcome_service=MagicMock(note_start=self._step("note_update_outcome")),
@@ -155,6 +165,10 @@ class _Recorded:
             session_lifecycle_service=MagicMock(shutdown=self._async_step("session_lifecycle_service.shutdown")),
             playtime_service=MagicMock(shutdown=self._async_step("playtime_service.shutdown")),
             controller_focus_service=MagicMock(run=self._controller_focus),
+            start_requests_service=MagicMock(
+                run=self._start_requests,
+                shutdown=self._async_step("start_requests_service.shutdown"),
+            ),
         )
 
 
@@ -168,6 +182,7 @@ def _application(recorded: _Recorded) -> Application:
 
 # Every service shutdown, in the order they run.
 _SHUTDOWNS = [
+    "start_requests_service.shutdown",
     "shortcut_artwork_service.shutdown",
     "update_install_service.shutdown",
     "sync_service.shutdown",
@@ -316,6 +331,7 @@ class TestBuildApplication:
             emit=emit,
             steam=FakeSteamInterface(),
             panel_connected=panel_connected or _default_panel_connected,
+            panel_starts=FakePanelStarts(),
         )
 
     async def test_it_wires_the_services(self, tmp_path):
@@ -340,6 +356,7 @@ class TestBuildApplication:
             emit=FakeEventSink().emit,
             steam=FakeSteamInterface(),
             panel_connected=lambda: False,
+            panel_starts=FakePanelStarts(),
             focus_watcher=True,
             steam_urls=urls,
         )

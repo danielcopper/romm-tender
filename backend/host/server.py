@@ -188,6 +188,11 @@ class HostServer:
         """Is a panel connected right now?"""
         return self._connection is not None and not self._connection.closed
 
+    @property
+    def panel_holds_starts(self) -> bool:
+        """Did the panel connected right now say that it holds Steam's starts?"""
+        return self._connection is not None and not self._connection.closed and self._connection.holds_starts
+
     async def wait_connected(self) -> None:
         """Return once a panel is connected — at once, if one already is."""
         await self._panel_present.wait()

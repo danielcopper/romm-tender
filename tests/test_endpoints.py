@@ -76,6 +76,8 @@ _MIGRATION_RULE_WHITELIST: set[str] = {
     "get_migration_status",
     "dismiss_retrodeck_migration",
     "refresh_migration_state",
+    # The panel's word that it holds Steam's starts — a flag on its connection, nothing on disk.
+    "panel_holds_starts",
     # Connection / settings (read-only or non-retrodeck).
     "test_connection",
     "connect_with_credentials",

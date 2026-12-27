@@ -138,6 +138,32 @@ class TestTheStartUpOrder:
         assert status.port != 0
 
 
+class TestWhetherThePanelHoldsStarts:
+    async def test_the_status_answers_by_the_connected_panel(self, tmp_path, recorder, default_sigterm, monkeypatch):
+        """The services ask the status, which was built before the server was."""
+        status = HostStatus()
+        held: list[bool] = []
+
+        async def a_panel_gives_its_word() -> None:
+            async with asyncio.timeout(10):
+                while (port := recorder.port_file.read()) is None:
+                    await asyncio.sleep(0.01)
+            held.append(status.panel_starts.held())
+            client = await WsTestClient.connect(port, "the-admission-token")
+            try:
+                await client.call(1, "holds_starts", [])
+                held.append(status.panel_starts.held())
+            finally:
+                await client.close()
+            os.kill(os.getpid(), signal.SIGTERM)
+
+        monkeypatch.setattr(recorder, "while_running", a_panel_gives_its_word)
+
+        await _run(tmp_path, recorder, status, free_port())
+
+        assert held == [False, True]
+
+
 class TestShutdown:
     async def test_a_termination_signal_ends_the_run(self, tmp_path, recorder, default_sigterm):
         await asyncio.wait_for(_run(tmp_path, recorder, HostStatus(), free_port()), 10)

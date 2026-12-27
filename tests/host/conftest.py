@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from host.connection import note_the_calling_panel_holds_starts
 from host.dispatch import CallDispatcher
 from host.events import EventSink
 from host.route import route
@@ -80,6 +81,10 @@ class FakeEndpoints:
         """A ``def`` endpoint — nothing about it is awaited."""
         self.calls.append(("answers_synchronously", (value,)))
         return {"synchronously": value}
+
+    @route
+    def holds_starts(self) -> None:
+        note_the_calling_panel_holds_starts()
 
     @route
     async def _private(self) -> None:

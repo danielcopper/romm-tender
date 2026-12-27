@@ -21,6 +21,8 @@ if TYPE_CHECKING:
     from domain.firmware_places import PlaceLook
     from domain.prune import BundleReadmeContext
     from domain.save_measure import SaveFileMeasure
+    from domain.start_command import PreparedStart
+    from domain.start_request import StartRequest
     from domain.tender_folder import Drive, TenderPlace
     from domain.update_install import UpdateAttemptRecord
     from domain.update_outcome import UpdateFailure
@@ -920,6 +922,31 @@ class StartHandover(Protocol):
     """
 
     def hand_over(self, app_id: int, folder: str, argv: Sequence[str], *, create_folder: bool) -> None: ...
+
+
+class StartRequests(Protocol):
+    """What launchers ask for because no start was handed over to them, and the answer to each (#2936 D3).
+
+    The composition root satisfies this with ``StartRequestsAdapter``. ``listen``
+    answers a descriptor that is readable once a launcher has asked, ``silence``
+    makes it unreadable again until the next one does, and ``waiting`` is every
+    request whose launcher still waits. The two answers are ``False`` where the
+    launcher no longer waits, and nothing starts later from them; a start that
+    cannot be written raises as :class:`StartHandover` does. ``silence`` and
+    ``close`` touch only the descriptor; a service calls the rest off the loop.
+    """
+
+    def listen(self) -> int: ...
+
+    def silence(self) -> None: ...
+
+    def close(self) -> None: ...
+
+    def waiting(self) -> tuple[StartRequest, ...]: ...
+
+    def answer_start(self, request: StartRequest, start: PreparedStart) -> bool: ...
+
+    def answer_refusal(self, request: StartRequest, sentence: str) -> bool: ...
 
 
 class PruneArtifactStore(Protocol):

@@ -33,7 +33,7 @@ from domain.emulator_commands import NOT_INSTALLED, PROGRAM, EmulatorOption
 from domain.launchability import NOT_ESTABLISHED, STARTS, Launchability
 from domain.rom import Rom
 from domain.rom_install import InstallOrigin, RomInstall
-from domain.start_command import ENVIRONMENT_UNREAD, SOURCE_STARTS_NO_GAMES, StartCommand, StartRefused
+from domain.start_command import ENVIRONMENT_UNREAD, SOURCE_STARTS_NO_GAMES, PreparedStart, StartCommand, StartRefused
 from domain.tender_folder import TenderPlace
 from lib.errors import Refused
 from services.game_start import START_FOLDER, GameStartService, GameStartServiceConfig
@@ -549,3 +549,60 @@ class TestAStartThatDoesNotComeAbout:
 
         assert handover.handed == []
         assert prune_conflicts.conflicting_operations == 0
+
+
+class TestAStartNoPanelPrepares:
+    """The same start by its shortcut, for the launcher that asks itself (#2936)."""
+
+    async def _handed(self, service: GameStartService, app_id: int = _APP_ID) -> list[PreparedStart]:
+        handed: list[PreparedStart] = []
+
+        async def hand_over(start: PreparedStart) -> None:
+            handed.append(start)
+
+        await service.prepare_shortcut_start(app_id, hand_over)
+        return handed
+
+    async def test_it_gets_the_command_the_panels_start_gets(self):
+        uow = FakeUnitOfWork()
+        _seed(uow)
+        handover = _Handover()
+        service = _service(uow, handover=handover)
+        await service.prepare_game_start(1)
+
+        (start,) = await self._handed(service)
+
+        assert [(start.app_id, start.folder, start.argv, start.create_folder)] == handover.handed
+
+    async def test_it_takes_no_lease(self):
+        uow = FakeUnitOfWork()
+        _seed(uow)
+        conflicts = _make_prune_conflicts()
+
+        await self._handed(_service(uow, prune_conflicts=conflicts))
+
+        assert conflicts.conflicting_operations == 0
+
+    async def test_a_shortcut_tender_has_no_game_for_is_not_found(self):
+        with pytest.raises(Refused) as refused:
+            await self._handed(_service(FakeUnitOfWork()), 5)
+
+        assert refused.value.reason == "not_found"
+
+    async def test_a_game_that_is_not_downloaded_is_not_installed(self):
+        uow = FakeUnitOfWork()
+        _seed(uow, installed=False)
+
+        with pytest.raises(Refused) as refused:
+            await self._handed(_service(uow))
+
+        assert refused.value.reason == "not_installed"
+
+    async def test_during_a_cleanup_it_is_refused(self):
+        uow = FakeUnitOfWork()
+        _seed(uow)
+        conflicts = _make_prune_conflicts()
+        conflicts.register_run("a-cleanup")
+
+        with _refused_by_conflict_rule("prune_active"):
+            await self._handed(_service(uow, prune_conflicts=conflicts))

@@ -3,17 +3,20 @@
 Contract: the facts about this backend's own run that no service knows and no
 event announces, in a record the runtime fills in as start-up proceeds.
 
-:class:`SteamReadings` and :class:`SteamUrls` are the parts of it the
-application uses: what only the injector can see of Steam, and the one thing
-the application asks it to do there. Each is created before the services,
-which are handed it, and filled in once the injector exists — the services are
-built before it, and may not import this package to reach it.
+:class:`SteamReadings`, :class:`SteamUrls` and :class:`PanelStarts` are the
+parts of it the application uses: what only the injector can see of Steam, the
+one thing the application asks it to do there, and whether the panel holds
+Steam's starts. Each is created before the services, which are handed it, and
+filled in once the injector or the server exists — the services are built
+before either, and may not import this package to reach it.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+from host.connection import note_the_calling_panel_holds_starts
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -72,6 +75,25 @@ class SteamUrls:
         return await self._execute(url)
 
 
+class PanelStarts:
+    """Whether the panel holds Steam's starts of Tender's shortcuts. None does until the server is attached."""
+
+    def __init__(self) -> None:
+        self._held: Callable[[], bool] | None = None
+
+    def attach(self, *, held: Callable[[], bool]) -> None:
+        """Answer from now on by the server's live connection."""
+        self._held = held
+
+    def note_held(self) -> None:
+        """Take the word of the panel whose call this runs in."""
+        note_the_calling_panel_holds_starts()
+
+    def held(self) -> bool:
+        """Whether the panel connected now gave its word on this connection."""
+        return self._held is not None and self._held()
+
+
 @dataclass
 class HostStatus:
     port: int = 0
@@ -79,6 +101,7 @@ class HostStatus:
 
     steam: SteamReadings = field(default_factory=SteamReadings)
     steam_urls: SteamUrls = field(default_factory=SteamUrls)
+    panel_starts: PanelStarts = field(default_factory=PanelStarts)
 
     def record_failed_step(self, name: str) -> None:
         """Note that the start-up step *name* did not finish."""

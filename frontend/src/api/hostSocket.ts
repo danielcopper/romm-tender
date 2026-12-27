@@ -166,6 +166,7 @@ export class HostSocket {
   /** What the backend told this panel when it refused it as stranded; `null` while it has not. */
   private stranded: StrandedAnswer | null = null;
   private readonly strandedListeners = new Set<(answer: StrandedAnswer) => void>();
+  private readonly connectedListeners = new Set<() => void>();
   private recheckInFlight: Promise<void> | null = null;
 
   constructor(config: HostSocketConfig) {
@@ -188,6 +189,11 @@ export class HostSocket {
     return () => {
       this.strandedListeners.delete(listener);
     };
+  }
+
+  /** Call *listener* on every connection made from now on, the first and each reconnection. Opens none. */
+  onConnected(listener: () => void): void {
+    this.connectedListeners.add(listener);
   }
 
   /**
@@ -285,6 +291,7 @@ export class HostSocket {
     socket.onopen = () => {
       this.attempt = 0;
       this.flush();
+      for (const listener of this.connectedListeners) listener();
     };
     socket.onmessage = (event: MessageEvent) => this.receive(String(event.data));
     socket.onclose = (event: CloseEvent) => this.handleClose(socket, event);

@@ -539,6 +539,15 @@ class Endpoints:
         return await self._services.game_start_service.prepare_game_start(rom_id)
 
     @route
+    def panel_holds_starts(self):
+        """The panel's word that it holds Steam's starts of Tender's shortcuts (#2936 D1).
+
+        Given once it watches them and knows the shortcuts' appIds, and again
+        on every new connection: the word goes with the connection of the call.
+        """
+        return self._services.start_requests_service.panel_holds_starts()
+
+    @route
     async def probe_reachability(self):
         return await self._services.connection_service.probe_reachability()
 
@@ -1239,6 +1248,7 @@ async def build_backend(
         emit=events.emit,
         steam=status.steam,
         panel_connected=lambda: events.connected,
+        panel_starts=status.panel_starts,
         focus_watcher=focus_watcher,
         steam_urls=status.steam_urls,
     )

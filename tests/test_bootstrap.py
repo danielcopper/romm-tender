@@ -27,6 +27,7 @@ from fakes.fake_journal import FakeJournal
 from fakes.fake_latest_release import FakeLatestRelease
 from fakes.fake_machine_id_reader import FakeMachineIdReader
 from fakes.fake_migration_file_store import FakeMigrationFileStore
+from fakes.fake_panel_starts import FakePanelStarts
 from fakes.fake_path_exists_reader import FakePathExistsReader
 from fakes.fake_platform_core_reader import FakePlatformCoreReader
 from fakes.fake_release_download import FakeReleaseDownload
@@ -89,6 +90,7 @@ from services.ps3_folder_naming import Ps3FolderNamingService
 from services.saves import SaveService
 from services.shortcut_artwork import ShortcutArtworkService
 from services.shortcut_file import ShortcutFileService
+from services.start_requests import StartRequestsService
 from services.steamgrid import SteamGridService
 from services.tender_folder import TenderFolderService
 from services.update_check import UpdateCheckService
@@ -154,6 +156,7 @@ def _wiring_for(tmp_path, result: BootstrapResult, loop: asyncio.AbstractEventLo
             machine_id_provider=result.runtime_adapters.machine_id_provider,
             steam=FakeSteamInterface(),
             panel_connected=lambda: False,
+            panel_starts=FakePanelStarts(),
         ),
         callbacks=result.callbacks,
         min_required_version=MIN_ROMM_VERSION,
@@ -775,6 +778,7 @@ class TestWireServices:
                 tender_logo=deps["tender_logo"],
                 start_commands=MagicMock(),
                 start_handover=None,
+                start_requests=None,
             ),
             stores=StateBundle(
                 settings=deps["settings"],
@@ -790,6 +794,7 @@ class TestWireServices:
                 machine_id_provider=deps["machine_id_provider"],
                 steam=FakeSteamInterface(),
                 panel_connected=deps["panel_connected"],
+                panel_starts=FakePanelStarts(),
             ),
             callbacks=CallbackBundle(
                 retrodeck_folders=deps["retrodeck_folders"],
@@ -876,7 +881,7 @@ class TestWireServices:
     def test_returns_expected_services(self, tmp_path):
         deps = self._make_deps(tmp_path)
         result = wire_services(self._make_config(deps))
-        assert len(fields(result)) == 39
+        assert len(fields(result)) == 40
         assert all(getattr(result, field.name) is not None for field in fields(result))
         assert isinstance(result.prune_conflicts, PruneConflicts)
         assert isinstance(result.ps3_folder_naming_service, Ps3FolderNamingService)
@@ -895,6 +900,7 @@ class TestWireServices:
         assert isinstance(result.update_output_service, UpdateOutputService)
         assert isinstance(result.shortcut_file_service, ShortcutFileService)
         assert isinstance(result.shortcut_artwork_service, ShortcutArtworkService)
+        assert isinstance(result.start_requests_service, StartRequestsService)
         deps["loop"].close()
 
     def test_the_artwork_job_reads_the_cleanup_the_sync_and_the_removal_it_yields_to(self, tmp_path):

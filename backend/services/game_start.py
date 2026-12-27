@@ -4,7 +4,8 @@ Every start goes through here, Tender's Play and Steam's own Play alike (#2221
 D7): the start check asks for the command the resolver gives for the game with
 its entry in effect and hands it to the shortcut launcher for that one start
 (D15). Nothing of the command is stored; a start whose hand-over does not come
-about starts nothing (D11, D19).
+about starts nothing (D19). A start the launcher asks for itself, because no
+panel held it, gets the same command (``services/start_requests.py``, #2936).
 
 The shortcut's launch options are Tender's: the answer names them, the
 shortcut's appId, and the panel sets them back before the start (D16).
@@ -19,11 +20,12 @@ from typing import TYPE_CHECKING, Any
 from domain.emulator_choice import NO_ENTRY, STARTS, start_payload
 from domain.firmware_store import STORE_FOLDER
 from domain.shortcut_data import shortcut_launch_options
-from domain.start_command import StartRefused, source_refusal
+from domain.start_command import PreparedStart, StartRefused, source_refusal
 from lib.errors import Refused
 
 if TYPE_CHECKING:
     import asyncio
+    from collections.abc import Awaitable, Callable
 
     from domain.rom import Rom
     from domain.rom_install import RomInstall
@@ -103,8 +105,32 @@ class GameStartService:
                 "prune_lease_token": await self._rules.acquire_lease("launch_reconfirm"),
             }
 
+    async def prepare_shortcut_start(self, app_id: int, hand_over: Callable[[PreparedStart], Awaitable[None]]) -> None:
+        """Hand the next start of the shortcut *app_id* to *hand_over*, for a start no panel prepares.
+
+        Runs under the same rule and refuses the same way as
+        :meth:`prepare_game_start`, but takes no lease: nothing is written into
+        Steam. ``not_found`` is a shortcut Tender has no game for.
+        """
+        async with self._rules.hold("prepare_game_start", prune=True):
+            await hand_over(await self._loop.run_in_executor(None, self._shortcut_start_io, app_id))
+
     def _prepare_io(self, rom_id: int) -> int:
-        rom, install = self._read(rom_id)
+        start = self._start_of(*self._read(rom_id))
+        self._hand_over(start)
+        self._log_debug(f"[start] handed rom_id={rom_id} app_id={start.app_id} over")
+        return start.app_id
+
+    def _shortcut_start_io(self, app_id: int) -> PreparedStart:
+        with self._uow_factory() as uow:
+            rom = uow.roms.get_by_app_id(app_id)
+            if rom is None:
+                raise Refused("not_found", f"No ROM has the shortcut {app_id}")
+            install = uow.rom_installs.get(rom.rom_id)
+        return self._start_of(rom, install)
+
+    def _start_of(self, rom: Rom, install: RomInstall | None) -> PreparedStart:
+        rom_id = rom.rom_id
         app_id = rom.shortcut_app_id
         if app_id is None:
             raise Refused("not_found", f"ROM {rom_id} has no shortcut")
@@ -132,16 +158,19 @@ class GameStartService:
         if isinstance(command, StartRefused):
             start = start_payload(resolved.choice, resolved.options, command)
             raise Refused("cannot_start", f"ROM {rom_id} cannot start with {label}: {command.reason}", start=start)
-        folder = command.folder if command.folder is not None else self._start_folder
-        self._hand_over(app_id, folder, command.argv, create_folder=command.folder is None or command.create_folder)
-        self._log_debug(f"[start] handed rom_id={rom_id} app_id={app_id} over: {label}")
-        return app_id
+        self._log_debug(f"[start] rom_id={rom_id} app_id={app_id} starts with {label}")
+        return PreparedStart(
+            app_id=app_id,
+            folder=command.folder if command.folder is not None else self._start_folder,
+            argv=command.argv,
+            create_folder=command.folder is None or command.create_folder,
+        )
 
-    def _hand_over(self, app_id: int, folder: str, argv: tuple[str, ...], *, create_folder: bool) -> None:
+    def _hand_over(self, start: PreparedStart) -> None:
         if self._handover is None:
             raise Refused("start_unavailable", "Tender has no runtime folder to hand the start to the launcher in")
         try:
-            self._handover.hand_over(app_id, folder, argv, create_folder=create_folder)
+            self._handover.hand_over(start.app_id, start.folder, start.argv, create_folder=start.create_folder)
         except (OSError, ValueError) as exc:
             raise Refused("start_unavailable", f"Could not hand the start to the launcher: {exc}") from exc
 

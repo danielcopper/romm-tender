@@ -8,14 +8,15 @@ from __future__ import annotations
 
 import os
 import stat
-import subprocess
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
+from _launcher import Launcher
 
 from adapters.start_handover import StartHandoverAdapter
 
-_LAUNCHER = Path(__file__).resolve().parents[2] / "bin" / "tender-rom-launcher"
+if TYPE_CHECKING:
+    from pathlib import Path
 
 
 def _folder(runtime: Path) -> Path:
@@ -119,13 +120,7 @@ class TestTheLauncherReadsWhatItWrites:
             42, str(start), ["/bin/sh", "-c", 'printf "%s|%s" "$PWD" "$1"', "sh", "it's one 'word'"], create_folder=True
         )
 
-        result = subprocess.run(
-            ["bash", str(_LAUNCHER), "42"],
-            capture_output=True,
-            text=True,
-            check=False,
-            env={"PATH": os.environ["PATH"], "XDG_RUNTIME_DIR": str(tmp_path)},
-        )
+        result = Launcher(tmp_path, runtime=tmp_path).run("42")
 
         assert result.returncode == 0, result.stderr
         assert result.stdout == f"{start}|it's one 'word'"

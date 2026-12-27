@@ -14,6 +14,7 @@ from domain.app_directories import (
     ENV_DATA_DIR,
     ENV_STATE_DIR,
     HANDOVER_FOLDER,
+    START_REQUESTS_FOLDER,
     XDG_CACHE_HOME,
     XDG_CONFIG_HOME,
     XDG_DATA_HOME,
@@ -177,3 +178,20 @@ class TestTheHandoverFolder:
         launcher = (Path(__file__).resolve().parents[2] / "bin" / "tender-rom-launcher").read_text(encoding="utf-8")
 
         assert f'"$XDG_RUNTIME_DIR/{APP_DIR_NAME}/{HANDOVER_FOLDER}/$app_id"' in launcher
+
+
+class TestTheStartRequestsFolder:
+    """Where the launcher asks for a start nothing was handed over for (#2936 D3)."""
+
+    def test_it_lies_beside_the_handover_folder(self):
+        answer = resolve(**{XDG_RUNTIME_DIR: "/run/user/1000", ENV_STATE_DIR: "/opt/state"})
+
+        assert answer.start_requests_dir == f"/run/user/1000/{APP_DIR_NAME}/start-requests"
+
+    def test_without_a_runtime_directory_there_is_none(self):
+        assert resolve().start_requests_dir is None
+
+    def test_the_launcher_spells_the_same_folder(self):
+        launcher = (Path(__file__).resolve().parents[2] / "bin" / "tender-rom-launcher").read_text(encoding="utf-8")
+
+        assert f'"$XDG_RUNTIME_DIR/{APP_DIR_NAME}/{START_REQUESTS_FOLDER}"' in launcher

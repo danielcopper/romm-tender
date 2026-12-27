@@ -13,7 +13,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Awaitable, Callable, Mapping, Sequence
     from contextlib import AbstractAsyncContextManager
 
     from domain.artwork_slot import ArtworkSlot
@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from domain.platform_system import PlatformKeys
     from domain.refusal import DomainRefused
     from domain.rom_install import InstallOrigin, RemovalBounds, RomInstall
+    from domain.start_command import PreparedStart
     from domain.update_release import LatestRelease
     from lib.errors import Refused
     from lib.partial_failure import PartialFailure
@@ -647,7 +648,7 @@ class SessionAchievementSync(Protocol):
 
 
 class SessionMigrationReader(Protocol):
-    """Migration-state refresh + pending check consumed by SessionLifecycleService.
+    """Migration-state refresh + pending check consumed by SessionLifecycleService and StartRequestsService.
 
     The composition root satisfies this with ``MigrationService``'s
     ``refresh_state`` and ``is_retrodeck_migration_pending``. The
@@ -655,12 +656,34 @@ class SessionMigrationReader(Protocol):
     into its migration stores; the pending check matches the safety
     net the migration rule provides for the endpoints that carry it,
     gating the destructive post-exit save sync from inside the lifecycle
-    orchestration.
+    orchestration, and a start no panel holds from inside the answer to it.
     """
 
     async def refresh_state(self) -> object: ...
 
     def is_retrodeck_migration_pending(self) -> bool: ...
+
+
+class ShortcutStarts(Protocol):
+    """Prepares the start a launcher asks for, consumed by StartRequestsService.
+
+    The composition root satisfies this with ``GameStartService``, whose method
+    says what it raises.
+    """
+
+    async def prepare_shortcut_start(
+        self, app_id: int, hand_over: Callable[[PreparedStart], Awaitable[None]]
+    ) -> None: ...
+
+
+class StartSourceReader(Protocol):
+    """The launch check's read of the source that would start a game.
+
+    The composition root satisfies this with ``EmulatorSourcesService``, whose
+    method says what it answers and raises.
+    """
+
+    async def check_start_source(self) -> dict[str, Any]: ...
 
 
 class SaveBackupFn(Protocol):

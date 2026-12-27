@@ -53,6 +53,9 @@ XDG_RUNTIME_DIR = "XDG_RUNTIME_DIR"
 # The folder inside the runtime directory a start's command is handed over in.
 HANDOVER_FOLDER = "start"
 
+# The folder inside the runtime directory the launcher asks for a start in.
+START_REQUESTS_FOLDER = "start-requests"
+
 # Third rung, and the one directory more than one default sits under: the XDG
 # basedir spec puts two of its four built-in defaults here (`share` and
 # `state`, while config and cache are their own dotted names), and `~/.local/bin`
@@ -103,6 +106,13 @@ class AppDirectories:
     ``bin/tender-rom-launcher`` spells the same path from the same variable.
     """
 
+    start_requests_dir: str | None = None
+    """Where the shortcut launcher asks for a start nothing was handed over for (#2936 D3).
+
+    ``None`` where :attr:`handover_dir` is, for the same reason, and spelled by
+    ``bin/tender-rom-launcher`` the same way.
+    """
+
 
 def resolve_directories(environ: Mapping[str, str], user_home: str, code_fallback: str) -> AppDirectories:
     """Answer where this backend's directories are, for *environ* and *user_home*.
@@ -134,6 +144,7 @@ def resolve_directories(environ: Mapping[str, str], user_home: str, code_fallbac
         code_dir=_first(environ, ENV_CODE_DIR, code_fallback),
         bin_dir=_first(environ, ENV_BIN_DIR, os.path.join(user_home, _LOCAL, "bin")),
         handover_dir=os.path.join(runtime_home, APP_DIR_NAME, HANDOVER_FOLDER) if runtime_home else None,
+        start_requests_dir=os.path.join(runtime_home, APP_DIR_NAME, START_REQUESTS_FOLDER) if runtime_home else None,
     )
 
 
