@@ -1,12 +1,5 @@
 """A start the shortcut launcher asks for itself, and what the player reads where it is refused (#2936).
 
-The panel's own sentences here, word for word: no game for the shortcut, not
-downloaded, a switched-off source, no emulator, an emulator that is not
-installed, a choice that no longer exists, and a source Tender starts nothing
-through. Where no default is established, and where the resolver gives no
-complete command, the sentence is the panel's cut short, without the reason it
-adds. The rest have no counterpart in the panel.
-
 Pure compute — no I/O.
 """
 
@@ -68,11 +61,7 @@ def source_off_sentence(kind: str) -> str:
 
 
 def start_refusal_sentence(start: Mapping[str, Any]) -> str:
-    """Why a game whose ``start`` (:func:`domain.emulator_choice.start_payload`) refuses it cannot start.
-
-    A command the resolver does not complete reads the same whatever its
-    reason: the reasons' own words are the panel's.
-    """
+    """Why a game whose ``start`` (:func:`domain.emulator_choice.start_payload`) refuses it cannot start."""
     if start["state"] == NO_ENTRY:
         return "No emulator starts this game."
     entry = start["entry"] or "The emulator"

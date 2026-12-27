@@ -1,4 +1,4 @@
-"""Single owner of handing one start's command to the shortcut launcher.
+"""Hands the command of a start the panel prepared to the shortcut launcher.
 
 The start check writes the command into ``<runtime dir>/start/<appId>`` just
 before Steam starts the shortcut; ``bin/tender-rom-launcher`` claims that file,

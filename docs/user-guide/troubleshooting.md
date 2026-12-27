@@ -468,7 +468,8 @@ To find the files, open the game's detail page — the **ROM File** section show
 
 **Symptom**: Pressing Play — Tender's or Steam's own — starts nothing, and a notification says _"Tender isn't responding
 — couldn't start the game."_ or _"Couldn't start the game: …"_ with what went wrong. Where Tender's panel is not loaded
-in Steam, a small window says it instead and closes by itself after 15 seconds.
+in Steam, or where the shortcut itself cannot start the game, a small window says it instead and closes by itself after
+15 seconds.
 
 **What happened**: Tender starts every game itself, at the moment you press Play: it asks the emulator source how the
 game starts and hands that to the game's shortcut for that one start. When Tender does not answer, or something stops it
@@ -483,8 +484,8 @@ If the window says that **a RetroDECK migration is pending**, open the Tender me
 where the Tender menu is missing, restart Steam first.
 
 If it says that **the shortcut is not set up for this version of Tender yet**, the shortcut still carries what an older
-version wrote into it. Start Steam once while Tender is running: its panel sets every such shortcut back as it loads.
-Then press Play again.
+version wrote into it. Restart Steam while Tender is running: its panel sets the shortcuts of Tender's games back as it
+loads. Then press Play again.
 
 On a system with neither `zenity` nor `kdialog` there is no window: nothing starts, and only Tender's log
 (`journalctl --user -u romm-tender`) names the reason, where Tender was running and refused the start itself.

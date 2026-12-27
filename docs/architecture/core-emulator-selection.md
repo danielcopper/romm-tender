@@ -616,10 +616,12 @@ whatever refuses `prepare_game_start` for the game. The panel's word, the update
 right before the command is handed over. Two of these do not refuse a start the panel prepares: a running update, and
 sources that cannot be detected, where the panel asks the player and here there is nobody to ask.
 
-**What it is refused with.** `domain/start_request.py` has the sentences: those the panel has too are the same words,
-held together by `tests/domain/test_start_request.py`, but for two the panel completes with a reason. A pending
-migration has a sentence of its own, because without a panel there may be no Tender menu to settle it in; a running
-update and cleanup keep the refusal's own message. The log line names the refusal's reason and message beside the
+**What it is refused with.** `domain/start_request.py` has the sentences. `tests/domain/test_start_request.py` holds
+them together with the panel's: the sources' names, the sentence for a switched-off source, and the fixed part of each
+sentence both have. To some the panel adds a reason or a pointer to another emulator, and where the entry in effect is
+one whose installation could not be established, it words the refusal differently. A pending migration has a sentence of
+its own, because without a panel there may be no Tender menu to settle it in; a running update and cleanup keep the
+refusal's own message. Where the refusal has a reason and a message of its own, the log line names them beside the
 sentence.
 
 **What the player sees (D2).** The launcher waits 15 seconds, which also covers a backend that crashed and is started
