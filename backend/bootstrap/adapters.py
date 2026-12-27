@@ -59,7 +59,8 @@ from adapters.running_steam import RunningSteamAdapter
 from adapters.save_file import SaveFileAdapter
 from adapters.sgdb_artwork_cache import SgdbArtworkCacheAdapter
 from adapters.sqlite_migrations import MIGRATIONS_DIR, apply_migrations
-from adapters.start_handover import StartHandoverAdapter, StartRequestsAdapter
+from adapters.start_handover import StartHandoverAdapter
+from adapters.start_requests import StartRequestsAdapter
 from adapters.steam_config import SteamConfigAdapter
 from adapters.steam_process_tree import SteamProcessTreeAdapter
 from adapters.steam_recovery import SteamRecoveryAdapter

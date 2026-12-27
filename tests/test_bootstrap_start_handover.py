@@ -9,7 +9,8 @@ import logging
 from typing import TYPE_CHECKING
 
 from adapters.atlas_launch import AtlasLaunchAdapter
-from adapters.start_handover import StartHandoverAdapter, StartRequestsAdapter
+from adapters.start_handover import StartHandoverAdapter
+from adapters.start_requests import StartRequestsAdapter
 from bootstrap.adapters import bootstrap
 from domain.app_directories import AppDirectories
 from domain.update_release import UpdateSource

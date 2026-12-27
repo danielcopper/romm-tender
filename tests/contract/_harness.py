@@ -64,7 +64,7 @@ from fakes.fake_steamgrid_db_api import FakeSteamGridDbApi
 from fakes.fake_transient_units import FakeTransientUnits
 from fakes.system_time import FakeClock, FakeSleeper, FakeUuidGen
 
-from adapters.start_handover import StartRequestsAdapter
+from adapters.start_requests import StartRequestsAdapter
 from adapters.tender_folder import TenderFolderAdapter
 from bootstrap import (
     Application,

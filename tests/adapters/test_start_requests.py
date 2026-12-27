@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from adapters.start_handover import StartRequestsAdapter
+from adapters.start_requests import StartRequestsAdapter
 from domain.start_command import PreparedStart
 from domain.start_request import StartRequest
 

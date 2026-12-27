@@ -567,10 +567,10 @@ with the disc the entry's emulator mounts where the verdict names one (`boots.di
 game page and the emulator menu ask it the same way, each entry with its own verdict, so they say what the start would
 do. The command goes into a file of its own, `<runtime dir>/start/<appId>` (D15): the folder the command starts in, then
 the program and its arguments, each ended by a NUL, written whole through a staging file into an owner-only folder and
-readable by the user only (`adapters/start_handover.py`). The runtime directory is `$XDG_RUNTIME_DIR/romm-tender`, in
-memory and emptied at logout; a session with no `XDG_RUNTIME_DIR` hands nothing over, and its starts are refused. The
-folder is the one the command names (created where ES-DE would create it), else `start-folder/` in Tender's data folder,
-created at the start (D6).
+readable by the user only (`adapters/start_handover.py`, the record `adapters/start_record.py`'s). The runtime directory
+is `$XDG_RUNTIME_DIR/romm-tender`, in memory and emptied at logout; a session with no `XDG_RUNTIME_DIR` hands nothing
+over, and its starts are refused. The folder is the one the command names (created where ES-DE would create it), else
+`start-folder/` in Tender's data folder, created at the start (D6).
 
 The shortcut's launch options are its appId, and the answer names them; the panel sets them back before the start (D16).
 Steam starts `tender-rom-launcher <appId>`, which ignores every word after the appId, claims the file by renaming it,
@@ -598,11 +598,11 @@ refused with "Press Play again", also where the word comes while its command is 
 **The launcher asks through a folder (D3)**, `<runtime dir>/start-requests`, the user's alone, and no key to the backend
 is on disk. `bin/tender-rom-launcher` makes a FIFO there named `<appId>.<pid>.<second>`, holds it open, and writes one
 byte into the FIFO `bell` beside it, which the backend's event loop watches (`services/start_requests.py`,
-`StartRequestsAdapter` in `adapters/start_handover.py`): nothing polls. The answer goes into the request's own FIFO, as
-words each ended by a NUL: `start`, with the command in `<request>.command` in the hand-over's format, or `refused` and
-the sentence for the player. The backend looks through the folder when it starts, so a start pressed before that is
-answered as soon as it is up. A FIFO nobody reads cannot be opened for writing, so a launcher that gave up or is gone is
-known as such: nothing starts from its request, and what it left is removed.
+`adapters/start_requests.py`): nothing polls. The answer goes into the request's own FIFO, as words each ended by a NUL:
+`start`, with the command in `<request>.command` in the hand-over's format, or `refused` and the sentence for the
+player. The backend looks through the folder when it starts, so a start pressed before that is answered as soon as it is
+up. A FIFO nobody reads cannot be opened for writing, so a launcher that gave up or is gone is known as such: nothing
+starts from its request, and what it left is removed.
 
 **What refuses it.** In this order: a panel that holds starts, a running update, a pending RetroDECK migration — its
 detection runs afresh, as at every start — a switched-off starting source (D4), a running cleanup, and whatever refuses

@@ -22,7 +22,7 @@ from typing import TYPE_CHECKING
 import pytest
 from _launcher import Launcher
 
-from adapters.start_handover import StartRequestsAdapter
+from adapters.start_requests import StartRequestsAdapter
 from domain.start_command import PreparedStart
 
 if TYPE_CHECKING:
