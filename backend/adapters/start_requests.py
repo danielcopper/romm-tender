@@ -50,8 +50,9 @@ class StartRequestsAdapter:
     def silence(self) -> None:
         """Take what was rung off the bell, so it is readable again only for the next launcher. Never blocks."""
         with contextlib.suppress(BlockingIOError):
-            while os.read(self._bell, 4096):
-                pass
+            rung = os.read(self._bell, 4096)
+            while rung:
+                rung = os.read(self._bell, 4096)
 
     def close(self) -> None:
         if self._bell >= 0:

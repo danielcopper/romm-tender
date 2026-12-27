@@ -40,7 +40,7 @@ SOURCE_OFF_SENTENCES = {
 }
 
 # ``<appId>.<launcher's pid>.<epoch second>``, as ``bin/tender-rom-launcher`` names a request.
-_REQUEST_NAME = re.compile(r"([0-9]+)\.[0-9]+\.([0-9]+)", re.ASCII)
+_REQUEST_NAME = re.compile(r"(\d+)\.\d+\.(\d+)", re.ASCII)
 
 
 @dataclass(frozen=True, slots=True)

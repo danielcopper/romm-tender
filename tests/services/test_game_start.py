@@ -572,7 +572,7 @@ class TestAStartNoPanelPrepares:
 
         (start,) = await self._handed(service)
 
-        assert [(start.app_id, start.folder, start.argv, start.create_folder)] == handover.handed
+        assert handover.handed == [(start.app_id, start.folder, start.argv, start.create_folder)]
 
     async def test_a_cleanup_cannot_start_while_it_is_handed_over(self):
         uow = FakeUnitOfWork()
@@ -604,17 +604,20 @@ class TestAStartNoPanelPrepares:
         assert conflicts.conflicting_operations == 0
 
     async def test_a_shortcut_tender_has_no_game_for_is_not_found(self):
+        service = _service(FakeUnitOfWork())
+
         with pytest.raises(Refused) as refused:
-            await self._handed(_service(FakeUnitOfWork()), 5)
+            await self._handed(service, 5)
 
         assert refused.value.reason == "not_found"
 
     async def test_a_game_that_is_not_downloaded_is_not_installed(self):
         uow = FakeUnitOfWork()
         _seed(uow, installed=False)
+        service = _service(uow)
 
         with pytest.raises(Refused) as refused:
-            await self._handed(_service(uow))
+            await self._handed(service)
 
         assert refused.value.reason == "not_installed"
 
