@@ -18,6 +18,7 @@ import signal
 import stat
 import threading
 import time
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -29,11 +30,18 @@ from domain.start_command import PreparedStart
 if TYPE_CHECKING:
     import subprocess
     from collections.abc import Iterator
-    from pathlib import Path
 
 _APP_ID = "2981234567"
 
 _NOT_RESPONDING = "Tender isn't responding — couldn't start the game."
+
+
+_NOT_SET_UP = (
+    "This shortcut is not set up for this version of Tender yet. "
+    "Start Steam once while Tender is running, then press Play again."
+)
+
+_PANEL_SENTENCES = Path(__file__).resolve().parents[2] / "frontend" / "src" / "utils" / "launchOptionsReconcile.ts"
 
 
 def _handover(runtime: Path, app_id: str = _APP_ID) -> Path:
@@ -125,21 +133,20 @@ def test_every_word_after_the_app_id_is_ignored(tmp_path: Path) -> None:
     assert result.stdout == "as handed over"
 
 
-def test_without_an_app_id_it_starts_nothing(tmp_path: Path) -> None:
-    result = _run(tmp_path)
-
-    assert result.returncode == 1
-    assert "no appId given" in result.stderr
-
-
-def test_a_first_word_that_is_no_app_id_starts_nothing(tmp_path: Path) -> None:
+@pytest.mark.parametrize("words", [(), ("flatpak", "run")])
+def test_a_shortcut_without_an_app_id_starts_nothing_and_says_how_it_gets_one(
+    tmp_path: Path, words: tuple[str, ...]
+) -> None:
     """A shortcut still carrying an old baked command names a program first, never an appId."""
     _hand_over(tmp_path, tmp_path, "/usr/bin/printf", "x", app_id="flatpak")
+    launcher = Launcher(tmp_path, runtime=tmp_path)
+    launcher.add_window_program("zenity")
 
-    result = _run(tmp_path, "flatpak", "run")
+    result = launcher.run(*words)
 
-    assert result.returncode == 1
-    assert result.stdout == ""
+    assert (result.returncode, result.stdout) == (1, "")
+    assert "no appId given" in result.stderr
+    assert f"--text={_NOT_SET_UP}" in (launcher.shown("zenity") or [])
 
 
 def test_without_a_runtime_directory_it_starts_nothing(tmp_path: Path) -> None:
@@ -153,13 +160,8 @@ def test_without_a_runtime_directory_it_starts_nothing(tmp_path: Path) -> None:
     assert f"--text={_NOT_RESPONDING}" in (launcher.shown("zenity") or [])
 
 
-def test_a_hand_over_that_names_no_program_starts_nothing(tmp_path: Path) -> None:
-    _hand_over(tmp_path, tmp_path)
-
-    result = _run(tmp_path, _APP_ID)
-
-    assert result.returncode == 1
-    assert "names no program" in result.stderr
+def test_the_panel_says_the_same_where_tender_does_not_answer() -> None:
+    assert f'"{_NOT_RESPONDING}"' in _PANEL_SENTENCES.read_text(encoding="utf-8")
 
 
 def test_the_programs_exit_code_is_the_launchers(tmp_path: Path) -> None:
@@ -174,15 +176,31 @@ class _Backend:
     def __init__(self, runtime: Path) -> None:
         self.adapter = StartRequestsAdapter(folder=str(_requests(runtime)), logger=logging.getLogger("test_launcher"))
         self.answered: list[bool] = []
+        self.looked = False
         self._threads: list[threading.Thread] = []
         self._stop = threading.Event()
 
-    def answer(self, *, start: PreparedStart | None = None, sentence: str = "", after: float = 0) -> None:
+    def answer(
+        self,
+        *,
+        start: PreparedStart | None = None,
+        sentence: str = "",
+        after: float = 0,
+        once: Path | None = None,
+        listening: bool = True,
+    ) -> None:
+        """Answer from *after* seconds on, or from when *once* is there; not *listening*, it hears no bell."""
+
         def serve() -> None:
             time.sleep(after)
-            self.adapter.listen()
+            while once is not None and not once.exists():
+                time.sleep(0.01)
+            if listening:
+                self.adapter.listen()
             while not self._stop.is_set():
-                for request in self.adapter.waiting():
+                waiting = self.adapter.waiting()
+                self.looked = True
+                for request in waiting:
                     if start is not None:
                         self.answered.append(self.adapter.answer_start(request, start))
                     else:
@@ -209,6 +227,62 @@ def backend(tmp_path: Path) -> Iterator[_Backend]:
 
 def _start(folder: Path, *argv: str) -> PreparedStart:
     return PreparedStart(app_id=int(_APP_ID), folder=str(folder), argv=argv, create_folder=False)
+
+
+def _shown(launcher: Launcher) -> str:
+    return next((word for word in launcher.shown("zenity") or [] if word.startswith("--text=")), "")
+
+
+class TestACommandThatCannotRun:
+    @pytest.fixture(params=["handed over", "answered"])
+    def run(self, request: pytest.FixtureRequest, tmp_path: Path, backend: _Backend):
+        launcher = Launcher(tmp_path, runtime=tmp_path)
+        launcher.add_window_program("zenity")
+
+        def run(folder: Path, *argv: str) -> tuple[subprocess.CompletedProcess[str], str]:
+            if request.param == "handed over":
+                _hand_over(tmp_path, folder, *argv)
+            else:
+                backend.answer(start=_start(folder, *argv))
+            return launcher.run(_APP_ID), _shown(launcher)
+
+        return run
+
+    def test_a_missing_folder_is_named_in_the_window(self, run, tmp_path: Path) -> None:
+        result, shown = run(tmp_path / "gone", "/usr/bin/printf", "started")
+
+        assert (result.returncode, result.stdout) == (1, "")
+        assert "Couldn't start the game" in shown
+        assert str(tmp_path / "gone") in shown
+
+    def test_a_missing_program_is_named_in_the_window(self, run, tmp_path: Path) -> None:
+        result, shown = run(tmp_path, str(tmp_path / "no-emulator"), "--fullscreen")
+
+        assert result.returncode == 1
+        assert "Couldn't start the game" in shown
+        assert str(tmp_path / "no-emulator") in shown
+
+    def test_a_record_that_names_no_program_is_said_in_the_window(self, tmp_path: Path) -> None:
+        launcher = Launcher(tmp_path, runtime=tmp_path)
+        launcher.add_window_program("zenity")
+        _hand_over(tmp_path, tmp_path)
+
+        assert launcher.run(_APP_ID).returncode == 1
+        assert "names no program" in _shown(launcher)
+
+    def test_an_answered_start_whose_command_is_gone_is_said_in_the_window(
+        self, tmp_path: Path, backend: _Backend
+    ) -> None:
+        launcher = Launcher(tmp_path, runtime=tmp_path)
+        launcher.add_window_program("zenity")
+        process = launcher.start(_APP_ID)
+        request = _wait_for_the_request(tmp_path)
+        with open(request, "wb", buffering=0) as answer:
+            answer.write(b"start\0")
+        process.communicate(timeout=30)
+
+        assert process.returncode == 1
+        assert "names no program" in _shown(launcher)
 
 
 def _left_behind(runtime: Path) -> list[str]:
@@ -244,18 +318,29 @@ class TestAStartNothingWasHandedOverFor:
 
         assert Launcher(tmp_path, runtime=tmp_path).run(_APP_ID).stdout == "new"
 
+    def test_a_hand_over_whose_age_cannot_be_read_counts_as_expired(self, tmp_path: Path, backend: _Backend) -> None:
+        _hand_over(tmp_path, tmp_path, "/usr/bin/printf", "old")
+        backend.answer(start=_start(tmp_path, "/usr/bin/printf", "new"))
+        launcher = Launcher(tmp_path, runtime=tmp_path)
+        launcher.replace_tool("stat", "exit 1")
+
+        assert launcher.run(_APP_ID).stdout == "new"
+
     def test_pressed_before_the_backend_is_up_it_starts_once_it_is(self, tmp_path: Path, backend: _Backend) -> None:
         backend.answer(start=_start(tmp_path, "/usr/bin/printf", "started"), after=1)
 
         assert Launcher(tmp_path, runtime=tmp_path).run(_APP_ID).stdout == "started"
 
     def test_the_request_is_the_users_alone(self, tmp_path: Path) -> None:
-        process = Launcher(tmp_path, runtime=tmp_path, answer_wait=1).start(_APP_ID)
-        request = _wait_for_the_request(tmp_path)
+        process = Launcher(tmp_path, runtime=tmp_path).start(_APP_ID)
+        try:
+            request = _wait_for_the_request(tmp_path)
 
-        assert stat.S_IMODE(request.stat().st_mode) == 0o600
-        assert stat.S_IMODE(_requests(tmp_path).stat().st_mode) == 0o700
-        process.communicate(timeout=30)
+            assert stat.S_IMODE(request.stat().st_mode) == 0o600
+            assert stat.S_IMODE(_requests(tmp_path).stat().st_mode) == 0o700
+        finally:
+            process.send_signal(signal.SIGTERM)
+            process.communicate(timeout=30)
 
     def test_the_game_inherits_neither_the_umask_nor_the_requests_descriptor(
         self, tmp_path: Path, backend: _Backend
@@ -272,6 +357,13 @@ class TestAStartNothingWasHandedOverFor:
         assert umask == "0022"
         assert len(descriptors) >= 3
         assert str(_requests(tmp_path)) not in result.stdout
+
+    def test_a_bell_that_cannot_be_rung_does_not_end_the_start(self, tmp_path: Path, backend: _Backend) -> None:
+        _requests(tmp_path).mkdir(parents=True)
+        os.mkfifo(_requests(tmp_path) / "bell", 0o000)
+        backend.answer(start=_start(tmp_path, "/usr/bin/printf", "started"), listening=False)
+
+        assert Launcher(tmp_path, runtime=tmp_path).run(_APP_ID).stdout == "started"
 
     def test_a_start_with_a_hand_over_asks_nobody(self, tmp_path: Path) -> None:
         _hand_over(tmp_path, tmp_path, "/usr/bin/printf", "started")
@@ -298,13 +390,27 @@ class TestWithNoAnswer:
         marker = tmp_path / "started"
         launcher = Launcher(tmp_path, runtime=tmp_path, answer_wait=1, window_stays=2)
         launcher.add_window_program("zenity", then="exec /bin/sleep 30")
-        backend.answer(start=_start(tmp_path, "/usr/bin/touch", str(marker)), after=1.8)
+        backend.answer(start=_start(tmp_path, "/usr/bin/touch", str(marker)), once=launcher.record_of("zenity"))
 
         result = launcher.run(_APP_ID)
 
         assert result.returncode == 1
         assert not marker.exists()
+        assert backend.looked
         assert backend.answered == []
+
+    @pytest.mark.parametrize(
+        ("tool", "script"),
+        [("mkfifo", 'for last; do :; done; /bin/mkdir "$last"'), ("mv", "exit 1")],
+        ids=["opening the request", "naming the request"],
+    )
+    def test_a_request_that_cannot_be_made_is_said_in_the_window(self, tmp_path: Path, tool: str, script: str) -> None:
+        launcher = Launcher(tmp_path, runtime=tmp_path)
+        launcher.add_window_program("zenity")
+        launcher.replace_tool(tool, script)
+
+        assert launcher.run(_APP_ID).returncode == 1
+        assert _shown(launcher) == f"--text={_NOT_RESPONDING}"
 
     def test_a_launcher_ended_while_it_waits_takes_its_request_with_it(self, tmp_path: Path) -> None:
         process = Launcher(tmp_path, runtime=tmp_path).start(_APP_ID)
@@ -369,6 +475,28 @@ class TestTheWindow:
 
         assert self._refused(launcher, backend, "No.").returncode == 1
 
+    @pytest.mark.parametrize("then", ["exit 1", "/bin/sleep 0.8; exit 255"], ids=["at once", "in failure"])
+    def test_where_zenity_cannot_show_it_kdialog_does(self, tmp_path: Path, backend: _Backend, then: str) -> None:
+        launcher = Launcher(tmp_path, runtime=tmp_path)
+        launcher.add_window_program("zenity", then=then)
+        launcher.add_window_program("kdialog")
+
+        result = self._refused(launcher, backend, "No.")
+
+        assert "<qt>No.</qt>" in (launcher.shown("kdialog") or [])
+        assert f"zenity ended with status {then.split()[-1]}" in result.stderr
+
+    @pytest.mark.parametrize("then", ["/bin/sleep 0.8; exit 1", "exec /bin/sleep 60"], ids=["closed", "timed out"])
+    def test_a_window_that_was_shown_is_not_shown_again(self, tmp_path: Path, backend: _Backend, then: str) -> None:
+        launcher = Launcher(tmp_path, runtime=tmp_path, window_stays=1)
+        launcher.add_window_program("zenity", then=then)
+        launcher.add_window_program("kdialog")
+
+        result = self._refused(launcher, backend, "No.")
+
+        assert launcher.shown("kdialog") is None
+        assert "status" not in result.stderr
+
     @pytest.mark.parametrize("program", ["zenity", "kdialog"])
     def test_the_window_program_starts_without_steams_loader_variables(
         self, tmp_path: Path, backend: _Backend, program: str
@@ -385,6 +513,7 @@ class TestTheWindow:
     def test_the_game_keeps_steams_loader_variables(self, tmp_path: Path, backend: _Backend) -> None:
         launcher = Launcher(tmp_path, runtime=tmp_path)
         launcher.env["LD_LIBRARY_PATH"] = "/steam/libraries"
-        backend.answer(start=_start(tmp_path, "/bin/bash", "-c", 'printf %s "$LD_LIBRARY_PATH"'))
+        launcher.env["LD_PRELOAD"] = "/steam/gameoverlayrenderer.so"
+        backend.answer(start=_start(tmp_path, "/bin/bash", "-c", 'printf "%s|%s" "$LD_LIBRARY_PATH" "$LD_PRELOAD"'))
 
-        assert launcher.run(_APP_ID).stdout == "/steam/libraries"
+        assert launcher.run(_APP_ID).stdout == "/steam/libraries|/steam/gameoverlayrenderer.so"

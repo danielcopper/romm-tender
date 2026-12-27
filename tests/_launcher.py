@@ -49,10 +49,19 @@ class Launcher:
         path.write_text(_WINDOW.format(shown=self._dir / name, then=then), encoding="utf-8")
         path.chmod(0o755)
 
+    def replace_tool(self, name: str, script: str) -> None:
+        path = self._bin / name
+        path.unlink(missing_ok=True)
+        path.write_text(f"#!/bin/bash\n{script}\n", encoding="utf-8")
+        path.chmod(0o755)
+
+    def record_of(self, name: str) -> Path:
+        """The file the window program *name* writes what it was called with into: beside bin/, under its own name."""
+        return self._dir / name
+
     def shown(self, name: str) -> list[str] | None:
         """What the window program *name* was called with, or ``None`` where it was not."""
-        path = self._dir / name
-        # The stand-in's record lies beside bin/, under the program's own name.
+        path = self.record_of(name)
         return path.read_text(encoding="utf-8").split("\0")[:-1] if path.exists() else None
 
     def loader_of(self, name: str) -> str:
