@@ -9,11 +9,14 @@ per-method ``*_side_effect`` attributes (persistent) — no
 """
 
 from dataclasses import replace
+from unittest.mock import MagicMock
 
 import pytest
 
+from adapters.romm.romm_api import RommApiAdapter
 from domain.sync_state import SyncCancelled, SyncState
 from domain.work_unit import WorkUnit
+from lib.errors import RommApiError
 from lib.romm_paging import LIST_PAGE_SIZE
 
 
@@ -44,6 +47,22 @@ class TestCheckCancelling:
 
     def test_noop_when_idle(self, plugin):
         plugin._sync_service._fetcher._check_cancelling()  # should not raise
+
+
+class TestAPageWithAnEntryWithoutAnId:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stated", ["2", None], ids=["number-as-text", "null"])
+    async def test_it_fails_the_platform_s_fetch(self, plugin, stated):
+        """Never the platform less that game, which the run would take for one RomM no longer lists."""
+        client = MagicMock()
+        client.request.return_value = {"items": [{"id": 1, "name": "A"}, {"id": stated, "name": "B"}], "total": 2}
+        _wire_fake(plugin, RommApiAdapter(client))
+        unit = WorkUnit(type="platform", id=1, name="N64", slug="n64", rom_count=2)
+
+        with pytest.raises(
+            RommApiError, match=r"^Unexpected response from /api/roms for platform 1: 'B' has no usable id"
+        ):
+            await plugin._sync_service._fetcher.fetch_platform_unit(unit)
 
 
 class TestFetchEnabledPlatforms:

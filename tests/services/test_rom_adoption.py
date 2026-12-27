@@ -16,6 +16,7 @@ import zipfile
 import zlib
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from fakes.fake_active_core_resolver import FakeActiveCoreResolver
@@ -32,6 +33,7 @@ from domain.rom import Rom
 from domain.rom_candidates import CANDIDATE_LIMIT
 from domain.rom_install import RomInstall
 from domain.save_layout import ContentDir, InSaveDir, SaveLayout
+from lib.path_safety import PathTraversalError
 from services.rom_adoption import RomAdoptionService, RomAdoptionServiceConfig
 from services.rom_install_recorder import RomInstallRecorder, RomInstallRecorderConfig
 
@@ -504,7 +506,7 @@ class TestAdopt:
         result = await h.service.adopt_existing_rom(_ROM_ID)
 
         assert result["app_id"] == 1042
-        assert result["launch_options"].endswith('"/roms/snes/Game.sfc"')
+        assert result["launch_options"].endswith("'/roms/snes/Game.sfc'")
         rom = h.uow.roms.get(_ROM_ID)
         assert rom is not None
         assert rom.applied_launch_options == result["launch_options"]
@@ -760,6 +762,27 @@ class TestAdopt:
         result = await h.service.adopt_existing_rom(_ROM_ID)
         assert result["success"] is False
         assert result["reason"] == "path_traversal"
+
+    @pytest.mark.parametrize(
+        ("detail", "own_place"),
+        [
+            pytest.param(_single_file_detail(name=".."), "/roms/snes/rom_unknown", id="file"),
+            pytest.param(_multi_file_detail(dir_name=".."), "/roms/psx/rom_unknown", id="folder"),
+        ],
+    )
+    async def test_an_id_that_is_no_number_is_in_no_name(self, h, detail, own_place):
+        h.seed_rom()
+        target = h.service._resolve_target({**detail, "id": "7/b"})
+        assert target is not None
+        assert target.path == own_place
+
+    @pytest.mark.parametrize("detail", [_multi_file_detail(), _single_file_detail()], ids=["folder", "file"])
+    async def test_a_name_that_is_not_one_component_is_no_target(self, h, detail):
+        with (
+            patch("services.rom_adoption.service.coerce_safe_component", return_value=("a/b", True)),
+            pytest.raises(PathTraversalError),
+        ):
+            h.service._resolve_target(detail)
 
 
 # ── verify ───────────────────────────────────────────────────────────────

@@ -2475,6 +2475,41 @@ class TestDownloadExternal:
 class TestDownloadConditional:
     """download_conditional — the #1454 revalidation GET (304 vs 200 + validators)."""
 
+    @pytest.mark.parametrize("address", ["https://romm.example", "http://10.0.0.5:8080/", "https://romm.example/romm"])
+    def test_the_path_romm_states_goes_to_the_configured_server(self, tmp_path, address):
+        adapter = _resume_adapter()
+        adapter._settings["romm_url"] = address
+        stated = "/assets/romm/resources/roms/1/2/cover/big.png?ts=2026-01-01 10:00:00+00:00"
+        with patch("urllib.request.urlopen", return_value=_make_resp(200, {"Content-Length": "1"}, b"x")) as mock_open:
+            adapter.download_conditional(stated, str(tmp_path / "c.png"))
+        encoded = "/assets/romm/resources/roms/1/2/cover/big.png?ts=2026-01-01%2010:00:00%2B00:00"
+        assert mock_open.call_args[0][0].full_url == address.rstrip("/") + encoded
+
+    @pytest.mark.parametrize("stated", ["assets/cover.png", "//assets/cover.png", "https://cdn.example.com/cover.png"])
+    def test_a_path_that_does_not_begin_with_one_slash_is_refused(self, tmp_path, stated):
+        adapter = _resume_adapter()
+        adapter._settings["romm_url"] = "https://romm.example/romm"
+        dest = tmp_path / "c.png"
+        response = _make_resp(200, {"Content-Length": "1"}, b"x")
+        with (
+            patch("urllib.request.urlopen", return_value=response) as mock_open,
+            pytest.raises(RommApiError, match="Refusing a cover path"),
+        ):
+            adapter.download_conditional(stated, str(dest))
+        mock_open.assert_not_called()
+        assert not dest.exists()
+
+    def test_an_address_that_is_no_server_is_asked_nothing(self, tmp_path):
+        adapter = _resume_adapter()
+        adapter._settings["romm_url"] = "https:"
+        response = _make_resp(200, {"Content-Length": "1"}, b"x")
+        with (
+            patch("urllib.request.urlopen", return_value=response) as mock_open,
+            pytest.raises(RommApiError, match="Refusing a cover path"),
+        ):
+            adapter.download_conditional("/assets/cover.png", str(tmp_path / "c.png"))
+        mock_open.assert_not_called()
+
     def test_plain_get_returns_validators_and_streams(self, tmp_path):
         adapter = _resume_adapter()
         dest = str(tmp_path / "c.png")

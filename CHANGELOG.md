@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.33.2](https://github.com/danielcopper/romm-tender/compare/tender-v0.33.1...tender-v0.33.2) (2027-01-01)
+
+
+### Bug Fixes
+
+* **artwork:** refuse a cover path RomM does not send
+* **artwork:** download a SteamGridDB image only over http or https
+* **downloads:** keep the system's folder when a download without files fails
+* **romm:** refuse a ROM answer whose id is not the number asked for
+* **launch:** quote the ROM path for Steam's shell
+
 ## [0.33.1](https://github.com/danielcopper/romm-tender/compare/tender-v0.33.0...tender-v0.33.1) (2026-11-17)
 
 

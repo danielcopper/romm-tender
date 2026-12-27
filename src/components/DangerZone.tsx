@@ -217,7 +217,7 @@ const ShortcutRemovalSection: FC<ShortcutRemovalSectionProps> = ({
       } else {
         // Reset every kept shortcut's now-stale launch command to the uninstalled
         // "" placeholder so a raced-past not_installed can't exec a stale
-        // `flatpak run … "<deleted path>"` into a deleted path (#1146, mirrors the
+        // `flatpak run … '<deleted path>'` into a deleted path (#1146, mirrors the
         // single-ROM fix in #1051). Batched to avoid serializing the per-shortcut
         // confirm-poll timeouts; best-effort — a failed confirm is logged, not fatal.
         await withPruneLease(

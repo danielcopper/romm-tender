@@ -3,6 +3,8 @@
 import os
 import sys
 
+import pytest
+
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "py_modules"))
 
 from domain.rom_files import (
@@ -548,6 +550,10 @@ class TestSyntheticRomName:
 
     def test_missing_id_uses_unknown(self):
         assert synthetic_rom_name({}) == "rom_unknown"
+
+    @pytest.mark.parametrize("rom_id", [None, True, 0, -3, 1.5, "7", "7/b"])
+    def test_an_id_that_is_no_rom_id_uses_unknown(self, rom_id):
+        assert synthetic_rom_name({"id": rom_id}) == "rom_unknown"
 
 
 class TestResolveExtractDirName:

@@ -19,6 +19,7 @@ from domain.artwork_paths import cover_meta_filename
 from domain.cover_refresh import scan_cover_refresh_candidates
 from domain.rom import Rom
 from lib.errors import RommConnectionError, RommNotFoundError
+from lib.path_safety import PathTraversalError
 from services.artwork import ArtworkService, ArtworkServiceConfig
 
 
@@ -254,6 +255,11 @@ class TestDownloadArtwork:
         assert call_args[1] == _tmp(cache)
         assert file_store.files[cache] == b"downloaded"
         assert _tmp(cache) not in file_store.files
+
+    @pytest.mark.parametrize("place", ["_cache_path", "_meta_path"])
+    def test_an_id_that_is_not_one_component_has_no_cache_file(self, artwork_service, place):
+        with pytest.raises(PathTraversalError):
+            getattr(artwork_service, place)("7/b")
 
     @pytest.mark.asyncio
     async def test_reuses_existing_cache_file(

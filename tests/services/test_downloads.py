@@ -1,10 +1,12 @@
 import asyncio
+import io
 import logging
 import os
 import sqlite3
+import zipfile
 from datetime import UTC, datetime
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
@@ -24,6 +26,8 @@ from fakes.system_time import FakeClock, FakeSleeper, FakeUuidGen
 from adapters.adoption_move import AdoptionMoveAdapter
 from adapters.download_file import DownloadFileAdapter
 from adapters.rom_files import RomFileAdapter
+from adapters.romm.http import RommHttpAdapter
+from adapters.romm.romm_api import RommApiAdapter
 from adapters.steam_config import SteamConfigAdapter
 from domain.rom import Rom
 from domain.rom_install import RomInstall
@@ -1335,6 +1339,16 @@ class TestMultiFileRomDeletion:
 
 
 class TestMaybeGenerateM3u:
+    def test_the_playlist_s_name_is_one_component(self, plugin, tmp_path):
+        folder = tmp_path / "Game"
+        (folder / "folder").mkdir(parents=True)
+        (folder / "Disc 1.cue").write_bytes(b"1")
+        (folder / "Disc 2.cue").write_bytes(b"2")
+
+        plugin._download_service._maybe_generate_m3u_io(str(folder), {"fs_name_no_ext": "folder/Game"}, True)
+
+        assert [str(path.relative_to(folder)) for path in folder.rglob("*.m3u")] == ["Game.m3u"]
+
     def test_generates_m3u_for_multiple_cue_files(self, plugin, tmp_path):
         """When multiple .cue files exist and no .m3u, auto-generate one."""
         (tmp_path / "Game - Disc 1.cue").write_text("cue disc 1")
@@ -1585,7 +1599,7 @@ class TestDoDownloadSingleFile:
         # so the frontend confirm-sets launch options without a full-library scan.
         assert payload["app_id"] == 1042
         # launch_options carries the full RetroDECK launch command for the resolved path.
-        assert payload["launch_options"] == f'flatpak run net.retrodeck.retrodeck "{target_path}"'
+        assert payload["launch_options"] == f"flatpak run net.retrodeck.retrodeck '{target_path}'"
         # download_queue status is completed
         assert plugin._download_service._download_queue[42]["status"] == "completed"
 
@@ -1684,7 +1698,7 @@ class TestDoDownloadSingleFile:
             rom = uow.roms.get(42)
         assert rom is not None
         assert rom.applied_launch_options == payload["launch_options"]
-        assert rom.applied_launch_options == f'flatpak run net.retrodeck.retrodeck "{target_path}"'
+        assert rom.applied_launch_options == f"flatpak run net.retrodeck.retrodeck '{target_path}'"
 
     @pytest.mark.asyncio
     async def test_download_complete_does_not_record_applied_for_unbound_rom(self, plugin, tmp_path):
@@ -1800,7 +1814,7 @@ class TestDoDownloadOverrideRebake:
         assert payload["launch_options"] == (
             "flatpak run net.retrodeck.retrodeck "
             '-e "%EMULATOR_RETROARCH% -L /var/config/retroarch/cores/pcsx_rearmed_libretro.so %ROM%" '
-            f'"{target_path}"'
+            f"'{target_path}'"
         )
 
     @pytest.mark.asyncio
@@ -1810,7 +1824,7 @@ class TestDoDownloadOverrideRebake:
             {"core_so": "pcsx_rearmed_libretro", "label": "PCSX ReARMed", "is_default": True},
         ]
         payload, target_path = await self._run_single_download(plugin, tmp_path, rom_id=43, override=None)
-        assert payload["launch_options"] == f'flatpak run net.retrodeck.retrodeck "{target_path}"'
+        assert payload["launch_options"] == f"flatpak run net.retrodeck.retrodeck '{target_path}'"
         assert "-e" not in payload["launch_options"]
 
     @pytest.mark.asyncio
@@ -1823,7 +1837,7 @@ class TestDoDownloadOverrideRebake:
         ]
         with caplog.at_level(logging.WARNING):
             payload, target_path = await self._run_single_download(plugin, tmp_path, rom_id=44, override="Removed Core")
-        assert payload["launch_options"] == f'flatpak run net.retrodeck.retrodeck "{target_path}"'
+        assert payload["launch_options"] == f"flatpak run net.retrodeck.retrodeck '{target_path}'"
         assert "-e" not in payload["launch_options"]
         assert "Removed Core" in caplog.text
         assert "no longer resolves" in caplog.text
@@ -1906,7 +1920,7 @@ class TestDoDownloadMultiFile:
         assert len(emit_calls) == 1
         payload = emit_calls[0][0][1]
         assert payload["file_path"] == installed.file_path
-        assert payload["launch_options"] == f'flatpak run net.retrodeck.retrodeck "{installed.file_path}"'
+        assert payload["launch_options"] == f"flatpak run net.retrodeck.retrodeck '{installed.file_path}'"
         # Status is completed
         assert plugin._download_service._download_queue[55]["status"] == "completed"
 
@@ -3161,6 +3175,116 @@ class TestPathTraversalFsName:
         assert queue_entry["file_name"] == "rom_77"
 
 
+class TestADownloadStaysInItsSystemsFolder:
+    """Each name a download makes is one component directly in the system's folder."""
+
+    _ID = "7/b"
+
+    @staticmethod
+    def _prepare(plugin, tmp_path, detail: dict[str, Any]):
+        paths = FakeRetroDeckPaths(
+            roms=str(tmp_path / "retrodeck" / "roms"),
+            bios=str(tmp_path / "retrodeck" / "bios"),
+        )
+        plugin._download_service._retrodeck_paths = paths
+        plugin._rom_adoption_service._retrodeck_paths = paths
+        http = RommHttpAdapter(
+            {"romm_url": "http://romm.local"},
+            "/fake/plugin_dir",
+            logging.getLogger("test"),
+            "test/0",
+            log_debug=lambda _msg: None,
+        )
+        plugin._romm_api.get_rom.return_value = detail
+        plugin._romm_api.download_rom_content = RommApiAdapter(http).download_rom_content
+        with plugin._uow:
+            _seed_rom(plugin._uow, 77)
+        return plugin._download_service
+
+    @staticmethod
+    def _files(folder) -> set[str]:
+        return {str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file()}
+
+    @staticmethod
+    async def _run(service, body: bytes) -> None:
+        response = MagicMock(status=200, headers={"Content-Length": str(len(body))}, fp=None)
+        response.read = io.BytesIO(body).read
+        response.__enter__ = MagicMock(return_value=response)
+        response.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=response):
+            await service.start_download(77)
+            task = service.task_for_rom(77)
+            assert task is not None
+            await task
+
+    @staticmethod
+    def _zip(names: list[str]) -> bytes:
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as zipped:
+            for size, name in enumerate(names, start=1):
+                zipped.writestr(name, b"x" * size)
+        return archive.getvalue()
+
+    def _multi_file_detail(self) -> dict[str, Any]:
+        return {
+            "id": self._ID,
+            "name": "Game",
+            "fs_name": "..",
+            "fs_name_no_ext": "..",
+            "fs_size_bytes": 3,
+            "platform_slug": "n64",
+            "has_multiple_files": True,
+            "files": [{"id": 1, "file_name": "a.bin"}, {"id": 2, "file_name": "b.bin"}],
+        }
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("fs_name", ["..", "", "  ", "folder/"])
+    async def test_a_single_file(self, plugin, tmp_path, fs_name):
+        detail = {"id": self._ID, "name": "Game", "fs_name": fs_name, "fs_size_bytes": 4, "platform_slug": "n64"}
+        service = self._prepare(plugin, tmp_path, detail)
+
+        await self._run(service, b"GAME")
+
+        assert self._files(tmp_path) == {"retrodeck/roms/n64/rom_unknown"}
+
+    @pytest.mark.asyncio
+    async def test_a_game_unpacked_into_a_folder(self, plugin, tmp_path):
+        service = self._prepare(plugin, tmp_path, self._multi_file_detail())
+
+        await self._run(service, self._zip(["a.bin", "b.bin"]))
+
+        # Unpacked into ``rom_unknown``, then renamed after its launch file (``es_de_collapse_rename``).
+        folder = "retrodeck/roms/n64/b.bin"
+        assert self._files(tmp_path) == {f"{folder}/a.bin", f"{folder}/b.bin"}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("named", ["_safe_local_file_name", "_resolve_safe_extract_dir_name"])
+    async def test_a_name_that_is_not_one_component_stops_before_the_gate(self, plugin, tmp_path, named):
+        service = self._prepare(plugin, tmp_path, self._multi_file_detail())
+        service._target_gate = AsyncMock(return_value=None)
+
+        with patch.object(service, named, return_value="a/b"):
+            result = await service.start_download(77)
+
+        assert result["success"] is False
+        service._target_gate.assert_not_called()
+        assert 77 not in service._download_in_progress
+        assert self._files(tmp_path) == set()
+
+    @pytest.mark.asyncio
+    async def test_the_folder_it_unpacks_into_and_cleans_up_is_one_component(self, plugin, tmp_path):
+        service = self._prepare(plugin, tmp_path, self._multi_file_detail())
+        kept = tmp_path / "retrodeck" / "roms" / "n64" / "a" / "b" / "kept.bin"
+        kept.parent.mkdir(parents=True)
+        kept.write_bytes(b"kept")
+
+        with patch.object(service, "_resolve_safe_extract_dir_name", side_effect=["Game", "a/b"]):
+            await self._run(service, self._zip(["a.bin", "b.bin"]))
+
+        assert service._download_queue[77]["status"] == "failed"
+        assert self._files(tmp_path) == {"retrodeck/roms/n64/a/b/kept.bin"}
+
+
 class TestPathTraversalPlatformSlug:
     """#967: an unmapped server platform slug must not escape roms_path."""
 
@@ -3262,6 +3386,34 @@ class TestCleanupPartialDownload:
 
         plugin._download_service._cleanup_partial_download(target, True, "game", final_path)
         assert not renamed_dir.exists()
+
+
+class TestCleanupOfAFolderThatIsNotOneComponent:
+    def test_it_is_left_alone_and_the_renamed_folder_still_goes(self, plugin, tmp_path):
+        (tmp_path / "a" / "b").mkdir(parents=True)
+        renamed = tmp_path / "game.m3u"
+        renamed.mkdir()
+
+        plugin._download_service._cleanup_partial_download(
+            str(tmp_path / "game.zip"), True, "a/b", str(renamed / "game.m3u")
+        )
+
+        assert (tmp_path / "a" / "b").is_dir()
+        assert not renamed.exists()
+
+
+class TestCleanupOfAGameWithoutFiles:
+    def test_the_games_beside_it_stay(self, plugin, tmp_path):
+        neighbour = tmp_path / "other game.z64"
+        neighbour.write_bytes(b"rom")
+        extract_dir = tmp_path / "game"
+        extract_dir.mkdir()
+        final_path = plugin._download_service._collect_and_detect_launch_file(str(extract_dir), m3u_supported=True)
+
+        plugin._download_service._cleanup_partial_download(str(tmp_path / "game.zip"), True, "game", final_path)
+
+        assert neighbour.read_bytes() == b"rom"
+        assert not extract_dir.exists()
 
 
 class TestResolveSafeExtractDirName:

@@ -51,7 +51,7 @@ from domain.rom_files import (
     synthetic_rom_name,
 )
 from lib.errors import error_response
-from lib.path_safety import PathTraversalError, coerce_safe_component, is_safe_rom_path, safe_join
+from lib.path_safety import PathTraversalError, child_path, coerce_safe_component, is_safe_rom_path, safe_join
 from services.rom_adoption._target import Target as _Target
 from services.rom_adoption.renamer import AdoptionRenamer, AdoptionRenamerConfig
 from services.rom_adoption.search import CandidateSearch, CandidateSearchConfig
@@ -949,12 +949,12 @@ class RomAdoptionService:
         fallback = synthetic_rom_name(rom_detail)
         if is_multi_file_download(rom_detail):
             name, _changed = coerce_safe_component(resolve_extract_dir_name(rom_detail), fallback)
-            return _Target(path=os.path.join(roms_dir, name), system=system, is_multi=True, manifest_name=name)
+            return _Target(path=child_path(roms_dir, name), system=system, is_multi=True, manifest_name=name)
         local_name, _missing = resolve_local_file_name(rom_detail)
         name, _changed = coerce_safe_component(local_name, fallback)
         manifest = server_manifest(rom_detail)
         return _Target(
-            path=os.path.join(roms_dir, name),
+            path=child_path(roms_dir, name),
             system=system,
             is_multi=False,
             manifest_name=manifest[0].name if manifest else name,

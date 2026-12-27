@@ -564,8 +564,8 @@ Format: **invariant** — tier — enforced by.
   property of package DIRECTORIES alone. And `rglob` does not descend into a symlinked directory, so every file below
   one is invisible to the set comparison whatever the per-file symlink guard does; git records the link itself as mode
   120000, which is what makes it a review question rather than a silent one
-- **Server-supplied path components pass `safe_join` (`lib/path_safety.py`)** — test + prompt-only — traversal tests per
-  path builder; new call sites are prompt-only
+- **Server-supplied path components are checked through `lib/path_safety.py`** — test + prompt-only — traversal tests
+  per path builder; new call sites are prompt-only
 - **A firmware row's presence comes from the resolver wherever the resolver declared it; the plugin's own filesystem
   probe covers only three leftovers** — prompt-only — `services/firmware/demand.py::FirmwareDemand.is_downloaded` is the
   single crossing point and states the boundary: the probe answers for a library file no core declares, for a placement

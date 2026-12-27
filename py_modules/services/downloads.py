@@ -31,7 +31,7 @@ from domain.rom_files import (
 )
 from lib.errors import error_response
 from lib.list_result import ErrorCode
-from lib.path_safety import PathTraversalError, coerce_safe_component, safe_join
+from lib.path_safety import PathTraversalError, child_path, coerce_safe_component, safe_join
 
 if TYPE_CHECKING:
     import logging
@@ -380,7 +380,7 @@ class DownloadService:
                 return {"success": False, "reason": "path_traversal", "message": _UNSAFE_PATH_MESSAGE}
             file_name = self._safe_local_file_name(rom_detail)
             file_size = rom_detail.get("fs_size_bytes", 0)
-            target_path = os.path.join(roms_dir, file_name)
+            target_path = child_path(roms_dir, file_name)
 
             # Refuse before a single byte moves when this game is already on disk
             # — at the path this download would claim, or beside it under another
@@ -389,7 +389,7 @@ class DownloadService:
             # A multi-file ROM claims its extract directory, not the archive name.
             checked_path = target_path
             if is_multi_file_download(rom_detail):
-                checked_path = os.path.join(roms_dir, self._resolve_safe_extract_dir_name(rom_detail))
+                checked_path = child_path(roms_dir, self._resolve_safe_extract_dir_name(rom_detail))
             occupied = await self._target_gate(
                 rom_detail, checked_path, replace=replace_existing, resume=resume, **answer
             )
@@ -559,7 +559,7 @@ class DownloadService:
         invariant — the extracted directory is removed and nothing is
         persisted — otherwise ``None``.
         """
-        extract_dir = os.path.join(os.path.dirname(target_path), extract_dir_name)
+        extract_dir = child_path(os.path.dirname(target_path), extract_dir_name)
         self._download_file_store.make_dirs(extract_dir)
         roms_base = self._retrodeck_paths.roms_path()
         tmp_zip = target_path + _ZIP_TMP_EXT
@@ -1166,7 +1166,8 @@ class DownloadService:
             return
 
         rom_name = rom_detail.get("fs_name_no_ext", rom_detail.get("name", "playlist"))
-        m3u_path = os.path.join(extract_dir, f"{rom_name}.m3u")
+        m3u_name, _changed = coerce_safe_component(f"{rom_name}.m3u", "playlist.m3u")
+        m3u_path = child_path(extract_dir, m3u_name)
         self._download_file_store.write_text_atomic(m3u_path, build_m3u_content(disc_files))
         self._logger.info(f"Auto-generated M3U playlist: {m3u_path}")
 
@@ -1209,10 +1210,12 @@ class DownloadService:
         """
         self._remove_partial_tmp_files(target_path)
         if has_multiple:
-            staging_dir = os.path.join(os.path.dirname(target_path), extract_dir_name)
-            dirs_to_remove = {staging_dir}
-            if final_path:
-                dirs_to_remove.add(os.path.dirname(final_path))
+            # A game without files has its own folder as launch file, whose parent is the whole system's folder.
+            dirs_to_remove = {os.path.dirname(final_path or target_path)} - {os.path.dirname(target_path)}
+            try:
+                dirs_to_remove.add(child_path(os.path.dirname(target_path), extract_dir_name))
+            except PathTraversalError as e:
+                self._logger.warning(f"Cleanup skipped the extract directory of {target_path}: {e}")
             for extract_dir in dirs_to_remove:
                 try:
                     self._download_file_store.remove_tree(extract_dir)

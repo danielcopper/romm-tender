@@ -58,6 +58,7 @@ from domain.cover_refresh import cover_ts_only_change, scan_cover_refresh_candid
 from domain.sync_stage import SyncStage
 from lib.errors import RommNotFoundError, classify_error
 from lib.list_result import ErrorCode
+from lib.path_safety import child_path
 
 
 @dataclass(frozen=True)
@@ -133,11 +134,11 @@ class ArtworkService:
 
     def _cache_path(self, rom_id: int | str) -> str:
         """Return the per-ROM cover cache path for *rom_id*."""
-        return os.path.join(self._cover_cache_dir, cache_filename(rom_id))
+        return child_path(self._cover_cache_dir, cache_filename(rom_id))
 
     def _meta_path(self, rom_id: int | str) -> str:
         """Return the per-ROM cover-validator sidecar path for *rom_id* (#1454)."""
-        return os.path.join(self._cover_cache_dir, cover_meta_filename(rom_id))
+        return child_path(self._cover_cache_dir, cover_meta_filename(rom_id))
 
     # ── Existing cover path check ──────────────────────────────────────────
 
