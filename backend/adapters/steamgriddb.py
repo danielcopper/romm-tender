@@ -8,6 +8,7 @@ import json
 import os
 import ssl
 import urllib.error
+import urllib.parse
 import urllib.request
 from typing import TYPE_CHECKING, Any
 
@@ -20,6 +21,7 @@ if TYPE_CHECKING:
 
 _SGDB_BASE_URL = "https://www.steamgriddb.com/api/v2"
 _TOO_MANY_REQUESTS = 429
+_IMAGE_URL_SCHEMES = ("http", "https")
 
 
 class SteamGridDbAdapter:
@@ -82,6 +84,9 @@ class SteamGridDbAdapter:
         """Implements ``services.protocols.SteamGridDbApi.download_image``."""
         tmp_path = dest_path + ".tmp"
         try:
+            scheme = urllib.parse.urlsplit(url).scheme.lower()
+            if scheme not in _IMAGE_URL_SCHEMES:
+                raise ValueError(f"not an http(s) address: {scheme!r}")
             req = urllib.request.Request(url, method="GET")
             req.add_header("User-Agent", self._user_agent)
             ctx = self._ssl_context()

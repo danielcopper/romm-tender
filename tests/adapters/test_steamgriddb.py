@@ -113,6 +113,13 @@ class TestDownloadImage:
             assert not (tmp_path / "test.png").exists()
             assert not (tmp_path / "test.png.tmp").exists()
 
+    @pytest.mark.parametrize("url", ["ftp://images.example.com/x.png", "data:image/png,x"])
+    def test_an_address_that_is_not_http_is_never_opened(self, adapter, tmp_path, url):
+        with patch("urllib.request.urlopen") as mock_open:
+            assert adapter.download_image(url, str(tmp_path / "test.png")) is False
+        mock_open.assert_not_called()
+        assert list(tmp_path.iterdir()) == []
+
 
 class TestVerifyApiKey:
     def test_returns_parsed_response(self, adapter):
