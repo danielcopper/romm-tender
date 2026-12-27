@@ -189,13 +189,17 @@ listed app runs, and the focus watcher in Desktop Mode. How an entry reads and b
   `frontend/src/utils/startsHeld.test.ts` and `frontend/src/api/hostSocket.test.ts` ("being told of a connection").
   Prompt-only: nothing else in the panel calls `sayPanelHoldsStarts`, and no new way to a start may leave the word
   unasked. `PanelStarts.note_held` raises outside a panel's call
-- **A start the launcher asks for is answered to the launcher that asked, or to nobody; nothing starts from it later,
-  and nothing polls for it** — test + prompt-only
+- **A start the launcher asks for is answered once, to the launcher that asked, or to nobody; nothing starts from it
+  later, and nothing polls for it** — test + prompt-only
 
   Each request is a FIFO named for one launcher run, held open for reading by it alone; the backend opens it for writing
   without blocking, which fails where that launcher is gone, and the command goes in beside it only after that. The
-  launcher closes its end before it says that nothing starts
+  launcher closes its end before it says that nothing starts. A look at the folder that an answer overtakes answers
+  nothing a second time (`StartRequestsService._take_waiting`) and removes no command
+  (`StartRequestsAdapter._remove_unless_answered`)
 
   `tests/adapters/test_start_requests.py`, `tests/scripts/test_tender_rom_launcher.py` (`TestWithNoAnswer`) and
-  `tests/services/test_start_requests.py::TestAStartWithoutAPanel::test_nothing_looks_at_the_folder_while_nobody_asks`.
-  Prompt-only: the folder carries no key to the backend, and no HTTP route without the token asks for a start (#2936 D3)
+  `tests/services/test_start_requests.py::TestAStartWithoutAPanel`
+  (`test_nothing_looks_at_the_folder_while_nobody_asks`,
+  `test_a_look_begun_before_the_answer_went_out_answers_nothing_twice`). Prompt-only: the folder carries no key to the
+  backend, and no HTTP route without the token asks for a start (#2936 D3)

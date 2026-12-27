@@ -2077,7 +2077,7 @@ its details carrying what it moved; the panel, which has gone on to start the ga
 The romId comes from `sessionManager`'s appId → romId map, re-read at the moments
 [App ID to ROM ID mapping](#app-id-to-rom-id-mapping) lists, while `rommAppIds` learns a shortcut as soon as a sync
 writes it. So an owned appId can be missing from the map: the watcher then refreshes the map once (`refreshAppIdMap`)
-and looks again, and if the romId is still missing it starts the game again without the gate.
+and looks again, and if the romId is still missing the start is refused.
 
 Both funnels mark the appId in the gate's skip-set (`markLaunchSkipped`) immediately before their own `RunGame`, and the
 watcher consumes that mark when the start reaches it, so a start a caller has already handled is not gated a second
@@ -2558,16 +2558,18 @@ At `initSessionManager` the recovery runs on the lifecycle chain (so a stop even
 after adoption — adopt first, then finalize). The attested set and the running set are then reconciled **per app**, so
 any number of concurrent games recovers together:
 
-- **Attested + running** → adopted as attested, durable marker untouched. Re-stamping would discard the pre-rebuild span
-  the backend already holds. The **breadcrumb's own romId** is adopted, never the one the `appId → romId` map resolves
-  now: the binding is 1:1 at any instant but not stable over time (a version switch moves a shortcut to a different rom
-  row), and the open marker belongs to the rom the start opened — re-stamping the current one would open a second marker
-  and leave the original dangling.
+- **Attested + running** → adopted as attested, durable marker untouched — unless the game was started without a panel
+  since ([A start no panel holds](#a-start-no-panel-holds)). Re-stamping would discard the pre-rebuild span the backend
+  already holds. The **breadcrumb's own romId** is adopted, never the one the `appId → romId` map resolves now: the
+  binding is 1:1 at any instant but not stable over time (a version switch moves a shortcut to a different rom row), and
+  the open marker belongs to the rom the start opened — re-stamping the current one would open a second marker and leave
+  the original dangling.
 - **Running + ours + unattested** → adopted with the marker re-stamped to a truthful lower bound (`recordSessionStart`),
   then attested so a subsequent reload adopts it as attested instead of re-stamping again.
 - **Attested but not running** once the poll settles → the session ended while no panel was loaded to see it stop; a
   truthful finalize is impossible without an observed end, so the entry is dropped and logged as orphaned — never a
-  fabricated end time. A stale breadcrumb left by a reboot resolves the same way at the next init; no expiry timers.
+  fabricated end time. A stale breadcrumb left by a reboot resolves the same way at the next init while its game does
+  not run; no expiry timers.
 - **Running but not ours** → ignored entirely. A foreign app is never adopted, and never a reason to orphan anything
   else. Before #1624 adoption read only the head of the running list, so a foreign app in the foreground orphaned a RomM
   game still running behind it.
@@ -2586,8 +2588,14 @@ While no panel holds starts, the backend starts the game for the launcher itself
 [#2936](https://github.com/danielcopper/romm-tender/issues/2936)). Such a start runs **no pre-launch sync**, opens no
 session and records no playtime.
 
-- **Where a panel loads while the game runs**, it takes the session over as after a reload: the game is running, ours
-  and unattested, so it counts playtime from then on and syncs the saves after the game (D5).
+- **Where a panel loads while the game runs**, it takes the session over as after a reload, counts playtime from then on
+  and syncs the saves after the game (D5). A breadcrumb a crash or an empty battery left does not attest this start,
+  though its game runs: the backend remembers when a launcher last asked for each start it handed over, by appId, and
+  adoption asks for that (`get_starts_without_panel`) where a breadcrumb names a running game. One older than that start
+  counts as none, and the marker is re-stamped; a newer one is a later start the panel saw and is adopted as attested.
+  Without an answer within `LOCAL_CALL_LIMIT_MS` adoption goes by the breadcrumb alone and logs it. **The limit:** the
+  backend remembers in memory only, so one that restarted during the game has forgotten the start, and an old breadcrumb
+  is adopted then.
 - **Where none does**, the saves the game wrote stay on the device until the next sync. If the server's save changed
   too, that sync finds both sides changed and reports a conflict, and overwrites nothing
   ([Conflict resolution](#conflict-resolution));

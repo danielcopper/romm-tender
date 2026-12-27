@@ -593,7 +593,8 @@ appId map is in the registry, which start-up fills before it loads the metadata;
 never says it. The word is kept on the connection the call came on (`HostConnection.holds_starts`) and counts only while
 that is the live one, so it goes with a panel that disconnects, is displaced, or was a previous backend's;
 `frontend/src/utils/startsHeld.ts` gives it again on every new connection. While it counts, a launcher that asks is
-refused with "Press Play again", also where the word comes while its command is being read.
+refused with "Press Play again", also where the word comes while its command is being read; a shortcut Tender has no
+game for is told that instead, because pressing again would not help it.
 
 **The launcher asks through a folder (D3)**, `<runtime dir>/start-requests`, the user's alone, and no key to the backend
 is on disk. `bin/tender-rom-launcher` makes a FIFO there named `<appId>.<pid>.<second>`, holds it open, and writes one
@@ -602,18 +603,34 @@ byte into the FIFO `bell` beside it, which the backend's event loop watches (`se
 `start`, with the command in `<request>.command` in the hand-over's format, or `refused` and the sentence for the
 player. The backend looks through the folder when it starts, so a start pressed before that is answered as soon as it is
 up. A FIFO nobody reads cannot be opened for writing, so a launcher that gave up or is gone is known as such: nothing
-starts from its request, and what it left is removed.
+starts from its request, and what it left is removed. A request is answered once: a look at the folder that an answer
+overtakes leaves both the request and its command alone.
 
-**What refuses it.** In this order: a panel that holds starts, a running update, a pending RetroDECK migration — its
-detection runs afresh, as at every start — a switched-off starting source (D4), a running cleanup, and whatever refuses
-`prepare_game_start` for the game. Sources that cannot be detected refuse too: there is nobody to ask. The sentences
-that the panel words elsewhere are `domain/start_request.py`'s here; the others are the refusal's own message.
+Where the folder or the bell cannot be set up, no launcher is answered: the backend logs an error that names the folder
+and tries again every 30 seconds. A session with no `XDG_RUNTIME_DIR` has no folder to ask in; the backend logs that
+once. An entry in the folder that cannot be read is logged and passed over.
+
+**What refuses it.** In this order: a panel that holds starts, a running update, a pending RetroDECK migration — where
+none is known to be pending its detection runs first — a switched-off starting source (D4), a running cleanup, and
+whatever refuses `prepare_game_start` for the game. The panel's word, the update and the migration are asked once more
+right before the command is handed over. Two of these do not refuse a start the panel prepares: a running update, and
+sources that cannot be detected, where the panel asks the player and here there is nobody to ask.
+
+**What it is refused with.** `domain/start_request.py` has the sentences: those the panel has too are the same words,
+held together by `tests/domain/test_start_request.py`, but for two the panel completes with a reason. A pending
+migration has a sentence of its own, because without a panel there may be no Tender menu to settle it in; a running
+update and cleanup keep the refusal's own message. The log line names the refusal's reason and message beside the
+sentence.
 
 **What the player sees (D2).** The launcher waits 15 seconds, which also covers a backend that crashed and is started
 again. Then, or on a refusal, it starts nothing and shows the sentence in a small window that closes after 15 seconds:
-`zenity`, else `kdialog`, else only its error output. The sentence is passed as plain text, never as markup or an
-option. Steam starts the launcher with its own `LD_LIBRARY_PATH` and `LD_PRELOAD`; the window program runs without them,
-the game with them.
+`zenity`, else `kdialog` — also where `zenity` is there but ends at once or with an error — else only its error output.
+The window also says it where the launcher cannot make its request, where a command it was handed, by the panel or the
+backend, cannot run — its folder or its program is missing, or it names none — and where the shortcut carries no appId,
+as one an older version wrote does until a panel has set it back
+([below](#application-a-start-asks-a-shortcut-carries-nothing)). The backend knows only that the command was handed to
+the launcher, and its log says no more. The sentence is passed as plain text, never as markup or an option. Steam starts
+the launcher with its own `LD_LIBRARY_PATH` and `LD_PRELOAD`; the window program runs without them, the game with them.
 
 ## Application: a start asks, a shortcut carries nothing
 

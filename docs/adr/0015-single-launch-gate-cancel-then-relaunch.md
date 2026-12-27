@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-06-24
-updated: 2026-11-04
+updated: 2026-12-27
 amended-by: [0044]
 ---
 
@@ -212,6 +212,8 @@ Both funnels still run the one gate before a start. What its last step does chan
 D15, D16, D19): instead of re-confirming the launch command baked into the shortcut, the gate asks the backend to
 prepare the start (`prepare_game_start`), which asks the resolver for the command and hands it to the launcher for that
 start only, and it sets the shortcut's launch options back to its appId. A start whose preparation does not come about
-is refused with a sentence saying why, rather than started: the launcher would find no hand-over and start nothing.
-Where Steam's own Play gets no answer from Tender within 5 seconds the sentence is "Tender isn't responding — couldn't
-start the game."; a "Launch Anyway" after a check that got no answer still prepares the start first.
+is refused with a sentence saying why, rather than started: the launcher would find no hand-over and start nothing. What
+it does without one has changed since: [ADR-0044](0044-every-start-asks-the-resolver.md), "Amendment — without a panel
+that holds starts, the launcher asks the backend". Where Steam's own Play gets no answer from Tender within 5 seconds
+the sentence is "Tender isn't responding — couldn't start the game."; a "Launch Anyway" after a check that got no answer
+still prepares the start first.

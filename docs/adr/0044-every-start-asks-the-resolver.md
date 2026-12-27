@@ -98,6 +98,8 @@ playtime.
   `<runtime dir>/start-requests` (D3). An HTTP request was not chosen: it needs the backend's token, which would then
   lie on disk, or a route without one.
 - A pending RetroDECK migration and a switched-off emulator source refuse the start (D4).
+- A panel that loads while such a game runs counts its playtime from then on and syncs the saves after it (D5), also
+  where an older session's record survived a crash: the backend remembers in memory when it handed each start over.
 
 The command is still stored nowhere and Steam's launch options still carry only the appId. How it works is in
 [Core and emulator selection](../architecture/core-emulator-selection.md#a-start-no-panel-holds), "A start no panel
