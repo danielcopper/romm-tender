@@ -3096,7 +3096,8 @@ request and Tender reads neither of (`_LIST_AGGREGATIONS_DISABLED` in `adapters/
 collection listings (`_request_listing`) are plain lists and send neither flag. Every `/api/roms` walk that pages with
 `offset` also sends `order_by=id`: in RomM's default order a concurrent scan shifts every later page, so one row comes
 back twice and another not at all (`_WALK_ORDER`, same module). The cover URLs RomM answers with carry unencoded spaces,
-so a cover fetch URL-encodes the path before it requests it.
+so a cover fetch URL-encodes the path before it requests it. The path has to begin with a single `/` and the address to
+stay on the configured server; any other is refused before a request (`RommHttpAdapter.download_conditional`).
 
 #### RommApiAdapter notes: the id of a ROM RomM answers with
 

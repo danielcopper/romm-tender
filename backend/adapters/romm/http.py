@@ -798,9 +798,14 @@ class RommHttpAdapter:
         path that records a validator for the *next* sync to revalidate against.
         No ``Range``/resume (covers are small); transient errors retry through
         :meth:`with_retry`, a 404 raises ``RommNotFoundError`` without retry.
+
+        *path* is RomM's own statement: one that does not begin with a single
+        ``/``, or an address off the configured server, is refused with a
+        :class:`RommApiError` before any request.
         """
-        encoded_path = urllib.parse.quote(path, safe="/:?=&@")
-        url = self._settings["romm_url"].rstrip("/") + encoded_path
+        url = self.url_for(urllib.parse.quote(path, safe="/:?=&@"))
+        if not path.startswith("/") or path.startswith("//") or not same_origin(url, self._settings["romm_url"]):
+            raise RommApiError("Refusing a cover path that is no path on the RomM server", url=url, method="GET")
         dest_path = Path(dest)
         dest_path.parent.mkdir(parents=True, exist_ok=True)
 
