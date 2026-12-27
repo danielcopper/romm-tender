@@ -629,7 +629,7 @@ again. Then, or on a refusal, it starts nothing and shows the sentence in a smal
 `zenity`, else `kdialog` — also where `zenity` is there but ends at once or with an error — else only its error output.
 The window also says it where the launcher cannot make its request, where a command it was handed, by the panel or the
 backend, cannot run — its folder or its program is missing, or it names none — and where the shortcut carries no appId,
-as one an older version wrote does until a panel has set it back
+as one whose launch options were edited in Steam does until a panel has set it back
 ([below](#application-a-start-asks-a-shortcut-carries-nothing)). The backend knows only that the command was handed to
 the launcher, and its log says no more. The sentence is passed as plain text, never as markup or an option. Steam starts
 the launcher with its own `LD_LIBRARY_PATH` and `LD_PRELOAD`; the window program runs without them, the game with them.

@@ -483,9 +483,9 @@ starting: press Play once more, and the save sync runs before the game as usual.
 If the window says that **a RetroDECK migration is pending**, open the Tender menu in the QAM and migrate or dismiss it;
 where the Tender menu is missing, restart Steam first.
 
-If it says that **the shortcut is not set up for this version of Tender yet**, the shortcut still carries what an older
-version wrote into it. Restart Steam while Tender is running: its panel sets the shortcuts of Tender's games back as it
-loads. Then press Play again.
+If it says that **the shortcut is not set up for this version of Tender yet**, its launch options were changed, in Steam
+or by a development version of Tender. Restart Steam while Tender is running: its panel sets the shortcuts of Tender's
+games back as it loads. Then press Play again.
 
 On a system with neither `zenity` nor `kdialog` there is no window: nothing starts, and only Tender's log
 (`journalctl --user -u romm-tender`) names the reason, where Tender was running and refused the start itself.
