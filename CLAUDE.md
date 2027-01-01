@@ -147,7 +147,7 @@ read its file.** A rule is never weakened to stay green. Two rules stand here be
 
 - **Every destructive operation has backup-or-confirm; never delete data that exists nowhere else.** — what holds it:
   [cross-cutting.md, "Backup or confirm"](docs/architecture/invariants/cross-cutting.md#backup-or-confirm)
-- **Server-supplied path components pass `safe_join` (`lib/path_safety.py`).** — what holds it:
+- **Server-supplied path components are checked through `lib/path_safety.py`.** — what holds it:
   [cross-cutting.md, "Server-supplied paths"](docs/architecture/invariants/cross-cutting.md#server-supplied-paths)
 
 ## Security

@@ -2522,12 +2522,19 @@ in-flight operation simply fails authentication and surfaces its normal error �
 ZIP member names are checked through `lib/path_safety` (`safe_join` for realpath containment, `safe_path_component` for
 single-component names) and fail stop on a traversal (`../`, an absolute path, or a `%2e%2e%2f`-encoded ZIP member that
 decodes to `../` after the pre-decode ZIP-slip check passes). A ROM's local file name is not refused but coerced to one
-safe component (`coerce_safe_component`), falling back to the ROM's synthetic name; the ROM's folder is the resolver's
-answer, so no platform slug is joined onto a root. A ZIP member that decodes to a traversal **aborts the whole
-extraction** rather than skipping the offending entry: already-extracted members are cleaned up (no half-installed ROM)
-and the `download_failed` event fires with the error's message, so the UI doesn't hang on "downloading". A firmware
-download refuses with `path_traversal`, raised by the single download (`FirmwareDownloader._download_one`) and answered
-by `Endpoints`; a batch download names that file among its failures and carries on.
+safe component (`coerce_safe_component`), and so are its folder's name and a generated playlist's. The file and the
+folder fall back to the ROM's synthetic name, `rom_<id>`, or `rom_unknown` where the answer states no ROM id
+(`domain/rom_id.py`), and a fallback has to be a safe component itself. Each name is then joined with `child_path`,
+which takes one component and nothing else: the file and the folder onto the system's folder, by the download before its
+occupancy gate runs and by the adoption where it resolves its target, and the playlist onto the game's folder. It
+follows no link, because a game the user keeps on another drive may be linked into the system's folder. The ROM's folder
+is the resolver's answer, so no platform slug is joined onto a root. A ZIP member that decodes to a traversal **aborts
+the whole extraction** rather than skipping the offending entry: already-extracted members are cleaned up (no
+half-installed ROM) and the `download_failed` event fires with the error's message, so the UI doesn't hang on
+"downloading". A firmware `file_name` also has to name a file below the folder it is joined onto
+(`domain/firmware_rows.py::leaves_its_folder`). A firmware download refuses with `path_traversal`, raised by the single
+download (`FirmwareDownloader._download_one`) and answered by `Endpoints`; a batch download names that file among its
+failures and carries on.
 
 #### StartupHealingService notes
 
@@ -2868,7 +2875,7 @@ through a seam. Selected adapters:
 | `romm/retry.py`                                                            | `RetryLadder` — the attempt policy behind that transport: retry ladder, backoff, known-unreachable state                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | `romm/romm_api.py`                                                         | `RommApiAdapter` — RomM REST surface (saves, ROMs, platforms, firmware, devices, play-sessions) over the HTTP transport                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `steam_config.py`                                                          | `SteamConfigAdapter` — Steam VDF read/write, grid dir, shortcut icon write, Steam Input config                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| `steamgriddb.py`                                                           | `SteamGridDbAdapter` — SteamGridDB REST client; every failure to reach SteamGridDB or to read its answer raises `SgdbApiError`, its `status_code` `None` where there is no HTTP status, and an image download that fails answers `False`; a key no HTTP header can carry raises `SgdbKeyUnsendableError` before any request, which the shortcut artwork job answers as a refused key                                                                                                                                                                                                                                                                                                                                                                |
+| `steamgriddb.py`                                                           | `SteamGridDbAdapter` — SteamGridDB REST client; every failure to reach SteamGridDB or to read its answer raises `SgdbApiError`, its `status_code` `None` where there is no HTTP status, and an image download that fails, or whose address is neither `http` nor `https`, answers `False`; a key no HTTP header can carry raises `SgdbKeyUnsendableError` before any request, which the shortcut artwork job answers as a refused key                                                                                                                                                                                                                                                                                                               |
 | `github_releases.py`                                                       | `GithubReleaseAdapter` — `LatestReleaseFn`: GitHub's "latest release" route, the `tender-v` tag and the release's `romm-tender-<V>.tar.gz` asset with its `digest` and its `.sha256` asset; every failure answers `None`. And `ReleaseAssetDownloadFn`: one asset downloaded with byte progress, written beside the destination and renamed into place; a failure raises                                                                                                                                                                                                                                                                                                                                                                            |
 | `update_failure.py`                                                        | `UpdateFailureFileAdapter` — `UpdateFailureFn`: the installer's `update-failure.json` under the state root; a record that is missing, unreadable or malformed answers `None`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `update_staging.py`                                                        | `UpdateStagingAdapter` — `UpdateStagingStore`: `<cache root>/update/`, removed whole; the tarball under its asset name, its sha256, and only `romm-tender/install.sh` copied out of it, as a regular file, under a name chosen here                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -3089,7 +3096,24 @@ request and Tender reads neither of (`_LIST_AGGREGATIONS_DISABLED` in `adapters/
 collection listings (`_request_listing`) are plain lists and send neither flag. Every `/api/roms` walk that pages with
 `offset` also sends `order_by=id`: in RomM's default order a concurrent scan shifts every later page, so one row comes
 back twice and another not at all (`_WALK_ORDER`, same module). The cover URLs RomM answers with carry unencoded spaces,
-so a cover fetch URL-encodes the path before it requests it.
+so a cover fetch URL-encodes the path before it requests it. The path has to begin with a single `/` and the address to
+stay on the configured server; any other is refused before a request (`RommHttpAdapter.download_conditional`).
+
+#### RommApiAdapter notes: the id of a ROM RomM answers with
+
+A ROM's id is a whole number above zero, never a boolean or a number sent as text (`domain/rom_id.py::is_rom_id`), and
+the adapter checks it before anything reads the ROM. An answer about one ROM (`rom_of`) has to be the ROM asked for. A
+list answer (`rom_page_of`) has to hold a list in which every entry has such an id. Any other answer raises a plain
+`RommApiError`, as a collection listing that is no list does: never `RommNotFoundError`, which says that the ROM is
+gone. A refused answer therefore shows as `server_unreachable`, and its message names what was asked, the entry and the
+id it stated.
+
+One entry without an id refuses the whole page, and the sync stops as for any page it could not fetch, before its stale
+removal. Leaving out only that entry would let the run end as a complete one without that game. On a platform the run
+read, its row would count as gone from RomM, and the removed-game cleanup would offer it; a row a collection delivered
+would lose its shortcut, because RomM, asked for it by its id, still has it. A page without a list is refused for the
+same reason: read as an empty one, it would leave out every game from there on. A probe refused this way (the platform
+and the collection skip, the list of hidden ROMs) counts as one that established nothing.
 
 #### PersistenceAdapter notes
 

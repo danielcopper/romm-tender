@@ -13,6 +13,7 @@ from typing import Any
 
 from domain.disc_formats import TRACK_DESCRIPTORS
 from domain.game_files import game_files
+from domain.rom_id import is_rom_id
 
 # The suffix of a download that is not whole yet, a game's or a BIOS file's, and of a
 # playlist being written; a download RomM serves as a ZIP carries ZIP_TMP_EXT. The start-up
@@ -378,13 +379,11 @@ def es_de_collapse_rename(rom_dir: str, launch_file: str) -> tuple[str, str] | N
 def synthetic_rom_name(rom_detail: dict[str, Any]) -> str:
     """Last-resort identity name for a ROM whose ``fs_name`` is missing or unusable.
 
-    ``rom_<id>`` (or ``rom_unknown`` when ``id`` is also absent). Shared by the
-    local-filename and extract-dir resolvers as the fallback so a ROM without a
-    usable server-supplied name still lands under a single, stable identity — and
-    used again by the download service as the substitute when a server-supplied
-    name coerces to a degenerate path component.
+    ``rom_<id>``, or ``rom_unknown`` where ``id`` is no ROM id (``is_rom_id``),
+    so the answer is always one safe path component.
     """
-    return f"rom_{rom_detail.get('id', 'unknown')}"
+    rom_id = rom_detail.get("id")
+    return f"rom_{rom_id}" if is_rom_id(rom_id) else "rom_unknown"
 
 
 def resolve_local_file_name(rom_detail: dict[str, Any]) -> tuple[str, bool]:
@@ -396,7 +395,7 @@ def resolve_local_file_name(rom_detail: dict[str, Any]) -> tuple[str, bool]:
     name, so a dump's inner asset can come first — else the first fetched file
     where the payload places none there. For all other layouts ``fs_name`` is
     already the correct filename. When ``fs_name`` is missing the synthetic
-    ``rom_<id>`` (or ``rom_unknown`` if ``id`` is also missing) is used.
+    name (``synthetic_rom_name``) is used.
 
     Returns
     -------

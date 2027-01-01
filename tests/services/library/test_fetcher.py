@@ -83,6 +83,24 @@ class TestFetchEnabledPlatforms:
         assert not isinstance(exc_info.value, RommNotFoundError)
 
 
+class TestAPageWithAnEntryWithoutAnId:
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("stated", ["2", None], ids=["number-as-text", "null"])
+    async def test_it_fails_the_platform_s_fetch(self, make_library, stated):
+        """Never the platform less that game, which the run would take for one RomM no longer lists."""
+        from adapters.romm.romm_api import RommApiAdapter
+
+        client = MagicMock()
+        client.request.return_value = {"items": [{"id": 1, "name": "A"}, {"id": stated, "name": "B"}], "total": 2}
+        library = make_library(romm_api=RommApiAdapter(client))
+        unit = WorkUnit(type="platform", id=1, name="N64", slug="n64", platform_folder="n64", rom_count=2)
+
+        with pytest.raises(
+            RommApiError, match=r"^Unexpected response from /api/roms for platform 1: 'B' has no usable id"
+        ):
+            await library.sync._fetcher.fetch_platform_unit(unit)
+
+
 class TestTheTogglesAreKeptByFolder:
     """Each listed platform is synced and shown by its own toggle, kept by its fs_slug (#2452 D8, D24, D26)."""
 

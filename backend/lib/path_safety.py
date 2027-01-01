@@ -8,25 +8,9 @@ belongs in ``lib/`` rather than ``domain/``. The source of the
 configured root (e.g. the ``RetroDeckFolders`` Protocol) stays in
 ``services/``; this module only consumes the resolved string.
 
-Guards for server-supplied path components:
-
-- :func:`safe_path_component` — lexical (no I/O). Validates that an
-  untrusted string is a single safe filename component before it is
-  joined onto a base, **raising** on a violation.
-- :func:`coerce_safe_component` — lexical (no I/O). The *defanging*
-  counterpart: reduces an untrusted string to a single safe component and
-  **substitutes a caller-supplied fallback** for a degenerate result
-  (``..``/``.``/empty/whitespace) instead of raising, for call sites that
-  must proceed with a safe name rather than abort the operation.
-- :func:`safe_join` — realpath containment. Joins untrusted parts onto a
-  trusted base and confirms the result resolves strictly below the base
-  (the same semantics as :func:`is_safe_rom_path`), so a multi-component
-  registry path or a symlink cannot escape.
-
-The two validating guards (:func:`safe_path_component`, :func:`safe_join`)
-raise :class:`PathTraversalError` so call sites can fail closed (abort the
-operation, surface a canonical failure) rather than silently writing
-outside the configured root; :func:`coerce_safe_component` never raises.
+The guards for server-supplied path components raise
+:class:`PathTraversalError`, so call sites can fail closed: abort the
+operation and surface a canonical failure.
 """
 
 from __future__ import annotations
@@ -87,9 +71,9 @@ def coerce_safe_component(name: str, fallback: str) -> tuple[str, bool]:
     The defanging counterpart to :func:`safe_path_component`: where that
     *raises* to abort the whole operation, this *coerces* so the caller can
     proceed with a safe name. It strips any directory portion with
-    ``os.path.basename``, then substitutes *fallback* for a degenerate result
-    that would not name a real child — the empty string, whitespace only,
-    ``"."`` or ``".."``.
+    ``os.path.basename``, then substitutes *fallback* for a result that would
+    not name a real child — the empty string, whitespace only, ``"."``,
+    ``".."`` or a name with a NUL byte.
 
     The degenerate check is load-bearing: ``os.path.basename("..") == ".."``
     and ``os.path.basename("dir/") == ""``, and ``os.path.join(base, "..")``
@@ -98,15 +82,35 @@ def coerce_safe_component(name: str, fallback: str) -> tuple[str, bool]:
     Basename alone (traversal-stripping) is not enough.
 
     *fallback* must itself already be a valid single component (e.g. a
-    synthetic ``rom_<id>`` name); it is returned verbatim for a degenerate
-    input. Returns ``(component, changed)`` where *changed* is True whenever
-    the returned component differs from *name*, so the caller logs exactly one
-    warning and never mistakes a coercion for a passthrough.
+    synthetic ``rom_<id>`` name); one that is not raises
+    :class:`PathTraversalError` where it would be answered. Returns
+    ``(component, changed)`` where *changed* is True whenever the returned
+    component differs from *name*.
     """
     component = os.path.basename(name)
-    if component.strip() in _DEGENERATE_COMPONENTS:
-        return (fallback, True)
-    return (component, component != name)
+    if _names_a_child(component):
+        return (component, component != name)
+    if not _names_a_child(fallback):
+        raise PathTraversalError(f"fallback is not a safe path component: {fallback!r}")
+    return (fallback, True)
+
+
+def _names_a_child(component: str) -> bool:
+    try:
+        safe_path_component(component)
+    except PathTraversalError:
+        return False
+    return component.strip() not in _DEGENERATE_COMPONENTS
+
+
+def child_path(folder: str, name: str) -> str:
+    """Join *name* onto *folder*, raising :class:`PathTraversalError` where it is not one component directly in it.
+
+    Links are not followed, unlike :func:`safe_join`: a game the user keeps on
+    another drive and links into its system's folder lies outside that folder
+    once resolved.
+    """
+    return os.path.join(folder, safe_path_component(name))
 
 
 def safe_join(base: str, *parts: str, allow_base: bool = False) -> str:

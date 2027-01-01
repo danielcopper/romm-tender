@@ -22,8 +22,10 @@ from domain.artwork_slot_outcome import ArtworkSlotOutcome, SlotOutcome
 from domain.cover_refresh import scan_cover_refresh_candidates
 from domain.rom import Rom
 from lib.errors import DeviceWriteError, Refused, RommConnectionError, RommNotFoundError, RommServerError
+from lib.path_safety import PathTraversalError
 from models.cover import CoverRevalidation
 from services.artwork import ArtworkOrphanSweep, ArtworkOrphanSweepConfig, ArtworkService, ArtworkServiceConfig
+from services.artwork._cover_cache import cover_cache_path, cover_meta_path
 
 
 def _seed_rom(
@@ -269,6 +271,11 @@ class TestDownloadArtwork:
         assert call_args[1] == _tmp(cache)
         assert file_store.files[cache] == b"downloaded"
         assert _tmp(cache) not in file_store.files
+
+    @pytest.mark.parametrize("place", [cover_cache_path, cover_meta_path])
+    def test_an_id_that_is_not_one_component_has_no_cache_file(self, place):
+        with pytest.raises(PathTraversalError):
+            place("/cache/covers", "7/b")
 
     @pytest.mark.asyncio
     async def test_reuses_existing_cache_file(

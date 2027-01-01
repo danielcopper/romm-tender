@@ -8,12 +8,12 @@ renamed over it, and the ``.tmp`` is removed when the write fails.
 from __future__ import annotations
 
 import json
-import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from domain.artwork_paths import cache_filename, cover_meta_filename, with_tmp_suffix
 from lib.errors import RommNotFoundError
+from lib.path_safety import child_path
 
 if TYPE_CHECKING:
     import logging
@@ -39,11 +39,11 @@ class CoverWrite:
 
 
 def cover_cache_path(cover_cache_dir: str, rom_id: int | str) -> str:
-    return os.path.join(cover_cache_dir, cache_filename(rom_id))
+    return child_path(cover_cache_dir, cache_filename(rom_id))
 
 
 def cover_meta_path(cover_cache_dir: str, rom_id: int | str) -> str:
-    return os.path.join(cover_cache_dir, cover_meta_filename(rom_id))
+    return child_path(cover_cache_dir, cover_meta_filename(rom_id))
 
 
 def remove_cache_entry(cover_cache_dir: str, rom_id: int | str, *, file_store: CoverArtFileStore) -> None:

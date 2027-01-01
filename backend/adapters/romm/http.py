@@ -778,6 +778,17 @@ class RommHttpAdapter:
 
         return self.with_retry(_do_download)
 
+    def _cover_url(self, path: str) -> str:
+        """The address of the cover at *path* on the configured server.
+
+        Raises :class:`RommApiError` where *path* does not begin with a single
+        ``/``, or where its address is off that server.
+        """
+        url = self.url_for(urllib.parse.quote(path, safe="/:?=&@"))
+        if not path.startswith("/") or path.startswith("//") or not same_origin(url, self._settings["romm_url"]):
+            raise RommApiError("Refusing a cover path that is no path on the RomM server", url=url, method="GET")
+        return url
+
     def download_conditional(
         self, path: str, dest: str, *, etag: str | None = None, last_modified: str | None = None
     ) -> CoverRevalidation:
@@ -798,9 +809,11 @@ class RommHttpAdapter:
         path that records a validator for the *next* sync to revalidate against.
         No ``Range``/resume (covers are small); transient errors retry through
         :meth:`with_retry`, a 404 raises ``RommNotFoundError`` without retry.
+
+        *path* is RomM's own statement, checked by :meth:`_cover_url` before any
+        request.
         """
-        encoded_path = urllib.parse.quote(path, safe="/:?=&@")
-        url = self._settings["romm_url"].rstrip("/") + encoded_path
+        url = self._cover_url(path)
         dest_path = Path(dest)
         dest_path.parent.mkdir(parents=True, exist_ok=True)
 

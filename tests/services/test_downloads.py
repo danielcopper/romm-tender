@@ -1,9 +1,11 @@
 import asyncio
 import concurrent.futures
+import io
 import logging
 import os
 import sqlite3
 import threading
+import zipfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -30,17 +32,22 @@ from fakes.system_time import FakeClock
 from adapters.adoption_move import AdoptionMoveAdapter
 from adapters.download_file import DownloadFileAdapter
 from adapters.rom_files import RomFileAdapter
+from adapters.romm.http import RommHttpAdapter
+from adapters.romm.romm_api import RommApiAdapter
 from adapters.tender_folder import TenderFolderAdapter
 from domain.platform_system import NO_SYSTEM, SEVERAL, SWITCHED_OFF, PlatformKeys, PlatformSystem, SystemPair
 from domain.refusal import DomainRefused
 from domain.retrodeck_folders import GAME_DOWNLOAD, FolderRefused, finding_refusal, switched_off
 from domain.rom import Rom
 from domain.rom_adoption import TargetOccupied
+from domain.rom_candidates import DIR, FILE
 from domain.rom_file import NoFileOnRomm
 from domain.rom_files import TMP_EXT, ZIP_TMP_EXT
 from domain.rom_install import InstallOrigin, RomInstall
+from domain.served_shape import served_shapes
 from domain.version_metadata import VersionMetadata
 from lib.errors import NotInstalled, Refused, RommNotFoundError
+from lib.path_safety import PathTraversalError
 from lib.prune_conflicts import PruneConflicts
 from services.active_core_resolver import ActiveCoreResolver, ActiveCoreResolverConfig
 from services.downloads import (
@@ -1578,6 +1585,18 @@ class TestMultiFileRomDeletion:
 
 
 class TestMaybeGenerateM3u:
+    def test_the_playlist_s_name_is_one_component(self, downloads, tmp_path):
+        folder = tmp_path / "roms" / "psx" / "Game"
+        (folder / "folder").mkdir(parents=True)
+        (folder / "Disc 1.chd").write_bytes(b"1")
+        (folder / "Disc 2.chd").write_bytes(b"2")
+        written: list[str] = []
+        downloads.download_file_store.write_text_atomic = lambda path, _text: written.append(path)
+
+        downloads.unpacker.generate_m3u(str(folder), {"fs_name_no_ext": "folder/Game"}, True)
+
+        assert written == [str(folder / "Game.m3u")]
+
     def test_generates_m3u_for_multiple_cue_files(self, downloads, tmp_path):
         """When multiple .cue files exist and no .m3u, auto-generate one."""
         (tmp_path / "Game - Disc 1.cue").write_text("cue disc 1")
@@ -3686,6 +3705,128 @@ class TestPathTraversalFsName:
         assert result["success"] is True
         queue_entry = downloads.queue.entries[77]
         assert queue_entry["file_name"] == "rom_77"
+
+
+class TestADownloadStaysInItsSystemsFolder:
+    """Each name a download makes is one component directly in the system's folder."""
+
+    _ID = "7/b"
+
+    def _downloads(self, make_downloads, tmp_path, detail: dict[str, Any]) -> DownloadsHarness:
+        roms = str(tmp_path / "retrodeck" / "roms")
+        downloads = make_downloads(
+            retrodeck_folders=FakeRetroDeckFolders(roms=roms),
+            adoption_folders=FakeRetroDeckFolders(roms=roms),
+            removal_folders=FakeRetroDeckFolders(roms=roms),
+        )
+        settings: dict[str, Any] = {"romm_url": "http://romm.local"}
+        http = RommHttpAdapter(settings, logging.getLogger("test"), "test/0", log_debug=lambda _msg: None)
+        downloads.romm_api.get_rom.return_value = detail
+        downloads.romm_api.download_rom_content = RommApiAdapter(http).download_rom_content
+        _seed_rom(downloads.uow, 77)
+        return downloads
+
+    @staticmethod
+    def _files(folder: Path) -> set[str]:
+        return {str(path.relative_to(folder)) for path in folder.rglob("*") if path.is_file()}
+
+    async def _run(self, downloads: DownloadsHarness, body: bytes) -> None:
+        response = MagicMock(status=200, headers={"Content-Length": str(len(body))}, fp=None)
+        response.read = io.BytesIO(body).read
+        response.__enter__ = MagicMock(return_value=response)
+        response.__exit__ = MagicMock(return_value=False)
+        with patch("urllib.request.urlopen", return_value=response):
+            await downloads.service.start_download(77)
+            task = downloads.service.task_for_rom(77)
+            assert task is not None
+            await task
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("fs_name", ["..", "", "  ", "folder/"])
+    async def test_a_single_file(self, make_downloads, tmp_path, fs_name):
+        detail = {"id": self._ID, "name": "Game", "fs_name": fs_name, "fs_size_bytes": 4, "platform_slug": "n64"}
+        downloads = self._downloads(make_downloads, tmp_path, detail)
+
+        await self._run(downloads, b"GAME")
+
+        assert self._files(tmp_path) == {"retrodeck/roms/n64/rom_unknown"}
+
+    @pytest.mark.asyncio
+    async def test_a_game_unpacked_into_a_folder(self, make_downloads, tmp_path):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as zipped:
+            zipped.writestr("a.bin", b"a")
+            zipped.writestr("b.bin", b"bb")
+        detail = {
+            "id": self._ID,
+            "name": "Game",
+            "fs_name": "..",
+            "fs_name_no_ext": "..",
+            "fs_size_bytes": 3,
+            "platform_slug": "n64",
+            "has_multiple_files": True,
+            "files": [{"id": 1, "file_name": "a.bin"}, {"id": 2, "file_name": "b.bin"}],
+        }
+        downloads = self._downloads(make_downloads, tmp_path, detail)
+
+        await self._run(downloads, archive.getvalue())
+
+        # Unpacked into ``rom_unknown``, then renamed after its launch file (``es_de_collapse_rename``).
+        folder = "retrodeck/roms/n64/b.bin"
+        assert self._files(tmp_path) == {f"{folder}/a.bin", f"{folder}/b.bin"}
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("named", ["safe_local_file_name", "extract_dir_name_for"])
+    @pytest.mark.parametrize(
+        "files",
+        [
+            pytest.param([], id="may-be-unpacked"),
+            pytest.param(
+                [{"id": 1, "file_name": "a.zip", "archive_members": [{"name": "a.n64"}]}], id="kept-as-a-file"
+            ),
+        ],
+    )
+    async def test_a_name_that_is_not_one_component_stops_before_the_gate(self, make_downloads, tmp_path, named, files):
+        gate = AsyncMock(return_value=None)
+        downloads = make_downloads(
+            retrodeck_folders=FakeRetroDeckFolders(roms=str(tmp_path / "roms")), target_gate=gate
+        )
+        detail = {"id": 77, "name": "Game", "fs_name": "a.zip", "platform_slug": "n64", "files": files}
+        assert served_shapes(detail) == ({FILE} if files else {FILE, DIR})
+        downloads.romm_api.get_rom.return_value = detail
+        starting = downloads.service.start_download(77)
+
+        with patch(f"services.downloads.service.{named}", return_value="a/b"), pytest.raises(PathTraversalError):
+            await starting
+
+        gate.assert_not_called()
+        assert 77 not in downloads.state.in_progress
+        assert self._files(tmp_path) == set()
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("zipped_by_romm", [True, False], ids=["served-as-a-zip", "a-zip-of-discs"])
+    async def test_the_folder_it_unpacks_into_is_one_component(self, make_downloads, tmp_path, zipped_by_romm):
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as zipped:
+            zipped.writestr("Disc 1.chd", b"1")
+            zipped.writestr("Disc 2.chd", b"2")
+        detail = {"id": 77, "name": "Game", "fs_name": "Game", "fs_size_bytes": 2, "platform_slug": "n64"}
+        if zipped_by_romm:
+            detail |= {
+                "has_multiple_files": True,
+                "files": [{"id": 1, "file_name": "Disc 1.chd"}, {"id": 2, "file_name": "Disc 2.chd"}],
+            }
+        else:
+            detail |= {"fs_name": "Game.zip"}
+        downloads = self._downloads(make_downloads, tmp_path, detail)
+
+        (tmp_path / "retrodeck" / "roms" / "n64" / "a").mkdir(parents=True)
+
+        with patch("services.downloads.transfer.extract_dir_name_for", return_value="a/b"):
+            await self._run(downloads, archive.getvalue())
+
+        assert downloads.queue.entries[77]["status"] == "failed"
+        assert self._files(tmp_path) == set()
 
 
 class TestPathTraversalPlatformSlug:

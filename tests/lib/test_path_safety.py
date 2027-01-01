@@ -6,6 +6,7 @@ import pytest
 
 from lib.path_safety import (
     PathTraversalError,
+    child_path,
     coerce_safe_component,
     is_inside_folder,
     is_safe_rom_path,
@@ -98,6 +99,31 @@ class TestCoerceSafeComponent:
     def test_leading_dots_name_is_not_degenerate(self):
         # "..foo" is a real (if unusual) child name, not a traversal.
         assert coerce_safe_component("..foo", self._FALLBACK) == ("..foo", False)
+
+    def test_a_nul_byte_falls_back(self):
+        assert coerce_safe_component("ga\x00me", self._FALLBACK) == (self._FALLBACK, True)
+
+    @pytest.mark.parametrize("fallback", ["", ".", "..", "  ", "rom_7/b", "rom\x007"])
+    def test_a_fallback_that_is_no_safe_component_is_never_answered(self, fallback):
+        with pytest.raises(PathTraversalError):
+            coerce_safe_component("..", fallback)
+
+
+class TestChildPath:
+    def test_joins_one_component(self):
+        assert child_path("/roms/snes", "Game (USA).sfc") == "/roms/snes/Game (USA).sfc"
+
+    @pytest.mark.parametrize("name", ["", ".", "..", "a/b", "a\x00b"])
+    def test_refuses_anything_else(self, name):
+        with pytest.raises(PathTraversalError):
+            child_path("/roms/snes", name)
+
+    def test_a_linked_child_is_joined_as_it_is(self, tmp_path):
+        (tmp_path / "drive").mkdir()
+        system = tmp_path / "snes"
+        system.mkdir()
+        (system / "Game").symlink_to(tmp_path / "drive")
+        assert child_path(str(system), "Game") == str(system / "Game")
 
 
 class TestSafeJoin:

@@ -146,7 +146,11 @@ class RommPlaytimeApi(Protocol):
 
 
 class RommRomLookup(Protocol):
-    """RomM's read of one ROM by its id."""
+    """RomM's read of one ROM by its id.
+
+    A question about one ROM is answered with that ROM: an answer whose ``id``
+    is not the one asked for raises ``RommApiError``.
+    """
 
     def get_rom(self, rom_id: int) -> dict[str, Any]:
         """Fetch a single ROM by ID.
@@ -158,7 +162,11 @@ class RommRomLookup(Protocol):
 
 
 class RommRomReader(RommRomLookup, Protocol):
-    """RomM ROM-listing, ROM-download, and cover-download surface."""
+    """RomM ROM-listing, ROM-download, and cover-download surface.
+
+    Every entry of a list answer carries a ROM id (``domain/rom_id.py``): a
+    page that holds no list, or one entry without, raises ``RommApiError``.
+    """
 
     def get_rom_simple(self, rom_id: int) -> dict[str, Any]:
         """Fetch a single ROM by ID over the simple schema, with retries.
