@@ -216,8 +216,9 @@ sentence `startingSourceOffSentence` (`frontend/src/utils/emulatorSourceWording.
 source is always RetroDECK, the one with `starts_games`, and RetroDECK's is the only sentence there; a kind with no
 sentence of its own says only that it is switched off. A switched-on source that starts games takes the start over, and
 one that does not starts nothing, so it lifts no refusal. Where the starting source is not detected at all, the start
-goes ahead: a source that is not listed has no switch to turn back on. While the backend is not running nothing hands a
-start its command, so a start from Steam's library starts nothing at all
+goes ahead: a source that is not listed has no switch to turn back on. A start with no panel is refused for the switch
+by the backend itself ([A start no panel holds](#a-start-no-panel-holds)). While the backend is not running nothing
+gives a start its command, so a start from Steam's library starts nothing at all
 ([The start](#the-start-one-command-handed-over-for-one-start)).
 
 Where the check cannot tell — no answer within `LOCAL_CALL_LIMIT_MS`, a call that fails, or a detection of the sources
@@ -566,17 +567,72 @@ with the disc the entry's emulator mounts where the verdict names one (`boots.di
 game page and the emulator menu ask it the same way, each entry with its own verdict, so they say what the start would
 do. The command goes into a file of its own, `<runtime dir>/start/<appId>` (D15): the folder the command starts in, then
 the program and its arguments, each ended by a NUL, written whole through a staging file into an owner-only folder and
-readable by the user only (`adapters/start_handover.py`). The runtime directory is `$XDG_RUNTIME_DIR/romm-tender`, in
-memory and emptied at logout; a session with no `XDG_RUNTIME_DIR` hands nothing over, and its starts are refused. The
-folder is the one the command names (created where ES-DE would create it), else `start-folder/` in Tender's data folder,
-created at the start (D6).
+readable by the user only (`adapters/start_handover.py`, the record `adapters/start_record.py`'s). The runtime directory
+is `$XDG_RUNTIME_DIR/romm-tender`, in memory and emptied at logout; a session with no `XDG_RUNTIME_DIR` hands nothing
+over, and its starts are refused. The folder is the one the command names (created where ES-DE would create it), else
+`start-folder/` in Tender's data folder, created at the start (D6).
 
 The shortcut's launch options are its appId, and the answer names them; the panel sets them back before the start (D16).
 Steam starts `tender-rom-launcher <appId>`, which ignores every word after the appId, claims the file by renaming it,
-removes it and runs the command in its folder; with no file, or one older than 30 seconds, it starts nothing and says so
-on its error output (D11 — what it says to the player is #2230's). A refusal of `prepare_game_start` stops the start:
-`not_found` for a game with no shortcut, `not_installed`, `cannot_start` with the game's `start` where its entry cannot
-start it or the resolver gives no complete command, and `start_unavailable` where the command cannot be handed over.
+removes it and runs the command in its folder; with no file, or one older than 30 seconds, it asks the backend
+([below](#a-start-no-panel-holds)). A refusal of `prepare_game_start` stops the start: `not_found` for a game with no
+shortcut, `not_installed`, `cannot_start` with the game's `start` where its entry cannot start it or the resolver gives
+no complete command, and `start_unavailable` where the command cannot be handed over.
+
+### A start no panel holds
+
+A panel **holds starts** once it watches Steam's starts and knows the appIds of Tender's shortcuts. Without one — none
+is loaded, its start-up check did not let it mount, or it is still loading — Steam's Play goes straight to the launcher,
+which finds no hand-over and asks the backend itself ([#2936](https://github.com/danielcopper/romm-tender/issues/2936)).
+The game then starts with the command `prepare_game_start` would have handed over
+(`GameStartService.prepare_shortcut_start`), with **no save sync and no playtime**. What that means for the saves is
+[Save-file sync](save-file-sync-architecture.md#a-start-no-panel-holds)'s.
+
+**The panel says it holds starts (D1).** It calls `panel_holds_starts` once its launch interceptor is registered and the
+appId map is in the registry, which start-up fills before it loads the metadata; a panel whose map read keeps failing
+never says it. The word is kept on the connection the call came on (`HostConnection.holds_starts`) and counts only while
+that is the live one, so it goes with a panel that disconnects, is displaced, or was a previous backend's;
+`frontend/src/utils/startsHeld.ts` gives it again on every new connection. While it counts, a launcher that asks is
+refused with "Press Play again", also where the word comes while its command is being read; a shortcut Tender has no
+game for is told that instead, because pressing again would not help it.
+
+**The launcher asks through a folder (D3)**, `<runtime dir>/start-requests`, the user's alone, and no key to the backend
+is on disk. `bin/tender-rom-launcher` makes a FIFO there named `<appId>.<pid>.<second>`, holds it open, and writes one
+byte into the FIFO `bell` beside it, which the backend's event loop watches (`services/start_requests.py`,
+`adapters/start_requests.py`): nothing polls. The answer goes into the request's own FIFO, as words each ended by a NUL:
+`start`, with the command in `<request>.command` in the hand-over's format, or `refused` and the sentence for the
+player. The backend looks through the folder when it starts, so a start pressed before that is answered as soon as it is
+up. A FIFO nobody reads cannot be opened for writing, so a launcher that gave up or is gone is known as such: nothing
+starts from its request, and what it left is removed. A request is answered once: a look at the folder that an answer
+overtakes leaves both the request and its command alone.
+
+Where the folder or the bell cannot be set up, no launcher is answered: the backend logs an error that names the folder
+and tries again every 30 seconds. A session with no `XDG_RUNTIME_DIR` has no folder to ask in; the backend logs that
+once. An entry in the folder that cannot be read is logged and passed over.
+
+**What refuses it.** In this order: a panel that holds starts, a running update, a pending RetroDECK migration — where
+none is known to be pending its detection runs first — a switched-off starting source (D4), a running cleanup, and
+whatever refuses `prepare_game_start` for the game. The panel's word, the update and the migration are asked once more
+right before the command is handed over. Two of these do not refuse a start the panel prepares: a running update, and
+sources that cannot be detected, where the panel asks the player and here there is nobody to ask.
+
+**What it is refused with.** `domain/start_request.py` has the sentences. `tests/domain/test_start_request.py` holds
+them together with the panel's: the sources' names, the sentence for a switched-off source, and the fixed part of each
+sentence both have. To some the panel adds a reason or a pointer to another emulator, and where the entry in effect is
+one whose installation could not be established, it words the refusal differently. A pending migration has a sentence of
+its own, because without a panel there may be no Tender menu to settle it in; a running update and cleanup keep the
+refusal's own message. Where the refusal has a reason and a message of its own, the log line names them beside the
+sentence.
+
+**What the player sees (D2).** The launcher waits 15 seconds, which also covers a backend that crashed and is started
+again. Then, or on a refusal, it starts nothing and shows the sentence in a small window that closes after 15 seconds:
+`zenity`, else `kdialog` — also where `zenity` is there but ends at once or with an error — else only its error output.
+The window also says it where the launcher cannot make its request, where a command it was handed, by the panel or the
+backend, cannot run — its folder or its program is missing, or it names none — and where the shortcut carries no appId,
+as one whose launch options were edited in Steam does until a panel has set it back
+([below](#application-a-start-asks-a-shortcut-carries-nothing)). The backend knows only that the command was handed to
+the launcher, and its log says no more. The sentence is passed as plain text, never as markup or an option. Steam starts
+the launcher with its own `LD_LIBRARY_PATH` and `LD_PRELOAD`; the window program runs without them, the game with them.
 
 ## Application: a start asks, a shortcut carries nothing
 

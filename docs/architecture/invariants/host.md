@@ -175,3 +175,31 @@ listed app runs, and the focus watcher in Desktop Mode. How an entry reads and b
   Steam. The rules are `domain/controller_focus.py`'s, the watcher is `services/controller_focus.py`, the step before
   the detach is `BackendBuild.before_detach` in `backend/host/runtime.py`, and the design is
   [Controller focus in Desktop Mode](../controller-focus.md)
+- **While a panel holds Steam's starts, no game starts past its save sync: a start the launcher asks the backend for is
+  refused, and the panel's word counts only for the live connection it came on** — test + prompt-only
+
+  The panel gives its word (`panel_holds_starts`) only after its launch interceptor is registered and every appId of the
+  map is in the registry, both before the metadata is loaded, and again on every connection; the backend asks for the
+  word when a request comes and once more right before it hands the command over
+
+  `tests/host/test_websocket_protocol.py::TestThePanelsWordThatItHoldsStarts` (a reconnected, a displaced and a closing
+  connection), `tests/host/test_runtime.py::TestWhetherThePanelHoldsStarts`,
+  `tests/services/test_start_requests.py::TestWhatIsRefused`, `tests/contract/test_start_without_panel.py`, and on the
+  panel's side `frontend/src/index.test.tsx` ("from when on the panel holds Steam's starts"),
+  `frontend/src/utils/startsHeld.test.ts` and `frontend/src/api/hostSocket.test.ts` ("being told of a connection").
+  Prompt-only: nothing else in the panel calls `sayPanelHoldsStarts`, and no new way to a start may leave the word
+  unasked. `PanelStarts.note_held` raises outside a panel's call
+- **A start the launcher asks for is answered once, to the launcher that asked, or to nobody; nothing starts from it
+  later, and nothing polls for it** — test + prompt-only
+
+  Each request is a FIFO named for one launcher run, held open for reading by it alone; the backend opens it for writing
+  without blocking, which fails where that launcher is gone, and the command goes in beside it only after that. The
+  launcher closes its end before it says that nothing starts. A look at the folder that an answer overtakes answers
+  nothing a second time (`StartRequestsService._take_waiting`) and removes no command
+  (`StartRequestsAdapter._remove_unless_answered`)
+
+  `tests/adapters/test_start_requests.py`, `tests/scripts/test_tender_rom_launcher.py` (`TestWithNoAnswer`) and
+  `tests/services/test_start_requests.py::TestAStartWithoutAPanel`
+  (`test_nothing_looks_at_the_folder_while_nobody_asks`,
+  `test_a_look_begun_before_the_answer_went_out_answers_nothing_twice`). Prompt-only: the folder carries no key to the
+  backend, and no HTTP route without the token asks for a start (#2936 D3)

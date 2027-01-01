@@ -629,9 +629,10 @@ list ([Bundles and the start-up check](invariants/startup.md)).
 
 `frontend/src/api/host.ts` is the one module the panel imports for what it gets from its host: `endpoint`,
 `addEventListener`, `removeEventListener`, `definePanel`, `toaster` — beside the socket's word on a stranded panel,
-below. It replaces `@decky/api`, which is no longer a dependency, so nothing imports that package. `@decky/api`'s
-`routerHook`, Decky Loader's route installer, has no counterpart here: Tender's section reaches Steam's game page
-through a seam of its own ([below](#tenders-section-on-steams-game-page)).
+below, and its word on each new connection (`onHostConnected`). It replaces `@decky/api`, which is no longer a
+dependency, so nothing imports that package. `@decky/api`'s `routerHook`, Decky Loader's route installer, has no
+counterpart here: Tender's section reaches Steam's game page through a seam of its own
+([below](#tenders-section-on-steams-game-page)).
 
 **Three of them are the wire.** `endpoint`, `addEventListener` and `removeEventListener` go through
 `frontend/src/api/hostSocket.ts`, one WebSocket per bundle instance, on the protocol defined once on the other side in

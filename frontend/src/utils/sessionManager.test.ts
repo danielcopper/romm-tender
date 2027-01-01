@@ -11,6 +11,7 @@ const backendMock = vi.hoisted(() => ({
   recordSessionStart: vi.fn().mockResolvedValue({ success: true }),
   getAppIdRomIdMap: vi.fn(),
   finalizeGameSession: vi.fn(),
+  getStartRequestsWithoutPanel: vi.fn().mockResolvedValue({}),
   logInfo: vi.fn(),
   logWarn: vi.fn(),
   logError: vi.fn(),
@@ -195,8 +196,12 @@ describe("planAdoption — the reload reconcile matrix", () => {
   const resolveRomId = (appId: number): number | null =>
     ({ [APP_ID]: ROM_ID, [OTHER_APP_ID]: OTHER_ROM_ID })[appId] ?? null;
   const NOW = 9_000;
-  const plan = (crumbs: { appId: number; romId: number; startMs: number }[], running: number[], tracked?: number[]) =>
-    planAdoption(crumbs, running, new Set(tracked ?? []), resolveRomId, NOW);
+  const plan = (
+    crumbs: { appId: number; romId: number; startMs: number }[],
+    running: number[],
+    tracked?: number[],
+    askedWithoutPanel: Record<string, number> = {},
+  ) => planAdoption(crumbs, running, new Set(tracked ?? []), resolveRomId, NOW, askedWithoutPanel);
 
   it("decides nothing from nothing", () => {
     expect(plan([], [])).toEqual({ adopted: [], restamped: [], orphans: [] });
@@ -222,6 +227,34 @@ describe("planAdoption — the reload reconcile matrix", () => {
       restamped: [{ appId: APP_ID, romId: ROM_ID, startMs: NOW }],
       orphans: [],
     });
+  });
+
+  it("re-stamps a running app whose attestation is older than what a launcher last asked for without a panel (#2936)", () => {
+    const crumb = { appId: APP_ID, romId: OTHER_ROM_ID, startMs: 5_000 };
+
+    expect(plan([crumb], [APP_ID], [], { [APP_ID]: 6_000 })).toEqual({
+      adopted: [],
+      restamped: [{ appId: APP_ID, romId: ROM_ID, startMs: NOW }],
+      orphans: [],
+    });
+  });
+
+  it("re-stamps such an app on the rom its attestation names where the map lacks it", () => {
+    const crumb = { appId: 555, romId: 99, startMs: 5_000 };
+
+    expect(plan([crumb], [555], [], { "555": 6_000 }).restamped).toEqual([{ appId: 555, romId: 99, startMs: NOW }]);
+  });
+
+  it("adopts an attestation newer than what a launcher last asked for without a panel, or of another app", () => {
+    const crumb = { appId: APP_ID, romId: ROM_ID, startMs: 5_000 };
+
+    expect(plan([crumb], [APP_ID], [], { [APP_ID]: 4_000, [OTHER_APP_ID]: 6_000 }).adopted).toEqual([crumb]);
+  });
+
+  it("orphans such an attestation whose app is not running", () => {
+    const crumb = { appId: APP_ID, romId: ROM_ID, startMs: 5_000 };
+
+    expect(plan([crumb], [], [], { [APP_ID]: 6_000 })).toEqual({ adopted: [], restamped: [], orphans: [crumb] });
   });
 
   it("ignores a foreign running app entirely, and never orphans over it", () => {
@@ -773,6 +806,65 @@ describe("sessionManager reload adoption", () => {
     // The original rom is finalized on stop.
     expect(backend.finalizeGameSession).toHaveBeenCalledWith(ROM_ID);
     expect(backend.recordSessionStart).not.toHaveBeenCalled();
+  });
+
+  describe("a game started without a panel (#2936 D5)", () => {
+    const OLD = { appId: APP_ID, romId: ROM_ID, startMs: 5_000 };
+
+    beforeEach(() => {
+      vi.setSystemTime(60_000);
+      seedSessions([OLD]);
+      stubRunningApp(APP_ID);
+    });
+
+    it("counts from the panel's load, though an older session left its breadcrumb", async () => {
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockResolvedValueOnce({ [String(APP_ID)]: 50_000 });
+
+      await initSessionManager();
+
+      expect(backend.recordSessionStart).toHaveBeenCalledExactlyOnceWith(ROM_ID);
+      expect(readSessions()).toEqual([{ ...OLD, startMs: 60_000 }]);
+    });
+
+    it("is adopted as attested where the panel saw a later start of it", async () => {
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockResolvedValueOnce({ [String(APP_ID)]: 4_000 });
+
+      await initSessionManager();
+
+      expect(backend.recordSessionStart).not.toHaveBeenCalled();
+      expect(readSessions()).toEqual([OLD]);
+    });
+
+    it("is adopted as attested where the backend cannot say, and that is logged", async () => {
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockRejectedValueOnce(new Error("broke"));
+
+      await initSessionManager();
+
+      expect(backend.recordSessionStart).not.toHaveBeenCalled();
+      expect(readSessions()).toEqual([OLD]);
+      expect(backend.logError).toHaveBeenCalledWith(expect.stringContaining("broke"));
+    });
+
+    it("is adopted as attested where the backend does not answer in time, and that is logged", async () => {
+      vi.mocked(backend.getStartRequestsWithoutPanel).mockReturnValueOnce(new Promise(() => undefined));
+
+      const init = initSessionManager();
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(backend.logError).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await init;
+
+      expect(readSessions()).toEqual([OLD]);
+      expect(backend.logError).toHaveBeenCalledWith(expect.stringContaining("timed out after 5000ms"));
+    });
+
+    it("is not asked about while no breadcrumb names a running app", async () => {
+      localStorage.clear();
+
+      await initSessionManager();
+
+      expect(backend.getStartRequestsWithoutPanel).not.toHaveBeenCalled();
+    });
   });
 
   it("adopts an attested session whose app's display status cannot be read", async () => {

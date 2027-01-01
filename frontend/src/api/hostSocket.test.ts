@@ -313,6 +313,29 @@ describe("when the connection goes", () => {
   });
 });
 
+describe("being told of a connection", () => {
+  it("happens on the first one and on every reconnection, once it can carry a call", () => {
+    const socket = build();
+    socket.onConnected(() => fireAndForget(socket, "word"));
+    fireAndForget(socket, "first");
+    expect(latest().calls).toEqual([]);
+
+    latest().open();
+    expect(latest().calls.map((call) => call.method)).toEqual(["first", "word"]);
+
+    latest().drop();
+    scheduled[0]!.run();
+    latest().open();
+    expect(latest().calls.map((call) => call.method)).toEqual(["word"]);
+  });
+
+  it("opens no connection of its own", () => {
+    build().onConnected(() => undefined);
+
+    expect(FakeSocket.opened).toHaveLength(0);
+  });
+});
+
 describe("events arriving from the backend", () => {
   it("reach every listener for their name, with the one payload the wire carries", () => {
     const socket = build();

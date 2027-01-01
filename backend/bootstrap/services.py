@@ -70,6 +70,7 @@ from services.shortcut_artwork import ShortcutArtworkService, ShortcutArtworkSer
 from services.shortcut_file import ShortcutFileService, ShortcutFileServiceConfig
 from services.shortcut_relocation import ShortcutRelocationService, ShortcutRelocationServiceConfig
 from services.shortcut_removal import ShortcutRemovalService, ShortcutRemovalServiceConfig
+from services.start_requests import StartRequestsService, StartRequestsServiceConfig
 from services.startup_healing import StartupHealingService, StartupHealingServiceConfig
 from services.steamgrid import SteamGridService, SteamGridServiceConfig
 from services.tender_folder import TenderFolderService, TenderFolderServiceConfig
@@ -181,6 +182,7 @@ class ServicesBundle:
     session_lifecycle_service: SessionLifecycleService
     game_process_service: GameProcessService
     game_start_service: GameStartService
+    start_requests_service: StartRequestsService
     leftover_tmp_cleanup_service: LeftoverTmpCleanupService
     controller_focus_service: ControllerFocusService
 
@@ -878,6 +880,20 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         ),
     )
 
+    start_requests_service = StartRequestsService(
+        config=StartRequestsServiceConfig(
+            requests=cfg.adapters.start_requests,
+            panel_starts=cfg.runtime.panel_starts,
+            starts=game_start_service,
+            start_source=emulator_sources_service,
+            migration=migration_service,
+            update_in_progress=update_in_progress_binding.get,
+            sleeper=cfg.runtime.sleeper,
+            loop=cfg.runtime.loop,
+            logger=cfg.runtime.logger,
+        ),
+    )
+
     # Stop Game (the running-overlay chevron action). The kill is backend-side.
     game_process_service = GameProcessService(
         config=GameProcessServiceConfig(
@@ -1060,6 +1076,7 @@ def wire_services(cfg: WiringConfig) -> ServicesBundle:
         session_lifecycle_service=session_lifecycle_service,
         game_process_service=game_process_service,
         game_start_service=game_start_service,
+        start_requests_service=start_requests_service,
         leftover_tmp_cleanup_service=leftover_tmp_cleanup_service,
         controller_focus_service=controller_focus_service,
     )

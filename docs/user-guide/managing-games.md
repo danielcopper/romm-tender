@@ -1073,9 +1073,11 @@ game and hands it to the shortcut for that one start:
 3. For a multi-disc game, the [disc you picked](#picking-a-disc-for-multi-disc-games) is the one that launches
 
 Because of that, a game starts only while Tender is running: with Tender stopped, Play on a RomM shortcut starts
-nothing. If the ROM is not downloaded, pressing Play won't launch a game either — download it first from the game's
-detail panel. Where Tender cannot start the emulator in effect yet, the game page and the emulator menu say why, and
-Play says it too ([Play says "Couldn't start the game"](troubleshooting.md#play-says-couldnt-start-the-game)).
+nothing. While only its panel is missing in Steam, the game starts, but
+[its saves are not synced](troubleshooting.md#a-game-started-but-its-saves-were-not-synced). If the ROM is not
+downloaded, pressing Play won't launch a game either — download it first from the game's detail panel. Where Tender
+cannot start the emulator in effect yet, the game page and the emulator menu say why, and Play says it too
+([Play says "Couldn't start the game"](troubleshooting.md#play-says-couldnt-start-the-game)).
 
 If RetroDECK is switched off in **Settings › Emulator sources**, pressing Play won't launch a game either — on the
 game's detail panel or in Steam's own library — and a notification says why; switch RetroDECK on again to play (see

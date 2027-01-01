@@ -292,8 +292,7 @@ export function registerLaunchInterceptor(promptsForStart: () => LaunchPrompts):
 
             await runWatcherGate(start, rom.romId, promptsForStart());
           } catch (e) {
-            // A start nothing prepared runs nothing, so an unexpected error
-            // refuses it, in the error's own words (#2221 D19).
+            // An unexpected error refuses the start, in the error's own words (#2221 D19).
             logError(`Launch interceptor error: ${e}`);
             showToast(couldNotStart(e));
           }

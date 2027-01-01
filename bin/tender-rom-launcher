@@ -5,34 +5,131 @@
 # one start's command in a file of its own, <runtime dir>/start/<appId>, just
 # before Steam starts the shortcut: the folder to start in, then the program
 # and its arguments, each ended by a NUL. The launcher claims the file by
-# renaming it, removes it and runs the command; with no file, or one older than
-# 30 seconds, it starts nothing. It owns no state and no emulator knowledge.
+# renaming it, removes it and runs the command.
+# With no file, or one older than 30 seconds, the launcher asks the backend
+# through a FIFO of its own in <runtime dir>/start-requests, and starts what it
+# answers; where nothing starts, a small window says why. The protocol is in
+# docs/architecture/core-emulator-selection.md, "A start no panel holds".
+# It owns no state and no emulator knowledge.
 
 set -euo pipefail
 
 # How old a hand-over may be, in seconds, and still be this start's.
 readonly MAX_AGE=30
+# How long the backend's answer is waited for, and how long the window stays.
+readonly ANSWER_WAIT=15
+readonly WINDOW_STAYS=15
 
-refuse() {
+readonly NOT_RESPONDING="Tender isn't responding — couldn't start the game."
+readonly NOT_SET_UP="This shortcut is not set up for this version of Tender yet. Restart Steam while Tender is running, then press Play again."
+
+window_was_shown_by() {
+    local status=0 not_shown=1 began=${EPOCHREALTIME//[!0-9]/}
+    # Steam's own libraries and its overlay are for the game; a program of
+    # the system's may not start with them.
+    (
+        unset LD_LIBRARY_PATH LD_PRELOAD
+        timeout -k 2 "$WINDOW_STAYS" "$@" >/dev/null
+    ) || status=$?
+    if ((${EPOCHREALTIME//[!0-9]/} - began > 500000)); then
+        case $status in
+        0 | 124 | 137) return 0 ;;
+        1) not_shown=0 ;;
+        esac
+    fi
+    echo "tender-rom-launcher: $1 ended with status $status" >&2
+    return "$not_shown"
+}
+
+# Refuse the start where the player sees it, as far as the machine has a
+# program that shows a window.
+refuse_in_window() {
     echo "tender-rom-launcher: $1" >&2
+    # Both programs read a backslash in the text as the start of an escape.
+    local text=${1//\\/\\\\}
+    if command -v zenity >/dev/null &&
+        window_was_shown_by zenity --error --no-markup --title=Tender --width=400 "--text=$text"; then
+        exit 1
+    fi
+    if command -v kdialog >/dev/null; then
+        # kdialog has no switch for plain text and guesses markup from the text,
+        # so it is handed markup that shows the text as it is.
+        local amp='&amp;' lt='&lt;' gt='&gt;'
+        text=${text//&/"$amp"}
+        text=${text//</"$lt"}
+        text=${text//>/"$gt"}
+        window_was_shown_by kdialog --title Tender --error "<qt>$text</qt>" || true
+    fi
     exit 1
 }
 
+# Run the command the file $1 holds; the file is gone before the command runs.
+run_command_in() {
+    local -a record=()
+    mapfile -d '' -t record <"$1" || true
+    rm -f -- "$1" || true
+    ((${#record[@]} >= 2)) || refuse_in_window "Couldn't start the game: Tender's command for it is missing or incomplete. Press Play again."
+    cd -- "${record[0]}" || refuse_in_window "Couldn't start the game: the folder it starts in, ${record[0]}, can't be opened."
+    shopt -s execfail
+    set +e
+    exec "${record[@]:1}"
+    refuse_in_window "Couldn't start the game: ${record[1]} can't be run."
+}
+
 app_id="${1:-}"
-[[ $app_id =~ ^[0-9]+$ ]] || refuse "no appId given"
-[[ -n ${XDG_RUNTIME_DIR:-} ]] || refuse "no runtime directory, so no start was handed over for $app_id"
+if [[ ! $app_id =~ ^[0-9]+$ ]]; then
+    echo "tender-rom-launcher: no appId given" >&2
+    refuse_in_window "$NOT_SET_UP"
+fi
+if [[ -z ${XDG_RUNTIME_DIR:-} ]]; then
+    echo "tender-rom-launcher: no runtime directory, so no start can be asked for $app_id" >&2
+    refuse_in_window "$NOT_RESPONDING"
+fi
+
+printf -v now '%(%s)T' -1
 
 handover="$XDG_RUNTIME_DIR/romm-tender/start/$app_id"
 claimed="$handover.claimed.$$"
-mv -- "$handover" "$claimed" 2>/dev/null || refuse "no start was handed over for $app_id"
+if mv -- "$handover" "$claimed" 2>/dev/null; then
+    written=$(stat -c %Y -- "$claimed") || written=0
+    if ((now - written <= MAX_AGE)); then
+        run_command_in "$claimed"
+    fi
+    rm -f -- "$claimed" || true
+fi
+echo "tender-rom-launcher: no start was handed over for $app_id within $MAX_AGE seconds, so Tender is asked for one" >&2
 
-written=$(stat -c %Y -- "$claimed")
-printf -v now '%(%s)T' -1
-mapfile -d '' -t record <"$claimed"
-rm -f -- "$claimed"
+requests="$XDG_RUNTIME_DIR/romm-tender/start-requests"
+name="$app_id.$$.$now"
+request="$requests/$name"
+trap 'rm -f -- "$requests/.$name" "$request" "$request.command"' EXIT
 
-((now - written <= MAX_AGE)) || refuse "the start handed over for $app_id is older than $MAX_AGE seconds"
-((${#record[@]} >= 2)) || refuse "the start handed over for $app_id names no program"
+# In a subshell, so the game does not inherit the umask.
+(umask 077 && mkdir -p -- "$requests" && mkfifo -- "$requests/.$name") || refuse_in_window "$NOT_RESPONDING"
+# Read and write, so the open waits for nobody. The request gets its name only
+# now: the backend takes a FIFO without a reader for one a launcher left behind.
+exec {answer}<>"$requests/.$name" || refuse_in_window "$NOT_RESPONDING"
+mv -- "$requests/.$name" "$request" || refuse_in_window "$NOT_RESPONDING"
 
-cd -- "${record[0]}"
-exec "${record[@]:1}"
+# After the request has its name: a backend that puts the bell up only now looks
+# at the folder once it has.
+if [[ -p $requests/bell ]]; then
+    printf . 1<>"$requests/bell" || true
+fi
+
+verdict=""
+sentence="$NOT_RESPONDING"
+if IFS= read -r -d '' -t "$ANSWER_WAIT" -u "$answer" verdict; then
+    if [[ $verdict != start ]]; then
+        IFS= read -r -d '' -t 1 -u "$answer" sentence || sentence="$NOT_RESPONDING"
+    fi
+else
+    verdict=""
+fi
+# From here on an answer finds nobody reading.
+exec {answer}<&-
+
+if [[ $verdict == start ]]; then
+    run_command_in "$request.command"
+fi
+refuse_in_window "$sentence"

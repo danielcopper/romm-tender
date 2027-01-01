@@ -144,6 +144,8 @@ async def run_backend(
             token=token,
             preferred_port=preferred_port,
         )
+        live_server = server
+        status.panel_starts.attach(held=lambda: live_server.panel_holds_starts)
         status.port = await server.start()
         port_file.write(status.port)
 

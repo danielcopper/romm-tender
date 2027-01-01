@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 from typing import TYPE_CHECKING, Any
 
 from host.protocol import TYPE_CALL, decode_message
@@ -73,6 +74,15 @@ HEARTBEAT_INTERVAL = 30.0
 HEARTBEAT_TIMEOUT = 75.0
 
 
+# The connection a call came on: each call runs in a task, and so in a context, of its own.
+_calling: contextvars.ContextVar[HostConnection] = contextvars.ContextVar("calling_connection")
+
+
+def note_the_calling_panel_holds_starts() -> None:
+    """Raises ``LookupError`` outside a call."""
+    _calling.get().holds_starts = True
+
+
 class HostConnection:
     """A single WebSocket to the panel: reads calls, writes replies and events."""
 
@@ -100,6 +110,7 @@ class HostConnection:
         self._calls: set[asyncio.Task[None]] = set()
         self._closed = False
         self._last_pong = 0.0
+        self.holds_starts = False
 
     @property
     def session_id(self) -> str:
@@ -311,6 +322,7 @@ class HostConnection:
         task.add_done_callback(self._calls.discard)
 
     async def _run_call(self, call_id: Any, method: str, args: list[Any]) -> None:
+        _calling.set(self)
         await self.send(await self._dispatcher.dispatch(call_id, method, args))
 
     async def _reject_calls_in_flight(self) -> None:

@@ -15,11 +15,13 @@ import {
   recordSessionStart,
   getAppIdRomIdMap,
   finalizeGameSession,
+  getStartRequestsWithoutPanel,
   isEndpointFailure,
   logInfo,
   logWarn,
   logError,
   debugLog,
+  type AskedAtMsByAppId,
 } from "../api/backend";
 import { saveSyncToastBody } from "./saveSyncToast";
 import { setMigrationStatus } from "./migrationStore";
@@ -446,7 +448,7 @@ async function pollForRunningApps(wanted: Set<number>): Promise<RunningAppsReadi
 export interface AdoptionPlan {
   /** Attested and still running — restored exactly as attested. */
   adopted: ActiveSession[];
-  /** Running and ours but unattested — restored with the marker re-stamped. */
+  /** Running and ours, but this start is unattested — restored with the marker re-stamped. */
   restamped: ActiveSession[];
   /** Attested but no longer running — dropped, never finalized. */
   orphans: ActiveSession[];
@@ -464,6 +466,8 @@ export interface AdoptionPlan {
  *   would open a marker on a different row and leave the original dangling (the
  *   rule #1621 established for the stop path — an `appId → romId` binding is 1:1
  *   at any instant but not stable over time).
+ * - attested AND running, but a launcher asked without a panel since (`askedWithoutPanel`)
+ *   → re-stamped like the next one: the crumb attests an older session.
  * - running, ours, but unattested → re-stamped: adopted with the marker moved to
  *   `nowMs`, a truthful lower bound, and attested afterwards so a later reload
  *   adopts it as attested rather than re-stamping again.
@@ -493,24 +497,38 @@ export function planAdoption(
   tracked: ReadonlySet<number>,
   resolveRomId: (appId: number) => number | null,
   nowMs: number,
+  askedWithoutPanel: AskedAtMsByAppId,
 ): AdoptionPlan {
   const running = new Set(runningAppIds);
   const adopted: ActiveSession[] = [];
+  const restamped: ActiveSession[] = [];
   const orphans: ActiveSession[] = [];
   for (const crumb of crumbs) {
-    if (tracked.has(crumb.appId)) continue;
-    (running.has(crumb.appId) ? adopted : orphans).push(crumb);
+    const { appId, romId, startMs } = crumb;
+    if (tracked.has(appId)) continue;
+    if (!running.has(appId)) orphans.push(crumb);
+    else if (startMs < (askedWithoutPanel[String(appId)] ?? 0)) {
+      restamped.push({ appId, romId: resolveRomId(appId) ?? romId, startMs: nowMs });
+    } else adopted.push(crumb);
   }
 
-  const attested = new Set(adopted.map((session) => session.appId));
-  const restamped: ActiveSession[] = [];
+  const settled = new Set([...adopted, ...restamped].map((session) => session.appId));
   for (const appId of runningAppIds) {
-    if (tracked.has(appId) || attested.has(appId)) continue;
+    if (tracked.has(appId) || settled.has(appId)) continue;
     const romId = resolveRomId(appId);
     if (romId !== null) restamped.push({ appId, romId, startMs: nowMs });
   }
 
   return { adopted, restamped, orphans };
+}
+
+async function readStartRequestsWithoutPanel(): Promise<AskedAtMsByAppId> {
+  try {
+    return await withTimeout(getStartRequestsWithoutPanel(), LOCAL_CALL_LIMIT_MS);
+  } catch (e) {
+    logError(`Failed to read which starts launchers asked for without a panel: ${e}`);
+    return {};
+  }
 }
 
 /**
@@ -542,12 +560,17 @@ async function adoptOrphanedSessions(): Promise<void> {
       : `adoption: no running app after ${waitedMs}ms [${reading.diagnostics}]`,
   );
 
+  const runningAppIds = reading.apps.map((app) => app.appid);
+  const askedWithoutPanel = crumbs.some((crumb) => runningAppIds.includes(crumb.appId))
+    ? await readStartRequestsWithoutPanel()
+    : {};
   const { adopted, restamped, orphans } = planAdoption(
     crumbs,
-    reading.apps.map((app) => app.appid),
+    runningAppIds,
     new Set(activeSessions.keys()),
     getRomIdForApp,
     Date.now(),
+    askedWithoutPanel,
   );
 
   const recovered = [...adopted, ...restamped];
@@ -567,7 +590,7 @@ async function adoptOrphanedSessions(): Promise<void> {
       logError(`Failed to record session start on adoption: ${e}`);
     }
     logInfo(
-      `Adopted running session without breadcrumb, re-stamped marker: romId=${session.romId}, appId=${session.appId}`,
+      `Adopted running session no breadcrumb attests, re-stamped marker: romId=${session.romId}, appId=${session.appId}`,
     );
   }
 }

@@ -45,6 +45,7 @@ import { updateDownload, getDownloadState, removeDownload } from "./utils/downlo
 import { handleGlobalDownloadFailure } from "./utils/downloadFailure";
 import { registerGameDetailPatch } from "./bigpicture/patches/gameDetailPatch";
 import { registerRomMAppId, unregisterRomMAppId } from "./utils/rommAppIds";
+import { sayPanelHoldsStarts } from "./utils/startsHeld";
 import { registerMetadataPatches, applyAllPlaytime, applyAllMetadata } from "./utils/metadataPatches";
 import { registerLaunchInterceptor } from "./utils/launchInterceptor";
 import { gamepadLaunchPrompts } from "./shared/launchPrompts";
@@ -553,7 +554,7 @@ const tender = definePanel(() => {
   registerGameDetailPatch();
   registerLaunchInterceptor(() => launchPromptsForThisStart(gamepadLaunchPrompts));
 
-  // Load metadata cache, register store patches, and populate RomM app ID set.
+  // Populate the RomM app ID set, load the metadata cache and register the store patches.
   // Retries with backoff if the backend isn't ready yet (e.g. boot without network).
   // endpoint() has no timeout — hangs forever if backend isn't ready — so we race
   // each attempt against a deadline to ensure retries actually fire.
@@ -570,19 +571,21 @@ const tender = definePanel(() => {
   async function loadAppIdsAndMetadata() {
     const appIdMap = await withTimeout(getAppIdRomIdMap(), ENDPOINT_TIMEOUT);
 
-    // Page the metadata cache until every row is collected. A failed page throws
-    // out of the shared loop (each raced against the per-call deadline) and
-    // the outer retry loop restarts init from offset 0.
-    const cache = await fetchMetadataCachePages(METADATA_PAGE_SIZE, ENDPOINT_TIMEOUT);
-
-    registerMetadataPatches(cache, appIdMap);
-
+    // Ahead of the metadata: a start of a shortcut not registered yet passes the launch interceptor.
     for (const appIdStr of Object.keys(appIdMap)) {
       const appId = Number.parseInt(appIdStr, 10);
       if (!Number.isNaN(appId)) {
         registerRomMAppId(appId);
       }
     }
+    sayPanelHoldsStarts();
+
+    // Page the metadata cache until every row is collected. A failed page throws
+    // out of the shared loop (each raced against the per-call deadline) and
+    // the outer retry loop restarts init from offset 0.
+    const cache = await fetchMetadataCachePages(METADATA_PAGE_SIZE, ENDPOINT_TIMEOUT);
+
+    registerMetadataPatches(cache, appIdMap);
 
     // Apply the overview mutations (controller badge / rating / categories) with a
     // readiness retry — appStore is rebuilt each mount and may not hold our

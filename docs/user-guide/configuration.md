@@ -330,7 +330,8 @@ link, starts nothing and says **RetroDECK is switched off in Settings › Emulat
 games through RetroDECK yet.** Switch it on again and games start as before. Where Tender cannot check the switch — it
 gets no answer in time, or cannot find out which emulator sources are installed — a dialog titled **Emulator Source
 Unchecked** asks **Tender could not check whether the emulator source is switched on. Start anyway?**: **Start** starts
-the game, **Cancel** starts nothing. While Tender itself is not running, no game starts from Steam's library at all
+the game, **Cancel** starts nothing — unless Tender's panel is not loaded in Steam: then there is no dialog, and nothing
+starts. While Tender itself is not running, no game starts from Steam's library at all
 ([Starting a game](managing-games.md#launching-games)).
 
 A game page that is open while you switch or move a source shows the change at once: its emulators and its BIOS state

@@ -31,7 +31,13 @@ if TYPE_CHECKING:
 
     from domain.app_directories import AppDirectories
     from domain.update_release import UpdateSource
-    from services.protocols import EventEmitter, PanelConnectedFn, SteamInterfaceReader, SteamUrlControl
+    from services.protocols import (
+        EventEmitter,
+        PanelConnectedFn,
+        PanelStarts,
+        SteamInterfaceReader,
+        SteamUrlControl,
+    )
 
     from .adapters import FocusWatchAdapters
     from .services import ServicesBundle
@@ -80,11 +86,13 @@ class Application:
         steps.run("run_due_update_checks", self._start_due_update_checks)
         steps.run("shortcut_artwork", self._start_shortcut_artwork)
         steps.run("controller_focus", self._start_controller_focus)
+        steps.run("start_requests", self._start_answering_launchers)
 
     async def shutdown(self) -> None:
         """Stop the background tasks that are still running, then shut the services down."""
         await self._tasks.shutdown()
         services = self.services
+        await services.start_requests_service.shutdown()
         await services.shortcut_artwork_service.shutdown()
         await services.update_install_service.shutdown()
         await services.sync_service.shutdown()
@@ -114,6 +122,10 @@ class Application:
         """Start the focus watcher, for as long as the backend runs; switched off, it ends at once."""
         self._tasks.spawn(self.services.controller_focus_service.run(), "controller_focus")
 
+    def _start_answering_launchers(self) -> None:
+        """Answer launchers no start was handed over to, for as long as the backend runs."""
+        self._tasks.spawn(self.services.start_requests_service.run(), "start_requests")
+
 
 def build_application(
     *,
@@ -126,6 +138,7 @@ def build_application(
     emit: EventEmitter,
     steam: SteamInterfaceReader,
     panel_connected: PanelConnectedFn,
+    panel_starts: PanelStarts,
     focus_watcher: bool = False,
     steam_urls: SteamUrlControl | None = None,
 ) -> Application:
@@ -159,6 +172,7 @@ def build_application(
                 machine_id_provider=result.runtime_adapters.machine_id_provider,
                 steam=steam,
                 panel_connected=panel_connected,
+                panel_starts=panel_starts,
             ),
             callbacks=result.callbacks,
             min_required_version=MIN_ROMM_VERSION,

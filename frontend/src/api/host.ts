@@ -9,7 +9,8 @@
  * Beside the five, the socket's own word on a stranded panel: what the backend
  * answered it (`strandedAnswer`, `onStrandedAnswerChange`), asking again
  * (`recheckStranded`, which opens a socket of its own for one knock), and
- * telling such a call's failure apart (`isStrandedPanelFailure`).
+ * telling such a call's failure apart (`isStrandedPanelFailure`); and its word
+ * on each new connection (`onHostConnected`).
  *
  * ## The two that are not the wire
  *
@@ -162,6 +163,11 @@ export const onStrandedAnswerChange = (listener: (answer: StrandedAnswer) => voi
 
 /** Ask the backend once more what it answers this stranded panel; nothing where the panel is not stranded. */
 export const recheckStranded = (): Promise<void> => socket().recheck();
+
+// -- the socket's word on a new connection ------------------------------------
+
+/** Call *listener* on every connection made from now on, for what the backend keeps per connection. */
+export const onHostConnected = (listener: () => void): void => socket().onConnected(listener);
 
 /**
  * Wrap the factory that builds the panel.

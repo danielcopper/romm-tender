@@ -4049,6 +4049,7 @@ class TestTheRunIsHeldUntilItEnds:
         app = _make_application(
             _make_services_bundle(
                 sync_service=library.sync,
+                start_requests_service=MagicMock(shutdown=AsyncMock()),
                 shortcut_artwork_service=MagicMock(shutdown=AsyncMock()),
                 update_install_service=MagicMock(shutdown=AsyncMock()),
                 prune_service=MagicMock(shutdown=AsyncMock(side_effect=prune_shutdown)),

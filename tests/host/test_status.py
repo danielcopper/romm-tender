@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
+
 from host.inject.recovery import ListedApp
-from host.status import HostStatus, SteamReadings, SteamUrls
+from host.status import HostStatus, PanelStarts, SteamReadings, SteamUrls
 
 
 class TestSteamReadings:
@@ -57,3 +59,19 @@ class TestSteamUrls:
 
         assert isinstance(first.steam_urls, SteamUrls)
         assert first.steam_urls is not second.steam_urls
+
+
+class TestPanelStarts:
+    def test_before_the_server_exists_no_panel_holds_starts(self):
+        assert PanelStarts().held() is False
+
+    def test_once_attached_it_answers_by_the_server(self):
+        starts = PanelStarts()
+        answers = [True, False]
+        starts.attach(held=lambda: answers.pop(0))
+
+        assert (starts.held(), starts.held()) == (True, False)
+
+    def test_the_word_is_taken_only_inside_a_panels_call(self):
+        with pytest.raises(LookupError):
+            PanelStarts().note_held()

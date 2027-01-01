@@ -145,6 +145,7 @@ vi.mock("./api/host", async () => {
     strandedAnswer: stranded.mockStrandedAnswer,
     onStrandedAnswerChange: stranded.mockOnStrandedAnswerChange,
     recheckStranded: vi.fn().mockResolvedValue(undefined),
+    onHostConnected: vi.fn(),
   };
 });
 

@@ -1,7 +1,7 @@
 ---
 status: accepted
 decided: 2026-11-03
-updated: 2026-11-30
+updated: 2026-12-27
 supersedes: [0009]
 amends: [0012, 0014, 0015, 0019, 0020, 0025, 0041, 0042]
 ---
@@ -79,3 +79,29 @@ the `EBOOT.BIN` itself was not chosen: [ADR-0019](0019-folder-as-launch-target.m
 the folder by ES-DE's naming rule was not chosen: since emu-atlas#776 the resolver's answer is the emulator's, not
 ES-DE's scan. `FOLDER_BOOT_MARKERS` feeds no start and no question about one; the download and the one-time naming step
 keep it to recognise a PS3 game kept as a folder.
+
+## Amendment — without a panel that holds starts, the launcher asks the backend
+
+Recorded for [#2936](https://github.com/danielcopper/romm-tender/issues/2936) (D1–D5), which changes
+[#2221](https://github.com/danielcopper/romm-tender/issues/2221) D7, D11 and D15. Only the panel asked for a start's
+command, so with the backend running and no panel — not loaded, refused by its start-up check, or still loading — no
+game started. A start with no hand-over, or one older than 30 seconds, no longer ends there: the launcher asks the
+backend, which asks the resolver as before and answers with the command. That start runs no save sync and records no
+playtime.
+
+- The panel says itself when it holds starts: once it watches Steam's starts and knows the appIds of Tender's shortcuts.
+  The word counts while its connection stands. While it does, a launcher that asks is refused and the player is asked to
+  press Play again, so this is no way past the save sync (D1).
+- The launcher waits at most 15 seconds, then says in a small window that Tender is not responding; a refusal's reason
+  is shown the same way (D2). With Tender's backend stopped, Steam's Play still starts nothing.
+- It asks through a folder in the runtime directory that only the user can read and write,
+  `<runtime dir>/start-requests` (D3). An HTTP request was not chosen: it needs the backend's token, which would then
+  lie on disk, or a route without one.
+- A pending RetroDECK migration and a switched-off emulator source refuse the start (D4).
+- A panel that loads while such a game runs counts its playtime from then on and syncs the saves after it (D5), also
+  where an older session's record survived a crash: the backend remembers in memory when a launcher last asked for each
+  shortcut's start while no panel held starts, whatever it answered.
+
+The command is still stored nowhere and Steam's launch options still carry only the appId. How it works is in
+[Core and emulator selection](../architecture/core-emulator-selection.md#a-start-no-panel-holds), "A start no panel
+holds".

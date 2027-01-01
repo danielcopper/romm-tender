@@ -104,6 +104,19 @@ class StartRefused:
 StartAnswer = StartCommand | StartRefused
 
 
+@dataclass(frozen=True, slots=True)
+class PreparedStart:
+    """One shortcut's next start as the launcher runs it: the folder it starts in, then the program and its arguments.
+
+    ``create_folder`` is whether *folder* is created where it is missing.
+    """
+
+    app_id: int
+    folder: str
+    argv: tuple[str, ...]
+    create_folder: bool
+
+
 def start_verdict(answer: StartAnswer) -> dict[str, Any]:
     """*answer* as a surface reads it: ``{starts, reason, remarks}``.
 

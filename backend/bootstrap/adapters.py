@@ -60,6 +60,7 @@ from adapters.save_file import SaveFileAdapter
 from adapters.sgdb_artwork_cache import SgdbArtworkCacheAdapter
 from adapters.sqlite_migrations import MIGRATIONS_DIR, apply_migrations
 from adapters.start_handover import StartHandoverAdapter
+from adapters.start_requests import StartRequestsAdapter
 from adapters.steam_config import SteamConfigAdapter
 from adapters.steam_process_tree import SteamProcessTreeAdapter
 from adapters.steam_recovery import SteamRecoveryAdapter
@@ -109,6 +110,7 @@ if TYPE_CHECKING:
         MachineIdReader,
         MigrationFileStore,
         PanelConnectedFn,
+        PanelStarts,
         PathExistsReader,
         PlatformCoreReader,
         PruneArtifactStore,
@@ -131,6 +133,7 @@ if TYPE_CHECKING:
         SourcePlatformSystems,
         StartCommandReader,
         StartHandover,
+        StartRequests,
         SteamConfigStore,
         SteamInterfaceReader,
         SteamLaunchReader,
@@ -214,6 +217,8 @@ class AdapterBundle:
     start_commands: StartCommandReader
     # ``None`` where the session has no runtime directory to hand a start over in (#2708 D4).
     start_handover: StartHandover | None
+    # ``None`` where ``start_handover`` is.
+    start_requests: StartRequests | None
 
 
 @dataclass(frozen=True)
@@ -230,7 +235,8 @@ class RuntimeBundle:
     ``steam`` is the host's reading of Steam's interface, which only the
     process hosting this backend can take and which ``main.py`` hands in the
     way it hands in the emit; ``panel_connected`` is the host's answer to
-    whether a panel is there to hear an event, handed in the same way. The
+    whether a panel is there to hear an event, and ``panel_starts`` its word on
+    whether that panel holds Steam's starts, both handed in the same way. The
     bundle carries no directory. Where anything lives is the
     ``AppDirectories`` the entry point resolved, which reaches a service as
     ``WiringConfig.directories``.
@@ -246,6 +252,7 @@ class RuntimeBundle:
     machine_id_provider: MachineIdReader
     steam: SteamInterfaceReader
     panel_connected: PanelConnectedFn
+    panel_starts: PanelStarts
 
 
 @dataclass(frozen=True)
@@ -536,6 +543,11 @@ def bootstrap(
         start_commands=start_commands,
         start_handover=(
             StartHandoverAdapter(folder=directories.handover_dir) if directories.handover_dir is not None else None
+        ),
+        start_requests=(
+            StartRequestsAdapter(folder=directories.start_requests_dir, logger=logger)
+            if directories.start_requests_dir is not None
+            else None
         ),
     )
     stores = StateBundle(

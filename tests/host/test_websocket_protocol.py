@@ -479,3 +479,80 @@ class TestConnectionLoss:
 
         assert not running_host.server.connected
         assert await running_host.events.emit("sync_complete", {}) is False
+
+
+class TestThePanelsWordThatItHoldsStarts:
+    """#2936 D1: the word is the connection's, and counts only while that connection stands."""
+
+    async def test_no_connection_has_it_until_it_is_given(self, running_host):
+        assert running_host.server.panel_holds_starts is False
+        client = await WsTestClient.connect(running_host.port, running_host.token)
+        try:
+            await client.call(1, "echo", ["settle"])
+            assert running_host.server.panel_holds_starts is False
+
+            await client.call(2, "holds_starts", [])
+            assert running_host.server.panel_holds_starts is True
+        finally:
+            await client.close()
+
+    async def test_it_goes_with_the_connection(self, running_host):
+        client = await WsTestClient.connect(running_host.port, running_host.token)
+        await client.call(1, "holds_starts", [])
+
+        await client.close()
+        await _until_no_panel(running_host)
+
+        assert running_host.server.panel_holds_starts is False
+
+    async def test_a_reconnected_panel_gives_it_again(self, running_host):
+        first = await WsTestClient.connect(running_host.port, running_host.token, session="panel-1")
+        await first.call(1, "holds_starts", [])
+        second = await WsTestClient.connect(running_host.port, running_host.token, session="panel-1")
+        try:
+            await second.call(1, "echo", ["settle"])
+            assert running_host.server.panel_holds_starts is False
+
+            await second.call(2, "holds_starts", [])
+            assert running_host.server.panel_holds_starts is True
+        finally:
+            await first.close()
+            await second.close()
+
+    async def test_a_word_answered_late_on_a_displaced_connection_does_not_count_for_the_new_one(self, running_host):
+        """The call's own connection is told, not whichever is live once it runs."""
+        endpoints = running_host.endpoints
+        first = await WsTestClient.connect(running_host.port, running_host.token, session="panel-1")
+        await first.send_json({"type": "call", "id": 1, "method": "holds_starts_once_released", "args": []})
+        await asyncio.wait_for(endpoints.entered.wait(), 5)
+        second = await WsTestClient.connect(running_host.port, running_host.token, session="panel-2")
+        try:
+            await second.call(1, "echo", ["settle"])
+            await asyncio.wait_for(endpoints.cancelled.wait(), 5)
+
+            endpoints.released.set()
+            await asyncio.wait_for(endpoints.word_given.wait(), 5)
+
+            assert running_host.server.panel_holds_starts is False
+        finally:
+            endpoints.released.set()
+            await first.close()
+            await second.close()
+
+    async def test_a_connection_being_closed_no_longer_has_it(self, running_host):
+        """The server lets go of a closed connection only once its calls have ended."""
+        endpoints = running_host.endpoints
+        client = await WsTestClient.connect(running_host.port, running_host.token)
+        try:
+            await client.call(1, "holds_starts", [])
+            await client.send_json({"type": "call", "id": 2, "method": "holds_starts_once_released", "args": []})
+            await asyncio.wait_for(endpoints.entered.wait(), 5)
+
+            await client.send_raw(build_frame(OPCODE_CLOSE, _close_payload(CLOSE_NORMAL), mask=b"\x01\x02\x03\x04"))
+            await asyncio.wait_for(endpoints.cancelled.wait(), 5)
+
+            assert running_host.events.connected
+            assert running_host.server.panel_holds_starts is False
+        finally:
+            endpoints.released.set()
+            await client.close()

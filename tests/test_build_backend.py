@@ -101,6 +101,7 @@ class TestBuildBackend:
                 "steam": status.steam,
                 "focus_watcher": False,
                 "steam_urls": status.steam_urls,
+                "panel_starts": status.panel_starts,
             }
         ]
         assert panel_connected() is False

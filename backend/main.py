@@ -539,6 +539,14 @@ class Endpoints:
         return await self._services.game_start_service.prepare_game_start(rom_id)
 
     @route
+    def panel_holds_starts(self):
+        return self._services.start_requests_service.panel_holds_starts()
+
+    @route
+    def get_start_requests_without_panel(self):
+        return self._services.start_requests_service.get_start_requests_without_panel()
+
+    @route
     async def probe_reachability(self):
         return await self._services.connection_service.probe_reachability()
 
@@ -1239,6 +1247,7 @@ async def build_backend(
         emit=events.emit,
         steam=status.steam,
         panel_connected=lambda: events.connected,
+        panel_starts=status.panel_starts,
         focus_watcher=focus_watcher,
         steam_urls=status.steam_urls,
     )

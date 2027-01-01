@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
+from host.connection import note_the_calling_panel_holds_starts
 from host.dispatch import CallDispatcher
 from host.events import EventSink
 from host.route import route
@@ -42,6 +43,8 @@ class FakeEndpoints:
         self.calls: list[tuple[str, tuple[Any, ...]]] = []
         self.entered = asyncio.Event()
         self.cancelled = asyncio.Event()
+        self.released = asyncio.Event()
+        self.word_given = asyncio.Event()
 
     @route
     async def echo(self, value: Any) -> dict[str, Any]:
@@ -80,6 +83,22 @@ class FakeEndpoints:
         """A ``def`` endpoint — nothing about it is awaited."""
         self.calls.append(("answers_synchronously", (value,)))
         return {"synchronously": value}
+
+    @route
+    def holds_starts(self) -> None:
+        note_the_calling_panel_holds_starts()
+
+    @route
+    async def holds_starts_once_released(self) -> None:
+        """Gives its word only once released, though its connection went meanwhile."""
+        self.entered.set()
+        try:
+            await self.released.wait()
+        except asyncio.CancelledError:
+            self.cancelled.set()
+            await self.released.wait()
+        note_the_calling_panel_holds_starts()
+        self.word_given.set()
 
     @route
     async def _private(self) -> None:

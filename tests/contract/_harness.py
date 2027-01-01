@@ -52,6 +52,7 @@ from unittest.mock import AsyncMock
 from fakes.fake_game_process_control import FakeGameProcessControlAdapter
 from fakes.fake_journal import FakeJournal
 from fakes.fake_latest_release import FakeLatestRelease
+from fakes.fake_panel_starts import FakePanelStarts
 from fakes.fake_release_download import FakeReleaseDownload
 from fakes.fake_renderer_gc import FakeRendererGc
 from fakes.fake_renderer_rss import FakeRendererRss
@@ -63,6 +64,7 @@ from fakes.fake_steamgrid_db_api import FakeSteamGridDbApi
 from fakes.fake_transient_units import FakeTransientUnits
 from fakes.system_time import FakeClock, FakeSleeper, FakeUuidGen
 
+from adapters.start_requests import StartRequestsAdapter
 from adapters.tender_folder import TenderFolderAdapter
 from bootstrap import (
     Application,
@@ -71,14 +73,15 @@ from bootstrap import (
     bootstrap,
     wire_services,
 )
-from domain.app_directories import AppDirectories
-from domain.identity import MIN_ROMM_VERSION
+from domain.app_directories import START_REQUESTS_FOLDER, AppDirectories
+from domain.identity import MIN_ROMM_VERSION, PACKAGE_NAME
 from domain.sync_run_kind import SyncRunKind
 from domain.sync_state import SyncState
 from domain.update_release import UpdateSource
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from lib.prune_conflicts import PruneConflicts
     from main import Endpoints
@@ -158,6 +161,10 @@ class ContractHarness:
     # test adds a drive's folder to ``mounts`` to connect it.
     drives_root: str
     mounts: set[str]
+    # Whether a panel says it holds Steam's starts, and the runtime directory
+    # the real shortcut launcher asks this backend in while none does.
+    panel_starts: FakePanelStarts
+    session_runtime_dir: Path
 
 
 def _single_attempt_pass_through(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
@@ -252,6 +259,8 @@ def build_contract_harness(tmp_path: Any, *, installed_program: bool = False) ->
     fake_units = FakeTransientUnits()
     fake_journal = FakeJournal()
     fake_steam = FakeSteamInterface()
+    fake_panel_starts = FakePanelStarts()
+    session_runtime_dir = tmp_path / "session-runtime"
     drives_root = str(tmp_path / "media")
     mounts: set[str] = set()
     patched_adapters = dataclasses.replace(
@@ -269,6 +278,9 @@ def build_contract_harness(tmp_path: Any, *, installed_program: bool = False) ->
         download_release_asset=fake_downloads,
         transient_units=fake_units,
         journal=fake_journal,
+        start_requests=StartRequestsAdapter(
+            folder=str(session_runtime_dir / PACKAGE_NAME / START_REQUESTS_FOLDER), logger=logger
+        ),
         tender_folder=TenderFolderAdapter(
             settings=result.stores.settings,
             user_home=str(tmp_path / "home"),
@@ -305,6 +317,7 @@ def build_contract_harness(tmp_path: Any, *, installed_program: bool = False) ->
             machine_id_provider=result.runtime_adapters.machine_id_provider,
             steam=fake_steam,
             panel_connected=lambda: False,
+            panel_starts=fake_panel_starts,
         ),
         callbacks=result.callbacks,
         min_required_version=MIN_ROMM_VERSION,
@@ -347,6 +360,8 @@ def build_contract_harness(tmp_path: Any, *, installed_program: bool = False) ->
         real_platform_systems=result.adapters.source_platform_systems,
         drives_root=drives_root,
         mounts=mounts,
+        panel_starts=fake_panel_starts,
+        session_runtime_dir=session_runtime_dir,
     )
 
 

@@ -135,6 +135,9 @@ vi.mock("./utils/rommAppIds", () => ({
   registerRomMAppId: vi.fn(),
   unregisterRomMAppId: vi.fn(),
 }));
+vi.mock("./utils/startsHeld", () => ({
+  sayPanelHoldsStarts: vi.fn(),
+}));
 vi.mock("./utils/metadataPatches", () => ({
   registerMetadataPatches: vi.fn(),
   applyAllPlaytime: vi.fn().mockResolvedValue(undefined),
@@ -263,6 +266,7 @@ import {
   setNotificationsUnavailable,
 } from "./utils/notificationsHealth";
 import { registerRomMAppId, unregisterRomMAppId } from "./utils/rommAppIds";
+import { sayPanelHoldsStarts } from "./utils/startsHeld";
 import { QUICK_ACCESS_TOASTS, resetStartupMissNoticeForTests, useStartupMissNotice } from "./utils/startupMissNotice";
 import { installQuickAccessEntry } from "./qam/installEntry";
 import { initSessionManager } from "./utils/sessionManager";
@@ -365,12 +369,14 @@ describe("index.tsx — what the factory does when a Steam search found nothing"
     // lookups happened to resolve would still reach the ones that did not.
     vi.mocked(registerGameDetailPatch).mockClear();
     vi.mocked(registerLaunchInterceptor).mockClear();
+    vi.mocked(sayPanelHoldsStarts).mockClear();
     relocateShortcutsToLauncher.mockClear();
 
     panelFactory();
 
     expect(registerGameDetailPatch).not.toHaveBeenCalled();
     expect(registerLaunchInterceptor).not.toHaveBeenCalled();
+    expect(sayPanelHoldsStarts).not.toHaveBeenCalled();
     expect(relocateShortcutsToLauncher).not.toHaveBeenCalled();
     expect(hostEventListenerCount("sync_progress")).toBe(0);
     expect(hostEventListenerCount("download_complete")).toBe(0);
@@ -1392,6 +1398,56 @@ type SyncCompleteAfterStaleFailure = {
   total_games: number;
   prune_lease_token?: string;
 };
+
+describe("index.tsx — from when on the panel holds Steam's starts (#2936)", () => {
+  beforeEach(() => {
+    vi.mocked(registerLaunchInterceptor).mockClear();
+    vi.mocked(registerRomMAppId).mockClear();
+    vi.mocked(sayPanelHoldsStarts).mockClear();
+    vi.mocked(getMetadataCachePage).mockClear();
+    vi.mocked(getAppIdRomIdMap).mockReset();
+    vi.mocked(getSettingsResetNotice).mockResolvedValue({ pending: false, backed_up_to: null });
+  });
+
+  it("watches starts, then registers every appId, then says it holds them, and only then loads the metadata", async () => {
+    vi.mocked(getAppIdRomIdMap).mockResolvedValue({ "100": 1, "200": 2 });
+
+    panelFactory();
+    await flush();
+
+    const at = (mock: { mock: { invocationCallOrder: number[] } }): number[] => mock.mock.invocationCallOrder;
+    expect(vi.mocked(registerRomMAppId).mock.calls).toEqual([[100], [200]]);
+    expect(sayPanelHoldsStarts).toHaveBeenCalledTimes(1);
+    const order = [
+      at(vi.mocked(registerLaunchInterceptor))[0]!,
+      ...at(vi.mocked(registerRomMAppId)),
+      at(vi.mocked(sayPanelHoldsStarts))[0]!,
+      at(vi.mocked(getMetadataCachePage))[0]!,
+    ];
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+  });
+
+  it("has them registered while the metadata does not come", async () => {
+    vi.mocked(getAppIdRomIdMap).mockResolvedValue({ "100": 1 });
+    vi.mocked(getMetadataCachePage).mockRejectedValueOnce(new Error("page failed"));
+
+    panelFactory();
+    await flush();
+
+    expect(registerRomMAppId).toHaveBeenCalledWith(100);
+    expect(sayPanelHoldsStarts).toHaveBeenCalled();
+  });
+
+  it("never says so while the appIds cannot be read", async () => {
+    vi.mocked(getAppIdRomIdMap).mockRejectedValue(new Error("no answer"));
+
+    panelFactory();
+    await flush();
+
+    expect(getAppIdRomIdMap).toHaveBeenCalled();
+    expect(sayPanelHoldsStarts).not.toHaveBeenCalled();
+  });
+});
 
 describe("index.tsx — startup launch-options reconcile (#1043)", () => {
   const relaunchOptions = (items: { app_id: number; launch_options: string }[]) => ({

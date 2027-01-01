@@ -117,11 +117,11 @@ and one-time steps across releases. How an entry reads and binds, and the other 
   `functions_checking_migration_without_update` finds any function under `backend/services/` that reads the migration
   check directly without also reading the update one, and finds none
   (`test_every_direct_migration_check_is_answered_by_the_update_rule_too`). The functions that read it directly today —
-  the save engine's pre-launch and post-exit backstops and its save-directory follow, and the post-exit sync in
-  `SessionLifecycleService` — read both, and `test_the_read_behind_the_direct_check_sees_the_checks_it_is_about` holds
-  that the read sees them, so the empty answer is not a blind one. They read names in the source, so a check reached
-  under another name, through a local alias or through a helper slips past them.
-  `test_an_update_in_progress_refuses_the_endpoint` and
+  the save engine's pre-launch and post-exit backstops and its save-directory follow, the post-exit sync in
+  `SessionLifecycleService`, and a start no panel holds in `StartRequestsService` — read both, and
+  `test_the_read_behind_the_direct_check_sees_the_checks_it_is_about` holds that the read sees them, so the empty answer
+  is not a blind one. They read names in the source, so a check reached under another name, through a local alias or
+  through a helper slips past them. `test_an_update_in_progress_refuses_the_endpoint` and
   `test_an_update_in_progress_answers_before_every_other_condition` drive every endpoint over the real wiring, and
   `tests/lib/test_conflict_rules.py` pins the order. **Prompt-only**: the rule is taken in the same loop turn as the
   check the press passed — an `await` between them would let work start in the gap — and it is given back only by an
