@@ -1,48 +1,36 @@
 import { FC, ReactNode } from "react";
 import { PanelSectionRow, ButtonItem, Focusable } from "@decky/ui";
 import { isAnyAppHolding } from "../utils/runningApps";
+import {
+  RESTART_BLOCKED_BY_GAME,
+  RESTART_STEAM_LABEL,
+  memoryLevel,
+  sessionBudgetCard,
+  type MemoryLevel,
+  type SessionBudgetCard,
+  type SessionBudgetCardInput,
+} from "../utils/sessionBudget";
 import { restartSteam } from "../utils/steamRestart";
 
-/**
- * Live renderer RSS (KB) above which a completed run recommends a Steam restart.
- * Matches the backend ``domain.session_budget.POST_RUN_ADVISORY_KB`` (#1383).
- */
-export const HIGH_HEAP_KB = 1_800_000;
+/** QAM status palette mapping for live memory readings. */
+const MEMORY_LEVEL_COLOR: Record<MemoryLevel, string> = {
+  full: "#d4343c",
+  high: "#d4a72c",
+  fine: "#59bf40",
+};
 
-/**
- * Format a KB reading as a one-decimal, decimal-GB string (1 GB = 1e6 KB), e.g.
- * ``2252712 → "2.3 GB"``. Standard rounding.
- */
-export function formatGb(kb: number): string {
-  return `${(kb / 1_000_000).toFixed(1)} GB`;
-}
-
-/**
- * Format a signed KB delta as a one-decimal, unit-less decimal-GB string with an
- * explicit ``+``/``-`` sign, e.g. ``+800000 → "+0.8"``, ``-300000 → "-0.3"``. Zero
- * (and anything rounding to it) reads ``+0.0``. The GB unit is dropped because the
- * only caller renders it inline right after the unit-carrying live reading
- * ("0.6 GB · last run +0.7"), so repeating "GB" would read redundantly (#1383).
- */
-export function formatSignedGb(kb: number): string {
-  const gb = kb / 1_000_000;
-  return `${gb >= 0 ? "+" : "-"}${Math.abs(gb).toFixed(1)}`;
-}
-
-/**
- * Traffic-light colour for a live memory reading, decided entirely by the
- * backend-supplied thresholds (no frontend magic numbers, #1383): RED at/above the
- * pause ceiling (every further chunk would pause), YELLOW strictly above the
- * advisory floor (high heap — the same strict trigger as the yellow banner and the
- * backend advisory), else GREEN. The hexes match the existing status palette.
- */
+/** Traffic-light colour for a live memory reading, by {@link memoryLevel}. */
 export function memoryLevelColor(rssKb: number, warnKb: number, ceilingKb: number): string {
-  if (rssKb >= ceilingKb) return "#d4343c";
-  if (rssKb > warnKb) return "#d4a72c";
-  return "#59bf40";
+  return MEMORY_LEVEL_COLOR[memoryLevel(rssKb, warnKb, ceilingKb)];
 }
 
-function bannerCard(accent: string, background: string, testId: string, title: string, body: string): ReactNode {
+const CARD_LOOK: Record<SessionBudgetCard["kind"], { accent: string; background: string; testId: string }> = {
+  paused: { accent: "#3d9df6", background: "rgba(61, 157, 246, 0.15)", testId: "budget-paused-banner" },
+  "high-heap": { accent: "#d4a72c", background: "rgba(212, 167, 44, 0.15)", testId: "budget-high-heap-banner" },
+};
+
+function bannerCard(card: SessionBudgetCard): ReactNode {
+  const { accent, background, testId } = CARD_LOOK[card.kind];
   return (
     <PanelSectionRow>
       {/* This component is QAM-only. The no-op activation makes the banner a
@@ -57,52 +45,15 @@ function bannerCard(accent: string, background: string, testId: string, title: s
             borderRadius: "4px",
           }}
         >
-          <div style={{ fontSize: "13px", fontWeight: "bold", color: accent, marginBottom: "6px" }}>{title}</div>
-          <div style={{ fontSize: "12px", color: "rgba(255, 255, 255, 0.85)", lineHeight: 1.5 }}>{body}</div>
+          <div style={{ fontSize: "13px", fontWeight: "bold", color: accent, marginBottom: "6px" }}>{card.title}</div>
+          <div style={{ fontSize: "12px", color: "rgba(255, 255, 255, 0.85)", lineHeight: 1.5 }}>{card.body}</div>
         </div>
       </Focusable>
     </PanelSectionRow>
   );
 }
 
-/**
- * The panel's sync button as the rest of the panel is TOLD it, never as anything
- * re-derives it. One value carries both halves because they are one fact: a
- * consumer holding only the label would have to read the resume question back out
- * of the text, and a consumer holding only the flag would have to spell the name a
- * second time. That second spelling is exactly how the banner came to say "then
- * Resume Sync" while the button said "Sync Library" (#1789) — it decided the name
- * from ``last_attempt`` alone, which stopped implying a resume the moment Force
- * Full Sync cleared the completion stamps.
- */
-export interface SyncButton {
-  /** Exactly the text on the panel's sync button — quote it, never reconstruct it. */
-  label: string;
-  /** Whether pressing it continues an incomplete run or starts a full one. */
-  resumes: boolean;
-}
-
-interface SessionBudgetBannerProps {
-  /** ``stats.last_attempt?.status`` — a ``"paused"`` last run shows the blue resume banner. */
-  lastAttemptStatus?: string | undefined;
-  /**
-   * The sync button this banner points the user at. Required, and deliberately not
-   * defaulted: a banner that guessed would be free to guess wrong, which is the
-   * defect it exists to prevent. Pausedness and resumability are different facts —
-   * a paused run stays paused after a Force Full Sync, it just has nothing left to
-   * resume from — so this does not replace {@link lastAttemptStatus}.
-   */
-  syncButton: SyncButton;
-  /** Live renderer RSS in KB from ``get_session_budget_status``; ``null`` when unreadable. */
-  rssKb: number | null;
-  /**
-   * ``resume_ready`` from ``get_session_budget_status`` — ``true`` once the live
-   * reading is low enough that resuming a paused run would proceed (e.g. after a
-   * Steam restart). Flips the paused banner from "restart Steam first" to "memory
-   * is free, press the sync button" and hides the restart button.
-   * ``false``/``null`` keeps the restart guidance.
-   */
-  resumeReady?: boolean | null | undefined;
+interface SessionBudgetBannerProps extends SessionBudgetCardInput {
   /**
    * Disables the "Restart Steam now" button for reasons the caller knows about
    * (mid-flight / not connected). The banner ALSO disables it while any listed
@@ -111,87 +62,25 @@ interface SessionBudgetBannerProps {
    * Steam reports.
    */
   restartDisabled?: boolean | undefined;
-  /**
-   * ``run_done_items`` from ``get_session_budget_status`` — how many of the paused
-   * run's games are already done. ``null``/absent when the backend doesn't know (a
-   * backend restart wipes the in-memory counters), which drops the progress sentence.
-   */
-  runDoneItems?: number | null | undefined;
-  /** ``run_total_items`` — the denominator of {@link runDoneItems}; the sentence needs both. */
-  runTotalItems?: number | null | undefined;
 }
 
 /**
- * Persistent QAM banner for the session-budget UX (#1383). Renders a BLUE/info
- * banner while the last run is ``paused`` — restart Steam, then press whatever the
- * sync button currently says ({@link SyncButton}) — or a YELLOW/warning banner
- * when the live renderer heap is high after a completed run. A paused run takes
- * precedence (it is high-heap anyway). Returns nothing when neither applies.
- * When ``rssKb`` is ``null`` (measurement unavailable) the
- * live number is dropped but the guidance text stays. Both banners offer a
- * **Restart Steam now** button — a deterministic full client restart that resets
- * the renderer's per-session heap budget — disabled while a game is starting,
- * running or exiting.
+ * Persistent QAM banner for the session-budget card decided and worded by
+ * `utils/sessionBudget.ts` (`paused` in blue, `high-heap` in yellow; `null`
+ * renders nothing). Offers **Restart Steam now** when the card requests it,
+ * disabled while a game is starting, running, or exiting.
  */
-export const SessionBudgetBanner: FC<SessionBudgetBannerProps> = ({
-  lastAttemptStatus,
-  syncButton,
-  rssKb,
-  resumeReady,
-  restartDisabled,
-  runDoneItems,
-  runTotalItems,
-}) => {
-  const paused = lastAttemptStatus === "paused";
-  const highHeap = rssKb != null && rssKb > HIGH_HEAP_KB;
-  if (!paused && !highHeap) return null;
-
-  // Once the live reading says a resume would proceed (e.g. after a Steam restart),
-  // the paused banner announces memory is free and the restart button is pointless.
-  const memoryFreedForResume = paused && resumeReady === true;
-
-  const liveReadingSuffix = rssKb != null ? ` (${formatGb(rssKb)})` : "";
-  // How far the paused run got. The counts come from the backend — which keeps
-  // running across the Steam restart the banner asks for — but a backend
-  // restart wipes them (in-memory, by design). Then, and whenever the total is
-  // unknown or zero, the sentence is dropped entirely rather than rendered with
-  // placeholders or zeros.
-  //
-  // It is also dropped when nothing can be resumed. "1200 of 2001 games done" is a
-  // statement about work the NEXT run will not repeat, and once the completion
-  // stamps are gone the next run repeats all of it — so after a Force Full Sync the
-  // sentence would claim exactly the false head start the button no longer offers.
-  const progressSentence =
-    syncButton.resumes && runDoneItems != null && runTotalItems != null && runTotalItems > 0
-      ? ` ${runDoneItems} of ${runTotalItems} games done.`
-      : "";
-  // The instruction names the button by quoting what the panel put on it. Both
-  // branches must name SOMETHING pressable: the memory reading is the banner's
-  // subject, but the action is why the user is reading it.
-  const pressInstruction = syncButton.resumes
-    ? `Press ${syncButton.label} to continue.`
-    : `Press ${syncButton.label} to start over.`;
-  const pausedBody = memoryFreedForResume
-    ? `Steam memory is free again${liveReadingSuffix}.${progressSentence} ${pressInstruction}`
-    : `Steam memory is full${liveReadingSuffix}.${progressSentence} Restart Steam, then ${syncButton.label}.`;
-
-  const card = paused
-    ? bannerCard("#3d9df6", "rgba(61, 157, 246, 0.15)", "budget-paused-banner", "Sync paused", pausedBody)
-    : bannerCard(
-        "#d4a72c",
-        "rgba(212, 167, 44, 0.15)",
-        "budget-high-heap-banner",
-        "Steam memory is high",
-        `Steam memory is high: ${formatGb(rssKb!)} of 2.4 GB — restart Steam before further large syncs.`,
-      );
+export const SessionBudgetBanner: FC<SessionBudgetBannerProps> = ({ restartDisabled, ...input }) => {
+  const card = sessionBudgetCard(input);
+  if (card === null) return null;
 
   // A restart would close a game that is starting, running or exiting, so disable
   // (and check again on click) while one is listed.
   const gameRunning = isAnyAppHolding();
   return (
     <>
-      {card}
-      {!memoryFreedForResume && (
+      {bannerCard(card)}
+      {card.offersRestart && (
         <PanelSectionRow>
           <ButtonItem
             layout="below"
@@ -200,9 +89,9 @@ export const SessionBudgetBanner: FC<SessionBudgetBannerProps> = ({
             // Description ONLY for the disabled-by-running-game case, where it explains
             // why the button can't be pressed. The banner body already says what the
             // restart is for, so a description on the enabled button is pure noise.
-            description={gameRunning ? "Close your running game first — restarting Steam would close it." : undefined}
+            description={gameRunning ? RESTART_BLOCKED_BY_GAME : undefined}
           >
-            Restart Steam now
+            {RESTART_STEAM_LABEL}
           </ButtonItem>
         </PanelSectionRow>
       )}
