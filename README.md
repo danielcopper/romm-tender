@@ -85,7 +85,7 @@ into Steam as non-steam shortcuts. Games appear directly in your Steam library, 
 see _How this is built_ above. Install it from the URL below.
 
 ```text
-https://github.com/danielcopper/romm-tender/releases/download/tender-v0.33.1/Tender.zip
+https://github.com/danielcopper/romm-tender/releases/download/tender-v0.33.2/Tender.zip
 ```
 
 <details open>
