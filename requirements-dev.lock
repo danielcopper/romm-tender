@@ -4,13 +4,13 @@ basedpyright==1.40.3
     # via -r requirements-dev.txt
 click==8.5.1
     # via import-linter
-coverage==7.18.0
+coverage==7.18.1
     # via pytest-cov
 execnet==2.1.2
     # via pytest-xdist
 grimp==3.21
     # via import-linter
-hypothesis==6.177.3
+hypothesis==6.179.0
     # via -r requirements-dev.txt
 import-linter==2.18
     # via -r requirements-dev.txt
